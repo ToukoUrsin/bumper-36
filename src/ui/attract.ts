@@ -44,7 +44,7 @@ export class AttractDirector {
   }
   /** per frame while the title is up (the wall clock, capped like the game's); null hides everything. vb: this frame's view
    *  (already built from the sim), patched with the played-back ball and flipper so the picture is the shot's own frame */
-  tick(game: DemoGame | null, dt: number, onTitle: boolean, tableX: number, top: number, vb?: ViewBits): DemoOut | null {
+  tick(game: DemoGame | null, dt: number, onTitle: boolean, tableX: number, top: number, vb?: ViewBits, quiet = false): DemoOut | null {
     if (!onTitle || !game || !game.attractMode) { this.show('', 0, 0); if (!onTitle) { this.g = null; this.clearText(); } return null; }
     if (game !== this.g) { this.g = game; this.t = 0; this.hits = []; this.log = []; this.beat = 0; this.planned = false; this.go('arm'); this.pt = -FIRST; this.cradleNow(game); }
     const h = Math.min(0.1, dt); this.t += h; this.pt += h;
@@ -62,6 +62,8 @@ export class AttractDirector {
       if (la >= 0 && la < len + 1.8 && text) cast = { who: b.who, text, age: la, len: len + 1.8 };
       if (u < 3.6) { bn = b.head; sub = 'DEMO \u00b7 WRONG SOUND \u00b7 ' + p.label; }
     }
+    // round 21 (u11): with the endings or credits card open the demo plays on silently: no banner, caption or cast line over the card
+    if (quiet) { this.show('', 0, 0); return { board: null, cast: null, hi }; }
     this.show(bn, tableX, top, sub);
     return { board, cast, hi };
   }

@@ -54,7 +54,7 @@
    "k": "line",
    "id": "KRL1t",
    "who": "DIRECTOR",
-   "text": "Thunder, hooves, the siren: they come true too. Try them on the air.",
+   "text": "Thunder, hooves, the siren: they come true too.",
    "mute": true,
    "pre": true
   },
@@ -106,7 +106,8 @@
    "k": "line",
    "id": "K002",
    "who": "JIM",
-   "text": "I guess we'd better get along if we're goin' up to that sheep range, Jerry. I told Wilson we'd be up today."
+   "text": "I guess we'd better get along if we're goin' up to that sheep range, Jerry. I told Wilson we'd be up today.",
+   "fc": true
   },
   {
    "k": "line",
@@ -155,7 +156,8 @@
    "k": "line",
    "id": "K010",
    "who": "JERRY",
-   "text": "I wonder who it is?"
+   "text": "I wonder who it is?",
+   "fc": true
   },
   {
    "k": "cue",
@@ -225,13 +227,15 @@
     "who": "BESS",
     "text": "You can shut that door, young man. We're not heatin' the whole forest."
    },
-   "dc": true
+   "dc": true,
+   "fc": true
   },
   {
    "k": "line",
    "id": "K014",
    "who": "JIM",
-   "text": "I'm Jim Robbins, Forest Ranger here. Can I help you?"
+   "text": "I'm Jim Robbins, Forest Ranger here. Can I help you?",
+   "fc": true
   },
   {
    "k": "cue",
@@ -257,13 +261,15 @@
    "k": "line",
    "id": "K016",
    "who": "JIM",
-   "text": "You don't happen to be some relation to old Tom Kyger down at the lunch room, do you?"
+   "text": "You don't happen to be some relation to old Tom Kyger down at the lunch room, do you?",
+   "fc": true
   },
   {
    "k": "line",
    "id": "K017",
    "who": "KYGER",
-   "text": "No. I have no living relatives. I believe I asked..."
+   "text": "No. I have no living relatives. I believe I asked...",
+   "fc": true
   },
   {
    "k": "line",
@@ -299,7 +305,8 @@
    "id": "K023",
    "who": "KYGER",
    "text": "Thank you. Very kind of you, I'm sure.",
-   "dir": "CURTLY"
+   "dir": "CURTLY",
+   "fc": true
   },
   {
    "k": "cue",
@@ -326,7 +333,8 @@
    "text": "Well, of all things. I wouldn't exactly call him polite.",
    "alt": {
     "cow": "Well, of all things. I wouldn't exactly call him polite. Or his cow."
-   }
+   },
+   "fc": true
   },
   {
    "k": "line",
@@ -367,7 +375,8 @@
    "k": "line",
    "id": "K028",
    "who": "JERRY",
-   "text": "Jim, you don't think he's another one of those people lookin' for the Lost Mine, do you?"
+   "text": "Jim, you don't think he's another one of those people lookin' for the Lost Mine, do you?",
+   "fc": true
   },
   {
    "k": "line",
@@ -461,13 +470,15 @@
    "k": "line",
    "id": "K037",
    "who": "JIM",
-   "text": "Did you ever do any prospectin', Tom?"
+   "text": "Did you ever do any prospectin', Tom?",
+   "fc": true
   },
   {
    "k": "line",
    "id": "K038",
    "who": "TOM",
-   "text": "Me? Nope. Just sheep herdin'."
+   "text": "Me? Nope. Just sheep herdin'.",
+   "fc": true
   },
   {
    "k": "line",
@@ -529,7 +540,8 @@
    "k": "line",
    "id": "K045",
    "who": "JIM",
-   "text": "Well, we'll be movin' along, Tom."
+   "text": "Well, we'll be movin' along, Tom.",
+   "fc": true
   },
   {
    "k": "line",
@@ -649,7 +661,8 @@
    "k": "line",
    "id": "K051",
    "who": "JERRY",
-   "text": "Geddap, Spark. Look, there's a car parked up there on the curve."
+   "text": "Geddap, Spark. Look, there's a car parked up there on the curve.",
+   "fc": true
   },
   {
    "k": "line",
@@ -681,7 +694,8 @@
      0,
      11
     ]
-   ]
+   ],
+   "fc": true
   },
   {
    "k": "line",
@@ -729,7 +743,8 @@
    "k": "line",
    "id": "K058",
    "who": "JERRY",
-   "text": "I got it!"
+   "text": "I got it!",
+   "fc": true
   },
   {
    "k": "line",
@@ -755,13 +770,15 @@
    "id": "K060",
    "who": "KYGER",
    "text": "My wrist! The jack slipped when the car started moving.",
-   "dir": "EXCITEDLY"
+   "dir": "EXCITEDLY",
+   "fc": true
   },
   {
    "k": "line",
    "id": "K061",
    "who": "JIM",
-   "text": "That's a bad cut. Get the first aid kit, Jerry."
+   "text": "That's a bad cut. Get the first aid kit, Jerry.",
+   "fc": true
   },
   {
    "k": "line",
@@ -817,13 +834,15 @@
    "k": "line",
    "id": "K067",
    "who": "KYGER",
-   "text": "But I've got to get to Bonanza Basin."
+   "text": "But I've got to get to Bonanza Basin.",
+   "fc": true
   },
   {
    "k": "line",
    "id": "K068",
    "who": "JIM",
-   "text": "You can't drive with that wrist, pardner. Jerry'll drive you back to town."
+   "text": "You can't drive with that wrist, pardner. Jerry'll drive you back to town.",
+   "fc": true
   },
   {
    "k": "line",
@@ -855,13 +874,15 @@
      7,
      12
     ]
-   ]
+   ],
+   "fc": true
   },
   {
    "k": "line",
    "id": "K073",
    "who": "JERRY",
-   "text": "Climb in, Mister Kyger. I'll get you back in a hurry."
+   "text": "Climb in, Mister Kyger. I'll get you back in a hurry.",
+   "fc": true
   },
   {
    "k": "cue",
@@ -913,13 +934,15 @@
      0,
      13
     ]
-   ]
+   ],
+   "fc": true
   },
   {
    "k": "line",
    "id": "K076",
    "who": "JERRY",
-   "text": "So long, Jim."
+   "text": "So long, Jim.",
+   "fc": true
   },
   {
    "k": "cue",
@@ -929,7 +952,8 @@
    "miss": {
     "who": "JERRY",
     "text": "Come on, give it some gas! Here we go!"
-   }
+   },
+   "fc": true
   },
   {
    "k": "cue",
@@ -985,7 +1009,8 @@
      "who": "JIM",
      "text": "Dolly, did you just start up? Spark, don't look at me."
     }
-   }
+   },
+   "fc": true
   },
   {
    "k": "music",
