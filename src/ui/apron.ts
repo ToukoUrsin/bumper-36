@@ -8,12 +8,14 @@ export class ApronCue {
   readonly el: HTMLElement;
   private icon: HTMLCanvasElement; private prop: HTMLElement; private secs: HTMLElement; private bar: HTMLElement;
   private dare: HTMLElement; private dareT = ''; private wide = false;
+  /** round 21: the clock as a ring round the icon (while the ball is live the seconds, the bar and the dare's pips step aside) */
+  private ring: HTMLElement; private ringF = -1;
   private key = ''; private stKey = ''; private iconKey = ''; private barT = ''; private secT = ''; private propT = ''; private box: [number, number] | null = null; private pos = '';
   private src: { cue: HTMLElement; prop: HTMLElement; secs: HTMLElement; bar: HTMLElement; icon: HTMLCanvasElement } | null = null;
   constructor() {
     const el = this.el = document.createElement('div'); el.id = 'apcue'; el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = '<canvas width="112" height="112"></canvas><b></b><p class="dr"></p><span></span><i><u></u></i>';
-    this.icon = el.querySelector('canvas')!; this.prop = el.querySelector('b')!; this.secs = el.querySelector('span')!; this.bar = el.querySelector('u')!; this.dare = el.querySelector('.dr')!;
+    el.innerHTML = '<div class="ic"><canvas width="112" height="112"></canvas><s></s></div><b></b><p class="dr"></p><span></span><i><u></u></i>';
+    this.icon = el.querySelector('canvas')!; this.ring = el.querySelector('s')!; this.prop = el.querySelector('b')!; this.secs = el.querySelector('span')!; this.bar = el.querySelector('u')!; this.dare = el.querySelector('.dr')!;
     document.body.appendChild(el);
   }
   /** r: the apron on screen (null when it is off screen or the band is not up); returns whether the plate is showing */
@@ -45,7 +47,8 @@ export class ApronCue {
     const dt = dp ? 'DARE ' + dp.innerHTML : ''; if (dt !== this.dareT) { this.dareT = dt; this.dare.innerHTML = dt; this.dare.style.display = dt ? '' : 'none'; }
     if (p !== this.propT) { this.propT = p; this.prop.textContent = p; }
     const sec = st === 'ok' ? 'ON AIR' : (s.secs.textContent || ''); if (sec !== this.secT) { this.secT = sec; this.secs.textContent = sec; }
-    const bt = st === 'ok' ? 'scaleX(1)' : s.bar.style.transform; if (bt !== this.barT) { this.barT = bt; this.bar.style.transform = bt; }
+    const bt = st === 'ok' ? 'scaleX(1)' : s.bar.style.transform; if (bt !== this.barT) { this.barT = bt; this.bar.style.transform = bt;
+      const m = /scaleX\(([\d.]+)\)/.exec(bt), f = Math.round((m ? +m[1] : 1) * 60) / 60; if (f !== this.ringF) { this.ringF = f; this.ring.style.setProperty('--f', f.toFixed(3)); } }
     const ik = st.split(' ')[0] + p; if (ik !== this.iconKey) { this.iconKey = ik; const g = this.icon.getContext('2d'); if (g) { g.clearRect(0, 0, 112, 112); g.drawImage(s.icon, 0, 0, 112, 112); } }
     return true;
   }
@@ -60,6 +63,9 @@ export class ApronLine {
   readonly el: HTMLElement; private who: HTMLElement; private txt: HTMLElement;
   private key = ''; private pageKey = ''; private emW = 0; private rw = 0; private pos = ''; private shown = false; private endT = 0;
   private src: { line: HTMLElement; who: HTMLElement; text: HTMLElement } | null = null;
+  /** round 21: a story moment said in this row for 2.5 s in place of the line (ui.ts storyFlash); false when the row is not up */
+  private fl: { text: string; kind: string; until: number } | null = null; private lastR: ApronRect | null = null;
+  flash(text: string, kind: string): boolean { if (!this.lastR) return false; this.fl = { text, kind, until: performance.now() + 2500 }; this.key = ''; return true; }
   constructor() {
     const el = this.el = document.createElement('div'); el.id = 'apline'; el.setAttribute('aria-hidden', 'true');
     el.innerHTML = '<em></em><span></span>'; this.who = el.querySelector('em')!; this.txt = el.querySelector('span')!;
@@ -68,7 +74,18 @@ export class ApronLine {
   private hide() { if (this.shown) { this.shown = false; this.el.style.display = 'none'; this.key = ''; this.pageKey = ''; document.documentElement.classList.remove('apl'); } }
   update(r: ApronRect | null, now: number) {
     const s = this.src ||= (() => { const q = (id: string) => document.getElementById(id); const line = q('line'), who = q('who'), text = q('text'); return line && who && text ? { line, who, text } : null; })();
-    if (!r || !s) { this.hide(); return; }
+    this.lastR = r && s ? r : null;
+    if (!r || !s) { this.fl = null; this.hide(); return; }
+    if (this.fl && now >= this.fl.until) { this.fl = null; this.key = ''; }
+    if (this.fl) {
+      const rw = this.rw && Math.abs(r.w - this.rw) < 6 ? this.rw : (this.rw = Math.round(r.w)), t = this.fl.text;
+      const pos = 'translate(' + Math.round(r.x + (r.w - rw) / 2) + 'px,' + Math.round(r.y) + 'px)'; if (pos !== this.pos) { this.pos = pos; this.el.style.transform = pos; }
+      const k = 'fl|' + rw + '|' + t;
+      if (k !== this.key) { this.key = k; this.pageKey = ''; const fs = Math.min(r.h / 1.3, (rw - r.h) / (t.length * 0.62 + 1));
+        Object.assign(this.el.style, { display: 'flex', width: rw + 'px', height: r.h + 'px', fontSize: fs.toFixed(1) + 'px', opacity: '' });
+        this.el.className = 'story ' + this.fl.kind; this.who.textContent = ''; this.txt.textContent = t; if (!this.shown) document.documentElement.classList.add('apl'); this.shown = true; }
+      return;
+    }
     const on = s.line.classList.contains('on');
     if (on) this.endT = 0; else if (!this.endT) this.endT = now;
     const words = s.text.querySelectorAll('.sent > span');
