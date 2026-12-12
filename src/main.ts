@@ -12,6 +12,7 @@ import { ApronCue, ApronLine, type ApronRect } from './ui/apron.ts';
 import { ReplayBand, type ReplayLike } from './ui/replay.ts';
 import { AttractDirector } from './ui/attract.ts';
 import { UI, buildDom, showGallery, howMadeHtml, ENDING_ORDER, nextEnding } from './ui/ui.ts';
+import { gpuProbe } from './render/gpu.ts';
 import * as platform from './platform.ts';
 
 const root = document.getElementById('root')!;
@@ -24,11 +25,11 @@ let gpuName = '';
 let halfRate = q.has('half'); // software GL's last quality rung: the view draws every other frame
 
 function pickTier(): Tier {
-  const t = q.get('tier'); if (t === 'high' || t === 'mid' || t === 'low') { try { const c = document.createElement('canvas'); const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null; const ext = gl && gl.getExtension('WEBGL_debug_renderer_info'); if (gl) gpuName = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); if (TEST) (window as any).__gpu = gpuName; } catch { /* the forced tier stands */ } return t; }
+  // (look round 18: one shared probe context, gpu.ts; a second one in the view cost 0.5 s of boot on software GL)
+  const t = q.get('tier'); if (t === 'high' || t === 'mid' || t === 'low') { const p = gpuProbe(); if (p.name !== 'none') gpuName = p.name; if (TEST) (window as any).__gpu = gpuName; return t; }
   try {
-    const c = document.createElement('canvas'); const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
-    if (!gl) return 'low';
-    const ext = gl.getExtension('WEBGL_debug_renderer_info'); const r = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const p = gpuProbe(); if (p.name === 'none') return 'low';
+    const r = p.name;
     gpuName = r; if (TEST) (window as any).__gpu = r;   // round 17: the renderer string is a test hook only (the view reads its own context)
     if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(r)) return 'low';
     if (/intel|mali|adreno|powervr|apple gpu|videocore/i.test(r) && !/\barc\b/i.test(r)) return 'mid';
@@ -53,10 +54,13 @@ function resize() {
   // portrait (phones): the backglass is a band across the top and the table fills the rest
   // landscape: the backglass is a lit band across the top, over the table (the story where the eyes are); ?strip keeps the old side strip
   const w = innerWidth, h = innerHeight, portrait = h > w * 1.15, band = !portrait && h >= 560 && !q.has('strip'), bw = portrait || band ? 0 : bgWidth();
-  const bh = portrait ? Math.round(Math.min(h * 0.3, 330)) : band ? Math.round(Math.min(300, Math.max(132, h * 0.205))) : 0;
-  const de = document.documentElement; de.classList.toggle('portrait', portrait); de.classList.toggle('band', band);
+  const bhFull = portrait ? Math.round(Math.min(h * 0.3, 330)) : band ? Math.round(Math.min(300, Math.max(132, h * 0.205))) : 0;
+  // round 17 (look): in play the band is slim, 60% of its height (title, on-air light, the speaker, listeners, ball/story); the
+  // freed height goes to the table. The type keeps the full band's scale (--ts)
+  const slim = band && state !== 'title', bh = slim ? Math.round(bhFull * 0.6) : bhFull;
+  const de = document.documentElement; de.classList.toggle('portrait', portrait); de.classList.toggle('band', band); de.classList.toggle('slim', slim);
   de.style.setProperty('--bgw', (portrait ? w : bw) + 'px'); de.style.setProperty('--bgh', bh + 'px');
-  de.style.setProperty('--ts', (portrait ? Math.min(bh / 300, w / 420) : band ? Math.min(bh / 158, w / 1300) : Math.min(h / 900, bw / 330)).toFixed(3));
+  de.style.setProperty('--ts', (portrait ? Math.min(bh / 300, w / 420) : band ? Math.min(bhFull / 158, w / 1300) : Math.min(h / 900, bw / 330)).toFixed(3));
   v.backglassW = bw; view?.resize(w, h, bw, bh);
 }
 
@@ -92,7 +96,7 @@ function startShow(resume?: SavedShow) {
   // round 13 (one rule on the first play): the first show of a visit hides the skill-shot words under the launch prompt; body.first-show lets the stylesheet hide the rest
   document.body.classList.toggle('first-show', game.firstShow);
   const li = document.querySelector('#launch i') as HTMLElement | null; if (li) li.style.display = game.firstShow ? 'none' : '';
-  if (resume) game.resume(resume); else game.start(); state = 'play'; setPaused(false);
+  if (resume) game.resume(resume); else game.start(); state = 'play'; setPaused(false); resize();
   // say which cut is playing, so a player who picked EVERY LINE on the title sees it took
   if (game.everyLine) ui.event('EVERY LINE', 'The whole 1936 script tonight: about ' + (ep.id === 'ep1' ? 9 : 7) + ' minutes on the air', 'info');
   platform.track('show_start', { tier, show: showId, cut: game.everyLine ? 'every' : 'director', resume: resume ? 1 : 0 });
@@ -116,7 +120,7 @@ ui.endedCb = (r: Result) => {
 function toTitle() {
   if (state !== 'paper') return;
   document.getElementById('paper')!.classList.add('hidden'); closeOverlays();
-  state = 'title'; game?.dispose(); audio.tableOn(false); attract();
+  state = 'title'; game?.dispose(); audio.tableOn(false); attract(); resize();
   document.getElementById('title')!.classList.remove('hidden'); showTitle();
 }
 document.getElementById('paper')!.addEventListener('click', e => { if (paperLive() && !(e.target as HTMLElement).closest('button, a')) toTitle(); });
@@ -245,7 +249,7 @@ for (const id of ['credits', 'gallery']) document.getElementById(id)!.addEventLi
 
 // ---------------- quality: tier at start, then adapted on frame time ----------------
 // the ladder prefers sharpness: drop effects (tier) before pixels, and never go below a readable floor
-const PR_MAX: Record<Tier, number> = { high: 1.5, mid: 1, low: 0.85 }; const PR_MIN: Record<Tier, number> = { high: 1, mid: 0.75, low: 0.5 };
+const PR_MAX: Record<Tier, number> = { high: 1.5, mid: 1, low: 0.85 }; const PR_MIN: Record<Tier, number> = { high: 1, mid: 1, low: 0.5 };   // (round 17, look: a real GPU keeps pr 1 with MSAA on high and mid; only the low tier steps under it)
 const soft = /swiftshader|llvmpipe|softpipe|software/i.test(gpuName);
 // software GL starts on the ladder's floor: the play camera fills the area with table, so 0.5 still draws labels sharper than the old whole-cabinet view at 0.7
 // software GL's resolution floor: about 640 drawn pixels across the table's canvas, never under 0.5 (the old 0.42 floor read as pixels)

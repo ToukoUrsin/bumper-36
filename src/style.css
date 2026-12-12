@@ -93,8 +93,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pcard h2 { font-family: 'Limelight', serif; font-weight: 400; color: var(--gold); font-size: 44px; margin: 0 0 .3em; }
 .pcard.cred { text-align: left; } .pcard.cred h2 { text-align: center; }
 .small { font-size: 13px; color: #a69c86; }
-.gal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0; }
-.gcell { border: 1px dashed #4a4436; border-radius: 6px; padding: 6px; font-size: 13px; color: #6b6352; min-height: 3.2em; font-weight: 700; }
+/* round 18: nine endings in an even 3 x 3 (4 columns left the ninth alone on a row, read as 8 slots against "0/9"); every
+   box the same height whatever its name's length, the name centred in it */
+.gal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; margin: 10px 0; }
+.gcell { border: 1px dashed #4a4436; border-radius: 6px; padding: 6px; font-size: 13px; color: #6b6352; min-height: 3.2em; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.2; box-sizing: border-box; }
 .gcell.has { border: 1px solid var(--gold2); color: var(--cream); background: rgba(226,189,107,.08); } .gcell.cur { box-shadow: 0 0 0 2px #ffd47a; }
 .gn { display: block; font-family: 'Limelight', serif; color: var(--gold); }
 
@@ -115,7 +117,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pbtn { display: flex; justify-content: center; gap: 12px; align-items: center; } .paper .go { animation: none; }
 .paper .pbtn button:not(.go) { color: #1b160f; border-color: #1b160f; }
 @media (max-aspect-ratio: 4/3) { .tcard { width: min(560px, 90vw); margin: 0 auto; } }
-.paper .gal { gap: 4px; margin: 6px 0; } .paper .gcell { min-height: 0; padding: 3px 6px; font-size: .85em; } .paper .gn { display: inline; margin-right: .4em; }
+.paper .gal { gap: 4px; margin: 6px 0; } .paper .gcell { min-height: 0; padding: 3px 6px; font-size: .85em; flex-direction: row; justify-content: flex-start; text-align: left; } .paper .gn { display: inline; margin-right: .4em; }
+/* round 18: a modal panel (endings, credits, pause, the paper) is never drawn under the show's captions and callouts */
+html:has(#gallery:not(.hidden), #credits:not(.hidden), #pause:not(.hidden), #paper:not(.hidden)) :is(#castcap, #attbn, #callout, #apcue, #apline, #edgemk) { visibility: hidden !important; }
 .paper .go { font-size: min(22px, 3vh); margin: 6px 0 0; }
 
 /* ---------- the backglass as a lit 1936 glass: deco frame, corner fans, light from behind ---------- */
@@ -665,5 +669,59 @@ html.band.ballup #bg .event .ev-s { display: none; }
 #apcue .dr em.on { background: #ffd45e; box-shadow: 0 0 6px #ffb030; }
 #cast .sign:not(.on) { opacity: .6; } #cast .sign:not(.on) b { color: #3e281c; text-shadow: none; }
 /* (round 16 stall hunt: the sign and the talking mouths are layers of their own, so a move or a new mouth shape never re-rasters the figure under it) */
-#cast .sign { will-change: transform; } #cast .mouth { will-change: transform; }
+#cast .sign { will-change: transform; } #cast .mouth { will-change: transform, opacity; }
+/* (round 17: r209's trace still had the mouth's box re-rastered on each shape (its opacity was not on the layer) and the heads on every
+   talk start and stop (the nod's layer came and went): both keep their layers) */
+#cast .fig .head { will-change: transform; }
 #apline { left: 0; top: 0; will-change: transform; }
+
+/* ---- round 17: the slim band in play (coordinator: ~150 px of 768 named the speaker). 60% of the band's height (main.ts
+   resize, html.slim; the type keeps the full band's scale): the title and on-air light over the banner slot | who is at the
+   microphone, with their cameo | the listeners over ball and story. The height it frees goes to the table ---- */
+#line .pt { display: none; }
+html.band.slim #bg { grid-template-rows: minmax(0, 1fr) auto; row-gap: calc(2px * var(--ts)); padding: calc(7px * var(--ts)) calc(18px * var(--ts)) calc(9px * var(--ts)); }
+html.band.slim .marq { grid-row: 1; align-self: center; border-bottom: 0; padding-bottom: 0; }
+html.band.slim .logo { font-size: calc(26px * var(--ts)); }
+html.band.slim .onair { font-size: calc(11px * var(--ts)); }
+html.band.slim #bg .scene { display: none; }
+html.band.slim #bg .event { grid-row: 2; align-self: end; }
+html.band.slim .ev-t { font-size: max(12px, calc(13.5px * var(--ts))); line-height: 1.1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+html.band.slim #bg .event .ev-s { display: none; }
+html.band.slim .score { grid-row: 1; align-self: center; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .7em; align-items: end; padding-top: 0; }
+html.band.slim .score .lbl { grid-column: 2; grid-row: 1; font-size: calc(10px * var(--ts)); letter-spacing: .3em; line-height: 1.1; text-align: right; }
+html.band.slim .score .num { grid-column: 2; grid-row: 2; font-size: calc(31px * var(--ts)); line-height: 1; text-align: right; }
+html.band.slim .delta { grid-column: 1; grid-row: 1 / 3; align-self: center; text-align: right; font-size: calc(12px * var(--ts)); height: auto; }
+html.band.slim .stat { grid-row: 2; padding-top: 0; flex-direction: row; flex-wrap: nowrap; justify-content: flex-end; align-items: baseline; column-gap: .8em; font-size: max(12px, calc(12px * var(--ts))); }
+html.band.slim .stat .mhint { display: none; }
+html.band.slim .stat .mode { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.band.slim .stat .cnt { flex: none; }
+/* the middle: the line (when the apron has none), or who is at the microphone beside their cameo */
+html.band.slim .line, html.band.slim.apcue .line { grid-row: 1 / 3; padding: 0 calc(14px * var(--ts)); justify-content: center; }
+html.band.slim .line .who { font-size: calc(13px * var(--ts)); }
+html.band.slim .line .text { font-size: calc(19px * var(--ts)); line-height: 1.2; -webkit-line-clamp: 2; }
+html.band.slim.apcue #line { display: grid; grid-template-columns: auto minmax(0, auto); column-gap: calc(12px * var(--ts)); justify-content: center; align-content: center; align-items: center; text-align: left; }
+html.band.slim.apcue #line .pt.on { grid-column: 1; grid-row: 1 / span 2; } html.band.slim.apcue #line .who, html.band.slim.apcue #line .text { grid-column: 2; } html.band.slim.apcue #line .hist { display: none; }
+html.band.slim.apcue:not(.apl) #line .who { font-size: calc(15px * var(--ts)); align-self: end; } html.band.slim.apcue:not(.apl) #line .text { font-size: calc(17px * var(--ts)); align-self: start; }
+html.band.slim.apcue.apl #line .who, html.band.slim.apcue #line:not(.on) .who { font-size: calc(23px * var(--ts)); letter-spacing: .08em; line-height: 1.1; grid-row: 1 / span 2; align-self: center; }
+html.band.slim.apcue #line:not(.on) .text { display: none; }   /* a finished line fades out: the name stays, centred, not over an empty row */
+html.band.slim.apcue #line:not(.on) .who::before { content: 'AT THE MICROPHONE'; display: block; font-family: 'Courier Prime', monospace; font-weight: 700; letter-spacing: .3em; color: #b9a477; }
+html.band.slim.apcue.apl #line .who::before, html.band.slim.apcue #line:not(.on) .who::before { font-size: .4em; margin-bottom: .3em; }
+html.band.slim.apcue #line .pt.on { display: block; width: calc(50px * var(--ts)); height: calc(50px * var(--ts)); border-radius: 50%; border: 2px solid var(--gold2); background: #120a05; transition: opacity .5s linear; }
+#line:not(.on) .pt { opacity: .45; transition-delay: 8s; } #line.director:not(.on) .pt { opacity: 0; transition-delay: 5s; } #line.on .pt { transition: none; }
+html.band.slim.apcue.rptw #btwist { grid-row: 1 / 3; align-self: center; } html.band.slim.apcue.rptw .line { display: none; }
+html.band.slim.apcue.rpdr #bdare { grid-row: 2; } html.band.slim.apcue.rpdr .line { grid-row: 1; }
+html.band.slim.apcue.rpdr #line .pt.on { width: calc(36px * var(--ts)); height: calc(36px * var(--ts)); } html.band.slim.apcue.rpdr.apl #line .who::before { display: none; }
+html.band.slim .cue { grid-row: 1 / 3; align-self: center; } html.band.slim:not(.apcue) .line { display: none; }
+html.band.slim #castcap .who { font-size: calc(12px * var(--ts)); } html.band.slim #castcap .said { font-size: calc(19px * var(--ts)); line-height: 1.12; }
+#cast .mouth canvas { position: absolute; inset: 0; width: 100%; height: 100%; will-change: opacity; }
+/* (round 17 stall hunt: the apron plate moves by transform from the corner; its clock bar is a layer of its own, so the bar's
+   run never re-rasters the plate and its glow; the ring scales from its centre point, which is its box's corner) */
+#apcue { left: 0; top: 0; transform-origin: 0 0; will-change: transform; } #apcue u { will-change: transform; }
+#cring { transform-origin: 0 0; }
+/* (round 17, software GL: no blurred shadows on anything that changes in play; each change re-rasters the blur on the GPU thread) */
+html.softgl .score .num, html.softgl #apcue b, html.softgl #apcue.ok b, html.softgl #callout b, html.softgl #btwist b, html.softgl #castcap .who, html.softgl #castcap .said, html.softgl #bskill .l, html.softgl #bskill .m em.on { text-shadow: none; }
+html.softgl #apcue, html.softgl #apcue.ok, html.softgl #btwist, html.softgl #bskill .m em.on { box-shadow: none; }
+html.softgl #callout.up::after, html.softgl #callout.mini::after, html.softgl #edgemk .emk i::before { filter: none; }
+html.softgl #bg { will-change: transform; }
+/* (round 17: the side strip too, a landscape phone: the goal line waits for the next ball, as on the band and the portrait panel) */
+html:not(.band):not(.portrait).ballup #stat .mode, html:not(.band):not(.portrait).ballup #stat .mhint, html:not(.band):not(.portrait).ballup #stat .flag { display: none; }

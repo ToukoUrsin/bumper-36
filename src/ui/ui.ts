@@ -6,6 +6,7 @@ import ALIGN from '../data/align.json';
 import NUM from '../data/proof.json';
 const pl = (n: number, w: string) => (n === 1 ? w : w + 's');
 import { drawIcon, paintBackglass, paintGlassFrame } from '../render/art.ts';
+import { paintPortrait } from '../render/cast.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -81,7 +82,7 @@ export function buildDom(root: HTMLElement) {
     <div class="cue-bar"><i id="cueBar"></i></div>
     <div class="cue-hint" id="cueHint"></div>
   </section>
-  <section class="line" id="line"><div class="hist" id="hist"></div><div class="who" id="who">&nbsp;</div><div class="text" id="text">&nbsp;</div></section>
+  <section class="line" id="line"><canvas class="pt" id="whoPt" width="96" height="96" aria-hidden="true"></canvas><div class="hist" id="hist"></div><div class="who" id="who">&nbsp;</div><div class="text" id="text">&nbsp;</div></section>
   <section class="event" id="event"><div class="ev-t" id="evT"></div><div class="ev-s" id="evS"></div></section>
   <footer class="stat" id="stat"></footer>
   <div class="keys">${KEYS_HTML}</div>
@@ -124,7 +125,13 @@ export class UI implements UIHooks {
   })();
   private lastBar = ''; private lastSecs = ''; private lastLow = false; private lastStat = '';
   private words: { el: HTMLElement; t: number; si: number }[] = []; private wordFile = '';
-  private deltaT = 0; private lastScore = -1;
+  private deltaT = 0; private lastScore = -1; private ptWho = '';
+  // round 17 (soft GL stalls are the page's layers re-rastered): the listeners and their delta change at most twice a second
+  private numT = -1e9; private numNext: { n: string; d?: [string, string, number] } | null = null;
+  private putNum(p: { n: string; d?: [string, string, number] }) {
+    this.numT = performance.now(); this.numNext = null; const ne = $('#num'); if (ne.textContent !== p.n) ne.textContent = p.n;
+    if (p.d) { const d = $('#delta'); d.textContent = p.d[0]; d.className = p.d[1]; this.deltaT = p.d[2]; }
+  }
   enabled = true;
   // the last lines on the air stay above the current one, like a script page (the strip has the room for them)
   private hist: { who: string; text: string; kind: string }[] = []; private cur: { who: string; text: string; kind: string } | null = null;
@@ -134,6 +141,8 @@ export class UI implements UIHooks {
     this.cur = { who: WHO[who] || who, text, kind };
     const L = $('#line'); L.className = 'line on ' + kind;
     $('#who').textContent = (WHO[who] || who) + (kind === 'adlib' ? '  \u00b7 AD-LIB' : '');
+    // round 17: the slim band names the speaker beside a small cameo of their player (painted once per new speaker)
+    if (who !== this.ptWho) { this.ptWho = who; const pc = $('#whoPt') as HTMLCanvasElement; pc.classList.toggle('on', paintPortrait(pc, who)); }
     const al = (ALIGN as any)[file]; const parts = text.split(/(\s+)/); const words = parts.filter(p => p.trim());
     const tEl = $('#text'); tEl.innerHTML = ''; this.words = []; this.wordFile = file;
     const ws: number[] = al && al.w && al.w.length === words.length ? al.w.map((w: number[]) => w[0]) : words.map((_, i) => (al ? (al.t1 - al.t0) * i / words.length : i * 0.3));
@@ -213,8 +222,10 @@ export class UI implements UIHooks {
   banner(text: string, kind: 'good' | 'bad' | 'chaos' | 'info' = 'info') { if (!this.enabled) return; const b = this.bannerEl; b.textContent = text; b.className = 'show ' + kind; void b.offsetWidth; b.classList.add('pop'); this.bannerT = 2.2; }
   score(listeners: number, delta: number, why: string) {
     if (!this.enabled) return;
-    $('#num').textContent = listeners > 0 || this.lastScore >= 0 ? fmt(listeners) : '\u2014'; this.lastScore = listeners;
-    if (delta) { const d = $('#delta'); d.textContent = (delta > 0 ? '+' : '\u2212') + fmt(Math.abs(delta)) + (why ? '  ' + why : ''); d.className = 'delta show ' + (delta > 0 ? 'up' : 'down'); this.deltaT = why ? 2.2 : 0.9; }
+    const p: { n: string; d?: [string, string, number] } = { n: listeners > 0 || this.lastScore >= 0 ? fmt(listeners) : '\u2014', d: this.numNext?.d }; this.lastScore = listeners;
+    if (delta) p.d = [(delta > 0 ? '+' : '\u2212') + fmt(Math.abs(delta)) + (why ? '  ' + why : ''), 'delta show ' + (delta > 0 ? 'up' : 'down'), why ? 2.2 : 0.9];
+    // a named delta (ON CUE, a story) shows at once; the run of small ones from bumpers waits for the next half second
+    if (why || performance.now() - this.numT >= 500) this.putNum(p); else this.numNext = p;
   }
   status(s: { ball: number; balls: number; combo: number; story: number; flags: string[]; mode: string; tiltWarn: number; save: boolean; plunger: boolean }) {
     if (!this.enabled) return;
@@ -236,6 +247,7 @@ export class UI implements UIHooks {
     if (this.okT > 0) { this.okT -= dt; if (this.okT <= 0 && $('#cue').classList.contains('ok')) this.cue(null); }
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.bannerEl.className = ''; }
     if (this.deltaT > 0) { this.deltaT -= dt; if (this.deltaT <= 0) $('#delta').classList.remove('show'); }
+    if (this.numNext && performance.now() - this.numT >= 500) this.putNum(this.numNext);
   }
   /** on a touch screen, the first seconds of a show mark where to tap: the two flipper halves and the launch corner (main.ts touchStart) */
   tapZones() {
@@ -244,7 +256,7 @@ export class UI implements UIHooks {
     z.classList.remove('on'); void z.offsetWidth; z.classList.add('on');
   }
   reset() {
-    this.lastScore = -1; this.okT = 0; $('#num').textContent = '\u2014'; $('#scene').textContent = "Uncle Sam's Forest Rangers \u00b7 The Lost Mine";
+    this.lastScore = -1; this.numNext = null; this.okT = 0; $('#num').textContent = '\u2014'; $('#scene').textContent = "Uncle Sam's Forest Rangers \u00b7 The Lost Mine";
     this.tapZones();
     $('#text').innerHTML = '&nbsp;'; $('#who').innerHTML = '&nbsp;'; this.hist = []; this.cur = null; this.renderHist(); $('#evT').textContent = ''; $('#evS').textContent = ''; $('#event').className = 'event'; this.cue(null); this.onAir(false);
   }
