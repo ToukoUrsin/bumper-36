@@ -32,6 +32,7 @@ await page.evaluate(() => localStorage.clear());
 await page.keyboard.press('Space'); await sleep(1200);
 // the table's lower half, where a judge looks for the ball; the left and right halves are the two flippers
 const CLIP = { x: 380, y: 420, width: 520, height: 300 }, MIDX = 640 - CLIP.x;
+await page.evaluate(() => { window.__rf = 0; window.__gt0 = window.__b36.game.gt; const f = () => { window.__rf++; requestAnimationFrame(f); }; requestAnimationFrame(f); });   // round 22: the page's own frame rate and the game clock against the wall
 const T0 = Date.now(); let prevG = null, still = 0, frames = 0, presses = 0, launches = 0, lastShot = 0, lastBall = null, stillPresses = 0, lastRead = 0, readPresses = 0; const shots = [];
 const st = () => page.evaluate(() => ({ state: window.__b36.state, live: window.__b36.game.live }));
 while (Date.now() - T0 < MAXMIN * 60000) {
@@ -59,7 +60,8 @@ while (Date.now() - T0 < MAXMIN * 60000) {
     await page.keyboard.down(key); await sleep(90 + Math.random() * 160); await page.keyboard.up(key);
   } else if (still > 25) { still = 0; launches++; await page.keyboard.down('Space'); await sleep(700 + Math.random() * 500); await page.keyboard.up('Space'); }
 }
-const g = await page.evaluate(() => { const g = window.__b36.game; return { state: window.__b36.state, first: g.firstShow, drains: g.drains, flags: [...g.flags], story: g.story, clean: g.clean, wrong: g.wrongs, missed: g.missed, demoAt: g.demoAt, demoAssists: g.demoAssists, demoRung: g.demoRung, airStoryLog: g.airStoryLog, dareN: g.dareN, dareAssists: g.dareAssists, storyDareLog: g.storyDareLog, magnetN: g.magnetN, magnetFlips: g.magnetFlips, guideLog: g.guideLog, redHits: g.redHits, saveOverBns: g.saveOverBns, shotN: g.shotN, cheers: g.cheers, tier: g.lastResult?.tier, head: document.querySelector('#paper .head')?.textContent || '', ending: document.querySelector('#paper .ending')?.textContent || '' }; });
-const rep = { ep: EP, secs: Math.round((Date.now() - T0) / 1000), frames, fps: +(frames / ((Date.now() - T0) / 1000)).toFixed(1), presses, stillPresses, readPresses, launches, ...g, shots, errors };
+const g = await page.evaluate(() => { const g = window.__b36.game; return { rafFrames: window.__rf, gtSpan: +(g.gt - window.__gt0).toFixed(1), ownRed: g.ownRedLog, zoneHits: g.dareZoneHits, dirLog: g.dirLog, airSecs: g.airT0 >= 0 ? +(g.gt - g.airT0).toFixed(1) : -1, gt: +g.gt.toFixed(1), state: window.__b36.state, first: g.firstShow, drains: g.drains, flags: [...g.flags], story: g.story, clean: g.clean, wrong: g.wrongs, missed: g.missed, demoAt: g.demoAt, demoAssists: g.demoAssists, demoRung: g.demoRung, airStoryLog: g.airStoryLog, dareN: g.dareN, dareAssists: g.dareAssists, storyDareLog: g.storyDareLog, magnetN: g.magnetN, magnetFlips: g.magnetFlips, guideLog: g.guideLog, redHits: g.redHits, saveOverBns: g.saveOverBns, shotN: g.shotN, cheers: g.cheers, tier: g.lastResult?.tier, head: document.querySelector('#paper .head')?.textContent || '', ending: document.querySelector('#paper .ending')?.textContent || '' }; });
+const wallS = (Date.now() - T0) / 1000;
+const rep = { ep: EP, rafFps: +(g.rafFrames / wallS).toFixed(1), clockRate: +(g.gtSpan / wallS).toFixed(2), secs: Math.round((Date.now() - T0) / 1000), frames, fps: +(frames / ((Date.now() - T0) / 1000)).toFixed(1), presses, stillPresses, readPresses, launches, ...g, shots, errors };
 fs.writeFileSync(path.resolve('test-out/judge-eye-' + EP + '.json'), JSON.stringify(rep, null, 1)); console.log(JSON.stringify(rep));
 await browser.close(); srv.close();

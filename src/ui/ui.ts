@@ -247,7 +247,7 @@ export class UI implements UIHooks {
   ended(r: Result) { this.endedCb(r); }
   tick(dt: number) {
     if (this.okT > 0) { this.okT -= dt; if (this.okT <= 0 && $('#cue').classList.contains('ok')) this.cue(null); }
-    if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.bannerEl.className = ''; }
+    if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) { this.bannerEl.className = ''; this.bannerEl.textContent = ''; } }   // round 22 (u12): no stale banner text left for screen readers
     if (this.deltaT > 0) { this.deltaT -= dt; if (this.deltaT <= 0) $('#delta').classList.remove('show'); }
     if (this.numNext && performance.now() - this.numT >= (this.lite ? 1000 : 500)) this.putNum(this.numNext);
   }
@@ -258,12 +258,13 @@ export class UI implements UIHooks {
     z.classList.remove('on'); void z.offsetWidth; z.classList.add('on');
   }
   reset() {
-    this.lastScore = -1; this.numNext = null; this.okT = 0; $('#num').textContent = '\u2014'; $('#scene').textContent = "Uncle Sam's Forest Rangers \u00b7 The Lost Mine";
+    ($('#cue') as HTMLElement).style.visibility = ''; this.lastScore = -1; this.numNext = null; this.okT = 0; $('#num').textContent = '\u2014'; $('#scene').textContent = "Uncle Sam's Forest Rangers \u00b7 The Lost Mine";
     this.tapZones();
     $('#text').innerHTML = '&nbsp;'; $('#who').innerHTML = '&nbsp;'; this.hist = []; this.cur = null; this.renderHist(); $('#evT').textContent = ''; $('#evS').textContent = ''; $('#event').className = 'event'; this.cue(null); this.onAir(false);
   }
   paper(r: Result, board: Promise<{ name: string; score: number; me: boolean }[] | null>) {
     const e = ENDINGS[r.ending] || ENDINGS['']; const n = ENDING_ORDER.indexOf(r.ending) + 1;
+    ($('#cue') as HTMLElement).style.visibility = 'hidden';   // round 22 (u12): no SOUND CUE · STAND BY band behind the paper (reset() brings it back)
     const card = $('#paperCard'); card.classList.remove('slam'); void card.offsetWidth; card.classList.add('slam');
     card.innerHTML = `
 <div class="mast">THE MORNING RADIO HERALD</div>
@@ -280,11 +281,11 @@ export class UI implements UIHooks {
     <div>best clean run <b>\u00d7${r.bestCombo}</b> &middot; <b>${r.adlibs}</b> ${pl(r.adlibs, 'ad-lib')}${r.combos ? ' &middot; <b>' + r.combos + '</b> ' + pl(r.combos, 'combo') : ''}${r.skill ? ' &middot; <b>' + r.skill + '</b> skill ' + pl(r.skill, 'shot') : ''}</div>${r.finale?.steps ? '<div>gold run at the close <b>' + r.finale.hits + '</b> of ' + r.finale.steps + '</div>' : ''}${r.dare ? '<div>director\'s dare <b>' + (r.dare.made ? 'MADE' : 'missed') + '</b> &middot; ' + esc(r.dare.short || r.dare.text) + '</div>' : ''}${r.twist ? '<div>twist <b>' + esc(r.twist.name) + '</b> &middot; ' + (r.twist.pts ? '+' + fmt(r.twist.pts) : 'not paid') + '</div>' : ''}
   </div>
 </div>
-<div class="ending">${r.tier === 'good' ? 'A GOOD SHOW \u00b7 ' + (r.tease ? esc(r.tease.toUpperCase()) + ' AND ENDING ' + n + ' OF ' + ENDING_ORDER.length + ' IS YOURS' + (r.how ? ' (' + esc(r.how) + ')' : '') : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ' STAYS LOCKED: ' + esc((r.why || '') + (r.how ? ' (' + r.how + ')' : ''))) : r.tier === 'flop' ? 'ENDING ' + ENDING_ORDER.length + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(ENDINGS.rough.name) + '</b> \u00b7 ENDING ' + n + ' STAYS LOCKED: ' + (r.why ? esc(r.why + (r.how ? ' (' + r.how + ')' : '')) : !(r.clean + r.wrong) || (r.clean + r.wrong) < 0.5 * (r.clean + r.wrong + r.missed) ? 'answer half the cues' : r.standby ? 'it needs a show with no stand-by ball' : 'it needs three clean cues in a row') : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>'}</div>
+<div class="ending">${r.tier === 'good' ? (r.weak ? 'A SHAKY SHOW \u00b7 ' + esc(r.weak.toUpperCase()) + ' \u00b7 ' : 'A GOOD SHOW \u00b7 ') + (r.tease ? esc(r.tease.toUpperCase()) + ' AND ENDING ' + n + ' OF ' + ENDING_ORDER.length + ' IS YOURS' + (r.how ? ' (' + esc(r.how) + ')' : '') : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ' STAYS LOCKED: ' + esc((r.why || '') + (r.how ? ' (' + r.how + ')' : ''))) : r.tier === 'flop' ? 'ENDING ' + ENDING_ORDER.length + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(ENDINGS.rough.name) + '</b> \u00b7 ENDING ' + n + ' STAYS LOCKED: ' + (r.why ? esc(r.why + (r.how ? ' (' + r.how + ')' : '')) : !(r.clean + r.wrong) || (r.clean + r.wrong) < 0.5 * (r.clean + r.wrong + r.missed) ? 'answer half the cues' : r.standby ? 'it needs a show with no stand-by ball' : 'it needs three clean cues in a row') : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>'}</div>
 ${(() => { const nx = r.tier === 'good' || r.tier === 'flop' ? null : nextEnding(r.endingsFound); return nx ? '<div class="next">NEXT: <b>ENDING ' + nx.n + '</b> &middot; ' + esc(nx.text) + '</div>' : ''; })()}
 <div class="gal small">${galleryHtml(r.endingsFound, r.tier === 'flop' ? 'rough' : r.ending)}</div>
 <div class="board" id="board">Leaderboard: checking&hellip;</div>
-<div class="pbtn"><button id="again" class="go">AGAIN (ENTER)</button><button id="pCred">CREDITS</button></div>`;
+<div class="pbtn"><button id="again" class="go">BACK ON THE AIR (ENTER)</button><button id="pCred">CREDITS</button></div>`;
     board.then(b => { const el = document.getElementById('board'); if (!el) return; el.innerHTML = b && b.length ? '<b>TOP LISTENERS</b> ' + b.map((x, i) => '<span' + (x.me ? ' class="me"' : '') + '>' + (i + 1) + '. ' + esc(x.name) + ' ' + fmt(x.score) + '</span>').join(' ') : ''; }).catch(() => {});
   }
 }

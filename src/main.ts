@@ -42,7 +42,7 @@ const ui = new UI();
 // two shows on one table: Episode 201 (May 29, 1936) and Episode 202 (June 5, 1936); the title screen picks, the choice is remembered
 const SHOWS: Record<string, { ep: Episode; props: PropInfo[]; no: number }> = { ep1: { ep: EP1 as unknown as Episode, props: EP1_PROPS, no: 201 }, ep2: { ep: EP2 as unknown as Episode, props: EP2_PROPS, no: 202 } };
 const SHOW_ORDER = ['ep1', 'ep2'];
-let showId = (() => { const s = q.get('show') || (() => { try { return localStorage.getItem('bumper36.show'); } catch { return null; } })(); return s && SHOWS[s] ? s : 'ep2'; })();
+let showId = (() => { const s = q.get('show') || (() => { try { return localStorage.getItem('bumper36.show'); } catch { return null; } })(); return s && SHOWS[s] ? s : 'ep1'; })();   // round 22 (u12): a first visit opens on Episode 201, At the Pine Cone Station
 let ep = SHOWS[showId].ep; let props = SHOWS[showId].props; selectShow(ep.id);
 let tier = pickTier();
 let view: TableView; let game: Game; let state: 'title' | 'play' | 'paper' = 'title'; let paused = false;
@@ -197,7 +197,7 @@ function showTitle() {
   if (row) {
     let cut = document.getElementById('tCut') as HTMLButtonElement | null;
     if (!cut) { cut = document.createElement('button'); cut.id = 'tCut'; row.append(' ', cut); cut.addEventListener('click', () => { everyLine = !everyLine; try { localStorage.setItem('bumper36.cut', everyLine ? 'every' : 'director'); } catch { /* private mode */ } showTitle(); }); }
-    cut.textContent = everyLine ? 'EVERY LINE \u00b7 9 MIN' : 'DIRECTOR\u2019S CUT \u00b7 5 MIN';
+    cut.textContent = everyLine ? 'EVERY LINE \u00b7 9 MIN' : !epPlayed.has(showId) ? 'FIRST SHOW \u00b7 3 MIN' : 'DIRECTOR\u2019S CUT \u00b7 5 MIN';   // round 22 (u12): an episode's first show plays the short cut
     cut.title = 'Switch between the tight cut and every line of the 1936 script';
     const sv = loadSaved(); let rb = document.getElementById('tResume') as HTMLButtonElement | null;
     if (sv && SHOWS[sv.show]) {
@@ -453,10 +453,12 @@ function attractDemo(dt: number) {
   if (out) { (v as unknown as { board: unknown }).board = out.board; v.cast = out.cast; }
 }
 function frame(now: number) {
-  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
+  // round 22 (u12: a first show took 5 min on software GL): the game's clock keeps wall time down to 4 frames a second (it was capped at 0.1 s a
+  // frame, so under 10 fps the show ran slow); the picture's own step stays capped at 0.1 s
+  const raw = Math.max(0, (now - last) / 1000), gdt = Math.min(0.25, raw), dt = Math.min(0.1, raw); last = now;
   const a = performance.now();
   // view.timeScale: the story moment's slow motion (1 outside it; the hook is the view's, the rule play's: look-notes.md)
-  if (!paused) { let rem = dt * speed * view.timeScale; while (rem > 1e-6) { const s = Math.min(0.05, rem); game.update(s); rem -= s; } }
+  if (!paused) { let rem = gdt * speed * view.timeScale; while (rem > 1e-6) { const s = Math.min(0.05, rem); game.update(s); rem -= s; } }
   const b = performance.now();
   game.view(v); v.cuePulse = 0.5 + 0.5 * Math.sin(now / 1000 * 7);
   attractDemo(dt);
@@ -468,7 +470,7 @@ function frame(now: number) {
   placeBanner(); placeLaunch(); placeBandExtras();
   const c = performance.now(); jsT.upd += b - a; jsT.ren += c - b; jsT.n++;
   if (jsT.n >= 60) { if (TEST) (window as any).__js = { upd: +(jsT.upd / jsT.n).toFixed(2), ren: +(jsT.ren / jsT.n).toFixed(2) }; jsT.upd = jsT.ren = jsT.n = 0; }
-  ui.tick(dt); adapt(dt);
+  ui.tick(gdt); adapt(dt);
   if (++frames === 2) { platform.ready(); bootT.frame2 = performance.now(); if (TEST) { (window as any).__ready = true; (window as any).__boot = bootT; } }
   requestAnimationFrame(frame);
 }

@@ -8,21 +8,26 @@ const J = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const LATER = JSON.stringify({ game: { firstShow: false, skipReh: true } });
 // the voices first (Chromium decodes every line), then the bot shows that use their onsets; the credits card reads src/data/proof.json,
 // written before the build so the site shows these same numbers
-await run('node', ['tools/voice-proof.mjs']);
-await pool([
-  () => run('node', ['tools/show-sim.mjs', '24', 'all', '2']),
-  () => run('node', ['tools/show-sim.mjs', '24', 'all', '1']),
-  () => run('node', ['tools/show-sim.mjs', '8', 'aim', 'both', '-', 'every']),
+// round 22 (the team's rule: no job over 10 minutes): the bot shows run in shards, one bot and episode per process. MN_PART=1..4 runs one shard of
+// them and stops; MN_PART=final runs the rest (voices, builds, physics, load) on the shards' files; no MN_PART runs everything in one go
+const PART = process.env.MN_PART || 'all';
+const BOTS6 = ['flail', 'dumb', 'track', 'curious', 'aim', 'chaos'];
+const SIMS = [
+  ...[2, 1].flatMap(e => BOTS6.map(b => ['tools/show-sim.mjs', '24', b, String(e)])),
+  ['tools/show-sim.mjs', '8', 'aim', 'both', '-', 'every'],
   // round 12: the same bots in a later show of the session (no rehearsal, no first-show help): AGAIN, or an episode played before
-  () => run('node', ['tools/show-sim.mjs', '24', 'all', '2', '-', LATER]),
-  () => run('node', ['tools/show-sim.mjs', '24', 'all', '1', '-', LATER]),
-  // round 14: a jittery human in a first show, with the moments that would feel unfair logged per show
-  () => run('node', ['tools/show-sim.mjs', '24', 'human', 'both']),
-  // round 16: a weaker stranger (later flips, one in seven never comes) in a first show
-  () => run('node', ['tools/show-sim.mjs', '24', 'weak', 'both']),
-  // round 17: the judges' stranger (headless at 22 fps, scripted keys: sees the ball only on frames, acts 150-250 ms later, mistimed taps and holds)
-  () => run('node', ['tools/show-sim.mjs', '24', 'judge', 'both']),
-], 6);
+  ...[2, 1].flatMap(e => BOTS6.map(b => ['tools/show-sim.mjs', '24', b, String(e), '-', LATER])),
+  // round 14: a jittery human; round 16: a weaker stranger (later flips, one in seven never comes); round 17: the judges' stranger (headless at 22 fps,
+  // scripted keys: sees the ball only on frames, acts 150-250 ms later, mistimed taps and holds), all in a first show
+  ...['human', 'weak', 'judge'].map(b => ['tools/show-sim.mjs', '24', b, 'both']),
+];
+const SHARDS = { 1: SIMS.slice(0, 8), 2: SIMS.slice(8, 16), 3: SIMS.slice(16, 24), 4: SIMS.slice(24) };
+if (SHARDS[PART]) { await pool(SHARDS[PART].map(a => () => run('node', a)), 4); console.log('MN_PART ' + PART + ' done'); process.exit(0); }
+await run('node', ['tools/voice-proof.mjs']);
+if (PART === 'all') await pool(SIMS.map(a => () => run('node', a)), 6);
+// show-sim writes one summary per bot and episode: the all-bots files below are those merged
+const merge = (out, parts) => fs.writeFileSync(out, JSON.stringify(Object.assign({}, ...parts.map(f => J(f))), null, 1));
+for (const e of [1, 2]) { merge('test-out/show-sim-all-' + e + '.json', BOTS6.map(b => 'test-out/show-sim-' + b + '-' + e + '.json')); merge('test-out/show-sim-all-' + e + '-later.json', BOTS6.map(b => 'test-out/show-sim-' + b + '-' + e + '-later.json')); }
 const vp = J('test-out/voice-proof.json');
 const simAll = [J('test-out/show-sim-all-2.json'), J('test-out/show-sim-all-1.json')];
 const runsAll = ['flail', 'dumb', 'track', 'curious', 'aim', 'chaos'].flatMap(b => [1, 2].map(e => J('test-out/runs-' + b + '-ep' + e + '.json'))).flat();
@@ -67,6 +72,10 @@ const numbers = {
     humanFeel: Object.fromEntries([1, 2].map(e => { const R = J('test-out/runs-human-ep' + e + '.json'); const c = {}; for (const r of R) for (const x of r.od || []) { const k = (c[x.k] ||= { count: 0, shows: new Set() }); k.count++; k.shows.add(r.seed); } return ['ep' + e, { shows: R.length, storyShows: R.filter(r => r.flags > 0).length, twoStoryShows: R.filter(r => new Set(r.storyToys || []).size >= 2).length, firstStoryUnder60s: R.filter(r => r.storyFirstAt >= 0 && r.storyFirstAt <= 60).length, firstStorySecsMed: (s => s[s.length >> 1] ?? null)(R.map(r => r.storyFirstAt).filter(x => x >= 0).sort((a, b) => a - b)), drainsMed: (s => s[s.length >> 1])(R.map(r => r.airDrains).sort((a, b) => a - b)), standbyMed: (s => s[s.length >> 1])(R.map(r => r.standby).sort((a, b) => a - b)), cueCalls: R.reduce((s, r) => s + (r.cueCalls || 0), 0), stillOnCue: R.reduce((s, r) => s + (r.both || 0), 0), finaleRunShows: R.filter(r => r.fin && r.fin.run > 0).length, finaleAllStepsLit: R.filter(r => r.fin && r.fin.n > 0 && r.fin.lit >= r.fin.n).length, finaleBallInPlayMin: Math.min(...R.map(r => r.fin?.ballShare ?? 0)), paperShown: R.filter(r => r.paperShown).length, tiers: R.reduce((t, r) => ((t[r.tier] = (t[r.tier] || 0) + 1), t), {}), moments: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { count: v.count, shows: v.shows.size }])) }]; })),
     weakFeel: Object.fromEntries([1, 2].map(e => { const R = J('test-out/runs-weak-ep' + e + '.json'); const c = {}; for (const r of R) for (const x of r.od || []) { const k = (c[x.k] ||= { count: 0, shows: new Set() }); k.count++; k.shows.add(r.seed); } return ['ep' + e, { shows: R.length, storyShows: R.filter(r => r.flags > 0).length, twoStoryShows: R.filter(r => new Set(r.storyToys || []).size >= 2).length, firstStoryUnder60s: R.filter(r => r.storyFirstAt >= 0 && r.storyFirstAt <= 60).length, firstStorySecsMed: (s => s[s.length >> 1] ?? null)(R.map(r => r.storyFirstAt).filter(x => x >= 0).sort((a, b) => a - b)), drainsMed: (s => s[s.length >> 1])(R.map(r => r.airDrains).sort((a, b) => a - b)), standbyMed: (s => s[s.length >> 1])(R.map(r => r.standby).sort((a, b) => a - b)), cueCalls: R.reduce((s, r) => s + (r.cueCalls || 0), 0), stillOnCue: R.reduce((s, r) => s + (r.both || 0), 0), finaleRunShows: R.filter(r => r.fin && r.fin.run > 0).length, finaleAllStepsLit: R.filter(r => r.fin && r.fin.n > 0 && r.fin.lit >= r.fin.n).length, finaleBallInPlayMin: Math.min(...R.map(r => r.fin?.ballShare ?? 0)), paperShown: R.filter(r => r.paperShown).length, tiers: R.reduce((t, r) => ((t[r.tier] = (t[r.tier] || 0) + 1), t), {}), moments: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { count: v.count, shows: v.shows.size }])) }]; })),
     judgeFeel: Object.fromEntries([1, 2].map(e => { const R = J('test-out/runs-judge-ep' + e + '.json'); const c = {}; for (const r of R) for (const x of r.od || []) { const k = (c[x.k] ||= { count: 0, shows: new Set() }); k.count++; k.shows.add(r.seed); } return ['ep' + e, { shows: R.length, storyShows: R.filter(r => r.flags > 0).length, twoStoryShows: R.filter(r => new Set(r.storyToys || []).size >= 2).length, twoStoriesIn60: R.filter(r => new Set((r.storyToys || []).filter((x, i) => (r.storyAt || [])[i] <= 60)).size >= 2).length, twoOnTableAt60: R.filter(r => new Set([...(r.storyReh || []), ...(r.storyToys || []).filter((x, i) => (r.storyAt || [])[i] <= 60)]).size >= 2).length, drainsP75: (s => s[Math.floor(s.length * 0.75)])(R.map(r => r.airDrains).sort((a, b) => a - b)), firstStoryUnder60s: R.filter(r => r.storyFirstAt >= 0 && r.storyFirstAt <= 60).length, firstStorySecsMed: (s => s[s.length >> 1] ?? null)(R.map(r => r.storyFirstAt).filter(x => x >= 0).sort((a, b) => a - b)), drainsMed: (s => s[s.length >> 1])(R.map(r => r.airDrains).sort((a, b) => a - b)), standbyMed: (s => s[s.length >> 1])(R.map(r => r.standby).sort((a, b) => a - b)), cueCalls: R.reduce((s, r) => s + (r.cueCalls || 0), 0), stillOnCue: R.reduce((s, r) => s + (r.both || 0), 0), finaleRunShows: R.filter(r => r.fin && r.fin.run > 0).length, finaleAllStepsLit: R.filter(r => r.fin && r.fin.n > 0 && r.fin.lit >= r.fin.n).length, finaleBallInPlayMin: Math.min(...R.map(r => r.fin?.ballShare ?? 0)), paperShown: R.filter(r => r.paperShown).length, tiers: R.reduce((t, r) => ((t[r.tier] = (t[r.tier] || 0) + 1), t), {}), moments: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { count: v.count, shows: v.shows.size }])) }]; })),
+    // round 22: first shows where a red came true on the air from the player's own unhelped shot (no bent flip, no director's mark) inside the first 90 s on the air (judge u12: >= 60% asked), and the director's
+    // most repeated line in any 16 s (once plus one reminder allowed)
+    ownRedIn90: Object.fromEntries(['judge', 'human', 'weak', 'flail', 'dumb', 'track', 'curious', 'aim', 'chaos'].map(b => [b, [1, 2].map(e => { const R = J('test-out/runs-' + b + '-ep' + e + '.json'); return { shows: R.length, own: R.filter(r => (r.ownRed || []).some(x => x[0] < 90 && x[1])).length }; })])),
+    directorSameLineMax16s: Math.max(...['judge', 'human', 'flail', 'aim', 'chaos'].flatMap(b => [1, 2].flatMap(e => J('test-out/runs-' + b + '-ep' + e + '.json').map(r => { const L = r.dirLog || []; let m = 0; for (const [t, x] of L) m = Math.max(m, L.filter(([u, y]) => y === x && u >= t && u - t < 16).length); return m; })))),
   },
   voice,
   load: { mbit: load.mbit, rttMs: load.rttMs, runs: load.runs },
