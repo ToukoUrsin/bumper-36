@@ -45,7 +45,7 @@ export class AttractDirector {
   /** per frame while the title is up (the wall clock, capped like the game's); null hides everything. vb: this frame's view
    *  (already built from the sim), patched with the played-back ball and flipper so the picture is the shot's own frame */
   tick(game: DemoGame | null, dt: number, onTitle: boolean, tableX: number, top: number, vb?: ViewBits): DemoOut | null {
-    if (!onTitle || !game || !game.attractMode) { this.show('', 0, 0); if (!onTitle) this.g = null; return null; }
+    if (!onTitle || !game || !game.attractMode) { this.show('', 0, 0); if (!onTitle) { this.g = null; this.clearText(); } return null; }
     if (game !== this.g) { this.g = game; this.t = 0; this.hits = []; this.log = []; this.beat = 0; this.planned = false; this.go('arm'); this.pt = -FIRST; this.cradleNow(game); }
     const h = Math.min(0.1, dt); this.t += h; this.pt += h;
     this.direct(game, vb);
@@ -184,6 +184,8 @@ export class AttractDirector {
     game.bot = true; game.sim.flippers.forEach(f => { f.pressed = false; }); this.go('after');
   }
   private fallback(game: DemoGame, why: string) { if (!this.log.length || this.log[this.log.length - 1].hit != null) this.log.push({ k: BEATS[this.beat].key, arm: +this.t.toFixed(2) }); this.hit(game, why); }
+  /** round 21: off the title the hidden demo banner keeps no text (a resumed show's page still carried 'DEMO · WRONG SOUND · COWBELL') */
+  private clearText() { const e = this.el; if (e.className || !(e.firstElementChild as HTMLElement).textContent) return; (e.firstElementChild as HTMLElement).textContent = ''; (e.lastElementChild as HTMLElement).textContent = ''; this.elKey = ''; }
   private show(text: string, x: number, y: number, sub = '') {
     const key = text ? text + '|' + Math.round(x) + ',' + Math.round(y) : '';
     if (key === this.elKey) return; const fresh = !this.elKey || this.elKey.split('|')[0] !== text; this.elKey = key;

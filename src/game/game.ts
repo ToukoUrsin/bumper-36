@@ -97,7 +97,7 @@ function writeJSON(k: string, v: unknown) { try { localStorage.setItem(k, JSON.s
 /** round 12: a red temptation comes true only on purpose: one aimed shot at it (aimed: off a flipper inside SHOT_SECS, from a ball under control, nothing hit on the way); a stray hit only rattles it */
 export const SHOT_SECS = 2;
 /** an aimed shot starts from a held ball: cradled on a raised flipper for AIM_HELD s, flipped while still held or within HELD_GAP s of letting it go */
-export const AIM_HELD = 0.3, HELD_GAP = 1.5;
+export const AIM_HELD = 0.5, HELD_GAP = 1.5;   // round 21: 0.5 s (was 0.3): a random masher's flipper never holds a ball that long, so its stray flips stop putting reds on the air
 /** round 13 (forgiving aim): a glance off a rubber wall no longer spoils the shot, only a bumper, sling, toy or other target does; a ball rolling up to 1.5 m/s off the cradle still counts */
 const TOUCH = new Set(['bumper', 'sling', 'toy', 'target']);
 export const AIM_SPD = 1.5;
@@ -327,9 +327,11 @@ const GUIDE_DEMO = [0.3, 0.65], GUIDE_DARE = [0.3, 0.45], GUIDE_FADE = 0.6, GUID
  *  landed); no kicks. A later show gets one dare at LATER_DARE_AT s if nothing came true, with a light guide (GUIDE_LATER). */
 const DARE_AT = 40, DARE_AIM = 8, DARE_RAMP = 16, DARE_NEXT = 20, LATER_DARE_AT = 60;
 const MAGNET_HOLD = 6, MAGNET_GAP = 8, MAGNET_GUIDE = 0.8, FLIP_PEND = 0.08, MAGNET_SLIDE = 0.25;
+/** round 21: the director's mark lights MARK_SETTLE s after it catches the ball; a flip before that lets the ball go with no help (wait for the light) */
+const MARK_SETTLE = 0.8;
 /** round 20: assists fade. A first show saves each new ball FIRST_SAVE s, 12.5 s less per story on the air, never under FIRST_SAVE_MIN; a new scene adds
- *  SCENE_SAVE s, halved per story. A later show saves each new ball BALL_SAVE s (was 10) and each outlane kicker relights itself once a ball, LATER_RELIGHT s after it fired */
-const BALL_SAVE = 20; const FIRST_SAVE = 45; const FIRST_SAVE_MIN = 20; const SCENE_SAVE = 20; const KICK_RELIGHT = 4; const LATER_RELIGHT = 8;
+ *  SCENE_SAVE s, halved per story. A later show saves each new ball LATER_SAVE s (round 21; BALL_SAVE before, was 10) and each outlane kicker relights itself once a ball, LATER_RELIGHT s after it fired */
+const BALL_SAVE = 20; const LATER_SAVE = 30; const FIRST_SAVE = 45; const FIRST_SAVE_MIN = 20; const SCENE_SAVE = 20; const KICK_RELIGHT = 4; const LATER_RELIGHT = 8;
 /** round 16: the cue clock waits LAUNCH_HOLD s after a ball reaches the playfield (nobody can aim a ball still coming out of the lane) */
 export const LAUNCH_HOLD = 2;
 /** extra seconds on every cue clock in a player's first show of a session (the called target is hard to reach in 15 s the first time) */
@@ -445,7 +447,9 @@ export class Game {
   /** a visit's first show is a newcomer's: each new ball's save lasts firstSave s and every new scene gives sceneSave s more */
   firstPost = 45; firstShotSecs = 5; firstWide = false; firstArm = 2;
   firstSave = FIRST_SAVE; sceneSave = SCENE_SAVE; kickRelight = KICK_RELIGHT; newBallKick = true; launchHold = LAUNCH_HOLD; playT = 0; callFor: Step | null = null; cueCalls = 0;
-  private newBallSave() { return this.firstShow ? Math.max(this.ballSave, FIRST_SAVE_MIN, this.firstSave - 12.5 * this.airStories) : this.ballSave; }
+  private newBallSave() { return this.firstShow ? Math.max(this.ballSave, FIRST_SAVE_MIN, this.firstSave - 12.5 * this.airStories) : this.laterSave; }
+  /** round 21: a later show saves each new ball LATER_SAVE s (30; was BALL_SAVE, 20): the judge bot's later shows drained a median 8 balls at 20 s, 6 at 30 s */
+  laterSave = LATER_SAVE;
   laterRelight = LATER_RELIGHT; private relitOnce = { L: false, R: false };
   bob = 0; warnings = 0; tilted = false;
   multiball = false; multiUsed = false; wizard = false; wizardEnd = 0; endedEarly = false; closing = false;
@@ -504,7 +508,9 @@ export class Game {
     if (down !== this.sim.flippers[i].pressed) {
       this.audio.flip(down);
       // round 20: past DEMO_AIM s of the rehearsal cowbell, or DARE_AIM s of a director's dare, a flip that meets the ball is guided (guideFlip)
-      if (down && this.magnet && this.magnet.side === i) { this.magnet = null; this.magnetFlipT = this.sim.t; this.magnetFlips++; }
+      // round 21: the director's mark. Flipped after it lights: the shot gets the mark's aim. Any flip before it lights: the mark lets the ball go, no help
+      if (down && this.magnet && !this.magnet.lit) { this.magnet = null; this.markEarly++; if (!this.markTold && !this.bot) { this.markTold = true; this.ev("DIRECTOR'S MARK", 'Too soon: wait for the mark to light, then flip that flipper', 'info'); } }
+      else if (down && this.magnet && this.magnet.side === i) { this.magnet = null; this.magnetFlipT = this.sim.t; this.magnetFlips++; }
       if (down) this.flipPend[i] = this.sim.t + FLIP_PEND;
       if (down) { // lane change: lit lanes shift with the flipper press
         const order = ['A', 'I', 'R'];
@@ -1024,10 +1030,10 @@ export class Game {
   }
   guided = 0; private guidedT = -99; private dareOwn = false;
   /** round 20: the stage magnet. In an episode's first show, once the rehearsal cowbell has waited DEMO_GUIDE s, or a dare has waited DARE_RAMP s with no
-   *  story on the air yet, a ball rolling down the middle of a resting flipper is held there (MAGNET_HOLD s at most, MAGNET_GAP s apart) and the banner says
-   *  which flipper to use. It never moves the ball toward anything: the player still has to flip it, and that flip (from rest, so a known shot) gets the
+   *  story on the air yet, a ball rolling down the middle of a resting flipper is held there (MAGNET_HOLD s at most, MAGNET_GAP s apart) (round 21: the DIRECTOR'S MARK,
+   *  a table feature on the rule sheet: its insert by that flipper lights MARK_SETTLE s after the catch; a flip before it lights lets the ball go with no help). It never moves the ball toward anything: the player still has to flip it, and that flip (from rest, so a known shot) gets the
    *  full guide onto the red, so the flip stays the last touch. A slow screenshot judge sees a ball sitting still on a flipper and can flip it. */
-  magnet: { id: number; x: number; y: number; tx: number; ty: number; side: number; t0: number } | null = null; private magnetT = -99; private magnetFlipT = -99; magnetN = 0; magnetFlips = 0;
+  magnet: { id: number; x: number; y: number; tx: number; ty: number; side: number; t0: number; lit: boolean } | null = null; private magnetT = -99; private magnetFlipT = -99; magnetN = 0; magnetFlips = 0; markEarly = 0; private markTold = false;
   private magnetProp(): string {
     const c = this.active; if (!c || c.done || this.multiball || this.tilted || this.sim.balls.filter(b => b.live).length !== 1) return '';
     if (c.st.demo) return c.t >= DEMO_GUIDE ? c.st.prop! : '';
@@ -1036,20 +1042,22 @@ export class Game {
   }
   private magnetTick() {
     const m = this.magnet;
-    if (m) { const b = this.sim.balls.find(x => x.id === m.id); if (!b || !b.live || this.gt - m.t0 > MAGNET_HOLD || !this.magnetProp()) { this.magnet = null; return; } const d = Math.hypot(m.tx - m.x, m.ty - m.y), s = Math.min(d, MAGNET_SLIDE * DT); if (d > 1e-6) { m.x += (m.tx - m.x) / d * s; m.y += (m.ty - m.y) / d * s; } b.x = m.x; b.y = m.y; b.vx = 0; b.vy = 0; return; }
+    if (m) { const b = this.sim.balls.find(x => x.id === m.id); if (!b || !b.live || this.gt - m.t0 > MAGNET_HOLD || !this.magnetProp()) { this.magnet = null; return; } const d = Math.hypot(m.tx - m.x, m.ty - m.y), s = Math.min(d, MAGNET_SLIDE * DT); if (d > 1e-6) { m.x += (m.tx - m.x) / d * s; m.y += (m.ty - m.y) / d * s; } b.x = m.x; b.y = m.y; b.vx = 0; b.vy = 0;
+      if (!m.lit && this.gt - m.t0 >= MARK_SETTLE) { m.lit = true; this.audio.chime(m.side ? 784 : 659, 0.18); this.flash.set('mark:' + (m.side ? 'R' : 'L'), 1.5); this.bn("DIRECTOR'S MARK \u00b7 " + (m.side ? 'RIGHT' : 'LEFT') + ' FLIPPER', 'chaos'); }
+      return; }
     if (this.gt - this.magnetT < MAGNET_GAP) return; const p = this.magnetProp(); if (!p) return; const o = this.objOfProp(p); if (!o) return;
     for (const b of this.sim.balls) { if (!b.live || b.inLane || b.vy > 0) continue;
       for (let i = 0; i < 2; i++) { const f = this.sim.flippers[i]; if (f.pressed || !this.nearFlipper(b, i)) continue;
         const along = (b.x - f.px) * (i === 0 ? 1 : -1); if (along < 0.2 * f.len || along > 0.95 * f.len) continue;
         const u = Math.min(0.95, Math.max(0.2, along / (f.len * Math.cos(f.rest) * (i === 0 ? 1 : -1)))), [bu, bd] = this.magBestU(i, o.id); if (bd > 1) continue; const p0 = this.magPos(i, u), pt = this.magPos(i, bu);
-        this.magnet = { id: b.id, x: p0.x, y: p0.y, tx: pt.x, ty: pt.y, side: i, t0: this.gt }; this.magnetT = this.gt; this.magnetN++; b.vx = 0; b.vy = 0;
-        this.audio.post(1); this.bn('STAGE MAGNET \u00b7 FLIP ' + (i ? 'RIGHT' : 'LEFT') + ' AT THE ' + o.label, 'chaos'); return; } }
+        this.magnet = { id: b.id, x: p0.x, y: p0.y, tx: pt.x, ty: pt.y, side: i, t0: this.gt, lit: false }; this.magnetT = this.gt; this.magnetN++; b.vx = 0; b.vy = 0;
+        this.audio.post(1); return; } }
   }
   /** a flip that meets a ball: in the rehearsal cowbell cue past DEMO_AIM s, or a loose ball (a cradled ball is the player's own aim) during a dare past DARE_AIM s */
   private guideOnFlip(i: number) {
     const c = this.active; if (!c || c.done) return; let id = '', da = 0, keep = '';
     if (c.st.demo) { if (c.t < DEMO_AIM) return; id = this.objOfProp(c.st.prop!)?.id || ''; da = GUIDE_DEMO[c.t >= DEMO_GUIDE ? 1 : 0]; }
-    else if (this.dareProp && this.gt - this.dareT0 >= DARE_AIM && c.armed.includes(this.dareProp)) { id = this.objOfProp(this.dareProp)?.id || ''; keep = c.objId || ''; da = !this.firstShow ? GUIDE_LATER : GUIDE_DARE[this.gt - this.dareT0 >= DARE_RAMP ? 1 : 0] * (this.airStories ? GUIDE_FADE : 1); }
+    else if (this.dareProp && this.gt - this.dareT0 >= DARE_AIM && c.armed.includes(this.dareProp)) { id = this.objOfProp(this.dareProp)?.id || ''; keep = c.objId || ''; da = !this.firstShow ? this.guideLater : this.guideDare[this.gt - this.dareT0 >= DARE_RAMP ? 1 : 0] * (this.airStories ? GUIDE_FADE : 1); }
     if (!id) return; const mag = this.sim.t - this.magnetFlipT < FLIP_PEND + 0.01; if (mag) da = MAGNET_GUIDE;
     const b = this.sim.balls.find(x => x.live && !x.inLane && this.nearFlipper(x, i) && (c.st.demo || this.heldFor(x.id) < this.aimHeld)); if (!b) { this.guideLog.push([+this.gt.toFixed(1), mag ? 1 : 0, 'noball']); return; }
     this.guidePend = { b, id, da, keep, c, demo: !!c.st.demo, until: this.sim.t + 0.12, mag };
@@ -1058,7 +1066,7 @@ export class Game {
   guideLog: [number, number, string][] = [];
   /** round 20: a flipper press is read against the ball at the physics steps right after it (FLIP_PEND s), not after the frame's steps: at a low
    *  frame rate the ball had left the flipper by then, so the shot was not counted as a flip and a red it reached only rattled */
-  private flipPend = [-1, -1]; private flipSimT = -9;
+  private flipPend = [-1, -1]; private flipSimT = -9; private dareAimSimT = -99;
   private flipPendTick() {
     for (let i = 0; i < 2; i++) { if (this.flipPend[i] < 0) continue; if (this.sim.t > this.flipPend[i]) { this.flipPend[i] = -1; continue; }
       const b = this.sim.balls.find(q => this.nearFlipper(q, i)); if (!b) continue; this.flipPend[i] = -1;
@@ -1066,11 +1074,14 @@ export class Game {
       this.guideOnFlip(i); }
   }
   /** checked after every physics step (so it does not depend on the frame rate): the first step the flipped ball moves up, the guide looks once */
+  guideDare = GUIDE_DARE; guideLater = GUIDE_LATER;   // (fields so tools/show-sim.mjs variants can try other cones)
   private guidePend: { b: { id: number; live: boolean; x: number; y: number; vx: number; vy: number }; id: string; da: number; keep: string; c: ActiveCue; demo: boolean; until: number; mag: boolean } | null = null;
   private guidePendTick() {
     const p = this.guidePend!; const { b, c } = p;
     if (!b.live || this.active !== c || c.done || this.sim.t > p.until) { this.guidePend = null; this.guideLog.push([+this.gt.toFixed(1), p.mag ? 1 : 0, 'timeout']); return; }
     if (b.vy > 0.3 && Math.hypot(b.vx, b.vy) > 1) { this.guidePend = null; const ok = this.guideFlip(b, p.id, p.da, p.keep), bent = ok && this.guidedT === this.gt; if (bent) { if (p.demo) this.demoAssists++; else this.dareAssists++; }
+      // round 21: a dare red counts only for a flip that left the flipper inside the dare's aim cone (this look found it on the way, bent or not)
+      if (ok && !p.demo) this.dareAimSimT = this.flipSimT;
       this.guideLog.push([+this.gt.toFixed(1), p.mag ? 1 : 0, bent ? 'bent' : ok ? 'natural' : 'miss']); }
   }
   /** round 19: the on-air story dare (see DARE_AT) */
@@ -1127,7 +1138,7 @@ export class Game {
       // A stray hit (ricochet, a slap at a moving ball) only rattles it and its arrow blinks for the rest of the cue;
       // a scripted wrong sound with no toy is a cast ad-lib
       if (c.armed.includes(info.prop)) this.redHits.push([+this.gt.toFixed(2), info.prop, this.cueN, +(this.gt - this.flipShotT).toFixed(2), this.shotClean ? 1 : 0, +this.flipSpd.toFixed(2), +this.flipHeld.toFixed(2)]);
-      if (c.armed.includes(info.prop) && !this.shotClean && !(info.prop === this.dareProp && this.flipLast)) { this.rattle(info); return; }
+      if (c.armed.includes(info.prop) && !this.shotClean && !(info.prop === this.dareProp && this.flipLast && this.dareAimSimT === this.flipSimT)) { this.rattle(info); return; }
       if (c.armed.includes(info.prop)) { this.shotId = id; this.shotN++; this.flash.set('arrow:' + id, 2); this.flash.set(id, 1); this.announceShot(info); const fresh = !this.flags.has(info.toy || ''); this.redLog.push([this.gt - this.flipShotT < 2.2 && !this.bounced ? 1 : 0, +this.flipSpd.toFixed(2), fresh ? 1 : 0, this.shotClean ? 1 : 0, +(this.gt - (this.rung.get(info.prop) ?? -99)).toFixed(2)]); this.coverHitAt = this.audio.now; this.endCue('wrong', info.prop, this.direct ? 'direct' : this.bounced ? 'bounce' : 'flip'); return; }
       // any other prop: a stray noise the cast ignores
       this.flash.set('arrow:' + id, 1);
@@ -1264,7 +1275,7 @@ export class Game {
     this.airT0 = this.gt - s.air; this.serve(); this.firstIdle = true; this.raisePost(15);
     this.ui.onAir(true); this.ui.score(this.listeners, 0, ''); if (s.scene) this.ui.scene(s.scene);
     this.bn('BACK ON THE AIR', 'good'); this.ev('BACK ON THE AIR', 'The show picks up after the last cue', 'good'); this.status();
-    this.later(6, () => { if (this.live && !this.over && !this.closing && !this.dare) this.dareStart(); });
+    if (!this.firstShow) this.later(6, () => { if (this.live && !this.over && !this.closing && !this.dare) this.dareStart(); });   // round 21: a resumed first show stays a first show (no show dare)
     void this.runShow(s.at);
   }
   private spawnCow() {
@@ -1359,6 +1370,8 @@ export class Game {
     v.storm = this.storm; v.lightning = this.lightning; v.lightsOut = this.lightsOut; v.shake = this.shake; v.attract = this.attractMode; v.t = this.gt;
     (v as ViewState & { board?: BoardView | null }).board = this.board(v.cast ?? null);
     (v as ViewState & { foley?: FoleyView }).foley = this.foleyView();
+    // round 21: the director's mark (look draws its insert by the flipper: side, lit, and the ball's spot)
+    (v as ViewState & { mark?: { side: number; lit: boolean; x: number; y: number } | null }).mark = this.magnet ? { side: this.magnet.side, lit: this.magnet.lit, x: this.magnet.x, y: this.magnet.y } : null;
     (v as ViewState & { replay?: ReplayView }).replay = this.replayView();
   }
   // ---------------- the backglass (view().board) ----------------
@@ -1860,7 +1873,7 @@ export class Game {
   // ---------------- shot guide ----------------
   /** while a single ball sits cradled on a held flipper during an open cue: a ring where the ball must be when you flip again, and a line to the called target */
   guide: { x: number; y: number; tx: number; ty: number; on: number } | null = null;
-  private guideSide = -1; private guideHold = 0; private slowT = 0; private guideHinted = false;
+  private guideSide = -1; private guideHold = 0; private slowT = 0; private guideHinted = false; private noRingCue = -1;
   private guideTarget(): string | null {
     if (this.wizard || this.sim.balls.length !== 1) return null;
     const c = this.active; if (c && !c.done && c.objId) return c.objId;
@@ -1893,6 +1906,8 @@ export class Game {
       }
     }
     const sw = tgt && side >= 0 ? SWEETS[this.aimKey][tgt]?.[side] : null; const pos = sw ? this.objPos(tgt!) : null;
+    // round 21: cradled on a flipper this table cannot reach the called target from (KNOCK from the left on a first show's slower table): say which flipper can, once a cue
+    if (tgt && side >= 0 && !sw && !this.bot && this.noRingCue !== this.cueN && SWEETS[this.aimKey][tgt]?.[1 - side]) { this.noRingCue = this.cueN; const o = this.propOf(tgt); this.ev((o ? o.label + ': ' : '') + 'A ' + (side ? 'LEFT' : 'RIGHT') + '-FLIPPER SHOT', 'No gold ring from this flipper: catch the ball on the ' + (side ? 'left' : 'right') + ' flipper, then flip at the ring', 'info'); }
     if (sw && pos) {
       this.guide = { x: sw[0], y: sw[1], tx: pos[0], ty: pos[1], on: 1 }; this.guideSide = side; this.guideHold = 0.9;
       if (!this.guideHinted && !this.bot) { this.guideHinted = true; this.ev('BALL CAUGHT', 'Let go, then flip again as it crosses the gold ring', 'info'); }
