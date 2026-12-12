@@ -54,7 +54,7 @@
    "k": "line",
    "id": "RL1t",
    "who": "DIRECTOR",
-   "text": "Thunder, hooves, the siren: they come true too. Try them on the air.",
+   "text": "Thunder, hooves, the siren: they come true too.",
    "mute": true,
    "pre": true
   },
@@ -150,7 +150,8 @@
    "k": "line",
    "id": "L004",
    "who": "BESS",
-   "text": "For goodness sakes!"
+   "text": "For goodness sakes!",
+   "fc": true
   },
   {
    "k": "cue",
@@ -160,11 +161,13 @@
    "miss": {
     "who": "BESS",
     "text": "I've got the receiver right here in my hand. It just didn't make a sound."
-   }
+   },
+   "fc": true
   },
   {
    "k": "line",
    "id": "L005",
+   "fc": true,
    "who": "BESS",
    "text": "Hello, Pine Cone Ranger Station! Yes. Oh, Mr. Ellsworth! Oh, fine, thank you. No, they're outside checking the fire tools, I think. If you'll wait just a minute, I'll call Jim. Oh, Jim!",
    "keep": [
@@ -269,7 +272,8 @@
      49,
      50
     ]
-   ]
+   ],
+   "fc": true
   },
   {
    "k": "cue",
@@ -286,7 +290,8 @@
    "k": "line",
    "id": "L010",
    "who": "JERRY",
-   "text": "Say, Jim, what did the Supervisor say about a new fire truck?"
+   "text": "Say, Jim, what did the Supervisor say about a new fire truck?",
+   "fc": true
   },
   {
    "k": "line",
@@ -307,7 +312,8 @@
    "k": "line",
    "id": "L013",
    "who": "JIM",
-   "text": "Oh, we'll get a new truck someday."
+   "text": "Oh, we'll get a new truck someday.",
+   "fc": true
   },
   {
    "k": "cue",
@@ -326,13 +332,15 @@
      "flag": "cow",
      "skip": 1
     }
-   }
+   },
+   "fc": true
   },
   {
    "k": "line",
    "id": "L014",
    "who": "JIM",
-   "text": "Well, look who's here. How are you, Mary?"
+   "text": "Well, look who's here. How are you, Mary?",
+   "fc": true
   },
   {
    "k": "line",
@@ -347,7 +355,8 @@
    "id": "L016",
    "who": "BESS",
    "text": "Oh, Mary, I didn't see you, my dear. Two lovely pans of rolls, just burnt to a cinder!",
-   "dir": "FADING IN"
+   "dir": "FADING IN",
+   "fc": true
   },
   {
    "k": "line",
@@ -397,7 +406,8 @@
    "id": "L020",
    "who": "JIM",
    "text": "All right, Bess. Come in!",
-   "dir": "CALLS"
+   "dir": "CALLS",
+   "fc": true
   },
   {
    "k": "cue",
@@ -475,7 +485,8 @@
    "k": "line",
    "id": "L025",
    "who": "BESS",
-   "text": "Jim, do you have to get into this?"
+   "text": "Jim, do you have to get into this?",
+   "fc": true
   },
   {
    "k": "line",
@@ -600,20 +611,23 @@
      "text": "She's runnin' like a horse today, Jim! Clip-clop!",
      "flag": "horse"
     }
-   }
+   },
+   "fc": true
   },
   {
    "k": "line",
    "id": "L033",
    "who": "JIM",
    "text": "How's she runnin', Jerry?",
-   "dir": "FADING IN"
+   "dir": "FADING IN",
+   "fc": true
   },
   {
    "k": "line",
    "id": "L034",
    "who": "JERRY",
-   "text": "Pretty fair, Jim. Sure needs new rings, though."
+   "text": "Pretty fair, Jim. Sure needs new rings, though.",
+   "fc": true
   },
   {
    "k": "line",
@@ -691,7 +705,8 @@
    "id": "L039",
    "who": "JIM",
    "text": "All right! Give 'er the gun!",
-   "dir": "SHOUTING"
+   "dir": "SHOUTING",
+   "fc": true
   },
   {
    "k": "cue",
@@ -701,7 +716,8 @@
    "miss": {
     "who": "JIM",
     "text": "Give 'er the gun, I said! Is your foot even on the pedal?"
-   }
+   },
+   "fc": true
   },
   {
    "k": "line",
@@ -800,7 +816,8 @@
    "k": "line",
    "id": "L045",
    "who": "JIM",
-   "text": "Head for the right side of the bridge. Now swing 'er 'round in the road and block the other side of the bridge, Jerry!"
+   "text": "Head for the right side of the bridge. Now swing 'er 'round in the road and block the other side of the bridge, Jerry!",
+   "fc": true
   },
   {
    "k": "cue",
@@ -928,7 +945,8 @@
    "k": "line",
    "id": "L052",
    "who": "SHERIFF",
-   "text": "Did he getcha, Jerry?"
+   "text": "Did he getcha, Jerry?",
+   "fc": true
   },
   {
    "k": "line",
@@ -948,7 +966,8 @@
    "k": "line",
    "id": "L055",
    "who": "JIM",
-   "text": "Sheriff, take him over to the truck and tie him up before he comes to."
+   "text": "Sheriff, take him over to the truck and tie him up before he comes to.",
+   "fc": true
   },
   {
    "k": "cue",
@@ -1018,7 +1037,8 @@
    "id": "L058",
    "who": "MARY",
    "text": "Where's Jerry? He's not...",
-   "dir": "FADING IN FAST"
+   "dir": "FADING IN FAST",
+   "fc": true
   },
   {
    "k": "line",
@@ -1106,7 +1126,8 @@
    "k": "line",
    "id": "L063",
    "who": "JERRY",
-   "text": "Mary, do you know you've had your arms around my neck for the last three minutes?"
+   "text": "Mary, do you know you've had your arms around my neck for the last three minutes?",
+   "fc": true
   },
   {
    "k": "line",

@@ -1,7 +1,7 @@
 // Round 18: the judges' stranger, from the screen. Plays an episode's first show in Chromium (SwiftShader, 1280x720) the way a headless
 // judge bot does: it sees only screenshots of the table (as fast as they come, ~5-15 a second on software GL), finds the moving ball by
 // frame differences, and presses Shift keys 150-250 ms after a frame shows the ball low on its side; Space launches when nothing moves.
-// Round 20: it also reads the banner text, as a judge reads the screen, and flips the side a STAGE MAGNET banner names. It never reads the game's state to play; the game's own numbers are read only at the end to report (drains, what came true, the paper).
+// Round 20: it also reads the banner text, as a judge reads the screen, and flips the side a DIRECTOR'S MARK banner names (round 21; it was STAGE MAGNET). It never reads the game's state to play; the game's own numbers are read only at the end to report (drains, what came true, the paper).
 // node tools/judge-eye.mjs [ep1|ep2] [maxMinutes=9]   (after npm run build:test; playwright). Writes test-out/judge-eye-<ep>.json and a few frames.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 import { chromium } from 'playwright';
@@ -38,9 +38,9 @@ while (Date.now() - T0 < MAXMIN * 60000) {
   if (frames % 40 === 0) { const s = await st(); if (s.state === 'paper') break; }
   const t = Date.now(); const png = await page.screenshot({ type: 'png', clip: CLIP }); frames++; const G = grey(png);
   if (frames % 300 === 1 && shots.length < 4) { const f = OUT + '/' + EP + '-' + shots.length + '.png'; fs.writeFileSync(f, png); shots.push(f); }
-  // round 20: it reads the banner the way a judge reads the screen, and follows a STAGE MAGNET call (FLIP LEFT / FLIP RIGHT) once
+  // round 20: it reads the banner the way a judge reads the screen, and follows a DIRECTOR'S MARK call (LEFT / RIGHT FLIPPER) once
   const bnText = await page.evaluate(() => { const b = document.querySelector('#banner'); return b && b.classList.contains('show') ? b.textContent || '' : ''; });
-  if (/^STAGE MAGNET/.test(bnText) && Date.now() - lastRead > 4000) { lastRead = Date.now(); const key = /FLIP LEFT/.test(bnText) ? 'ShiftLeft' : 'ShiftRight'; presses++; readPresses++; lastShot = Date.now();
+  if (/^DIRECTOR'S MARK/.test(bnText) && Date.now() - lastRead > 4000) { lastRead = Date.now(); const key = /LEFT/.test(bnText) ? 'ShiftLeft' : 'ShiftRight'; presses++; readPresses++; lastShot = Date.now();
     const react = 400 + Math.random() * 600; setTimeout(async () => { try { await page.keyboard.down(key); await sleep(90 + Math.random() * 160); await page.keyboard.up(key); } catch {} }, react); }
   let n = 0, sx = 0, sy = 0;
   if (prevG && prevG.g.length === G.g.length) for (let i = 0; i < G.g.length; i += 2) { if (Math.abs(G.g[i] - prevG.g[i]) > 45 && G.g[i] > 120) { n++; sx += i % G.w; sy += (i / G.w) | 0; } }
