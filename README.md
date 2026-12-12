@@ -87,7 +87,7 @@ Rides, twists, named combos, the skill shot and the director's dares (the challe
 
 <!-- numbers: measured by tools/make-numbers.mjs (numbers.json), written here by tools/make-docs.mjs -->
 - **308 recorded lines** of cast, 96 of them heard only if you set something loose (covers and alternate takes).
-- **639 ms** (median) from your shot to the cast's first word covering it, in 648 covers over 288 simulated shows (stubbed audio playing the game's own audio schedule; the cover lines' onsets decoded in Chromium).
+- **639 ms** (median) from your shot to the cast's first word covering it, in 691 covers over 288 simulated shows (stubbed audio playing the game's own audio schedule; the cover lines' onsets decoded in Chromium).
 <!-- /numbers -->
 
 Both numbers are measured by `tools/make-numbers.mjs`, which writes them to [numbers.json](numbers.json). Everything else it measures (bot shows, the paper check, loading, physics) is in [docs/numbers.md](docs/numbers.md).

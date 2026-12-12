@@ -1772,7 +1772,7 @@ export class Game {
       // round 21: only a clean shot (aimed, no help from the table) counts toward the wild endings, with a bigger listener jump and the studio's applause
       const fresh = toy === 'fire' || (!!flag && !this.flags.has(flag));
       if (fresh && this.redClean && !st.pre && this.live && !this.closing) { this.cleanReds++; if (toy !== 'fire') this.aimedStories++; this.addListeners(CLEAN_RED, 'CLEAN SHOT'); this.applaud(0.45); }
-      if (fresh && toy !== 'fire' && !st.pre && this.live && !this.closing) this.ownRedLog.push([+(this.gt - this.airT0).toFixed(1), this.redClean ? 1 : 0, this.gt - this.zoneT < 0.5 ? 1 : 0]);
+      if (fresh && toy !== 'fire' && !st.pre && this.live && !this.closing) this.ownRedLog.push([+(this.gt - this.airT0).toFixed(1), this.redClean ? 1 : 0, this.zoneSimT === this.flipSimT && this.gt - this.zoneT < 3 ? 1 : 0]);
       this.redClean = false;
       if (toy === 'fire') this.comeTrue('fire', winfo!.label, true);
       else if (flag) this.comeTrue(flag as any, winfo!.label, true);
