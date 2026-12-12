@@ -8,6 +8,10 @@ Two real NBC broadcasts from 1936, voiced line by line, and a morning paper that
 
 *The moment (real time, captured from the game in Chromium): a stray ball only rattles the red cowbell and the banner says to flip the ball straight at it; the player catches the ball, flips it at the bell, and the cow walks onto the air while Jim covers: "Was that a cow? Somebody let the cow in again."*
 
+![The other stories: thunder brings the storm and soaks the table, the hooves turn the stranger's car into a horse, and the siren sends the fire truck in for multiball](docs/stories.gif)
+
+*The storm, the horse and the fire truck (Episode 201's first show, real time, captured in Chromium by `tools/story-gif.mjs`: one shot each, found with the game's own shot finder and played on the live table).*
+
 ## How to play
 
 Two real NBC broadcasts of *Uncle Sam's Forest Rangers*: *At the Pine Cone Station* (Friday, May 29, 1936) and *The Lost Mine* (Friday, June 5, 1936). Pick one on the title with ← →.
