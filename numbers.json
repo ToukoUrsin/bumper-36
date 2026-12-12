@@ -1,11 +1,11 @@
 {
- "generated": "2026-12-12T18:20:11.154Z",
+ "generated": "2026-12-12T19:13:38.071Z",
  "tool": "tools/make-numbers.mjs",
  "build": {
-  "jsKB": 1165,
-  "jsGzipKB": 350,
+  "jsKB": 1177,
+  "jsGzipKB": 354,
   "audioKB": 11814,
-  "siteKB": 13125,
+  "siteKB": 13138,
   "files": 351,
   "testHooksInPublicBuild": [],
   "note": "npm run build (the public build); test tools run on npm run build:test (VITE_TEST=1), which adds the window.__ hooks"
@@ -18,7 +18,7 @@
   "stepHz": 960,
   "tunnels": 0,
   "first": [],
-  "secs": 71.779
+  "secs": 63.402
  },
  "aimTable": {
   "reachable": 20,
@@ -13106,41 +13106,39 @@
   "rttMs": 40,
   "runs": [
    {
-    "readyMs": 2888,
-    "navLoadEventMs": 675,
-    "domContentLoadedMs": 575,
-    "firstFrameMs": 2876,
-    "kBBeforeReady": 455,
-    "firstLine": "late:RL1.mp3",
-    "spaceToFirstLineMs": 880,
+    "readyMs": 2659,
+    "navLoadEventMs": 622,
+    "domContentLoadedMs": 521,
+    "firstFrameMs": 2626,
+    "kBBeforeReady": 437,
+    "firstLine": "RL1.mp3",
+    "spaceToFirstLineMs": 74,
     "afterShowSecs": 45,
-    "gt": 42.4,
-    "step": "P01",
+    "gt": 39.8,
+    "step": "L002",
+    "late": [],
+    "played": 14,
+    "loadedKB": 6463,
+    "kBTotal": 6933,
+    "errors": []
+   },
+   {
+    "readyMs": 1668,
+    "navLoadEventMs": 633,
+    "domContentLoadedMs": 461,
+    "firstFrameMs": 1625,
+    "kBBeforeReady": 437,
+    "firstLine": "late:RL1.mp3",
+    "spaceToFirstLineMs": 2727,
+    "afterShowSecs": 45,
+    "gt": 43.5,
+    "step": "L002",
     "late": [
      "RL1.mp3"
     ],
     "played": 10,
     "loadedKB": 6463,
-    "kBTotal": 6928,
-    "errors": []
-   },
-   {
-    "readyMs": 1707,
-    "navLoadEventMs": 584,
-    "domContentLoadedMs": 483,
-    "firstFrameMs": 1664,
-    "kBBeforeReady": 433,
-    "firstLine": "late:RL1.mp3",
-    "spaceToFirstLineMs": 980,
-    "afterShowSecs": 45,
-    "gt": 41.5,
-    "step": "C01",
-    "late": [
-     "RL1.mp3"
-    ],
-    "played": 14,
-    "loadedKB": 6463,
-    "kBTotal": 6928,
+    "kBTotal": 6933,
     "errors": []
    }
   ]

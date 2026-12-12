@@ -92,6 +92,10 @@ Rides, twists, named combos, the skill shot and the director's dares (the challe
 
 Both numbers are measured by `tools/make-numbers.mjs`, which writes them to [numbers.json](numbers.json). Everything else it measures (bot shows, the paper check, loading, physics) is in [docs/numbers.md](docs/numbers.md).
 
+<!-- perf: numbers.json "perf", measured by tools/perfnums.mjs, written here by tools/make-docs.mjs -->
+On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws at a median of 20 pictures a second in play (12 for the slowest tenth), 15 in multiball; slower machines switch to a LITE picture and say so.
+<!-- /perf -->
+
 ## History
 
 Bumper '36 is this entry rebuilt. Its first version, *Live from Studio B* (a sound-cue game), was made in this jam from 2026-12-06; the voices, scripts and on-air sound effects were made for that version during the jam and are reused here. The pinball game was built from 2026-12-11.

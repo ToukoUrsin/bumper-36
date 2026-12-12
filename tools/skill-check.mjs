@@ -47,7 +47,9 @@ try {
   await page.evaluate(() => { const g = window.__b36.game; g.namedCombo('BACK TO BACK', 2000, 'Two cues on the mark inside 15 s: +2,000'); });
   await sleep(200); const board = await page.evaluate(() => window.__b36.v.board?.combo2);
   // round 18: on the air banners come at most one every 4 s, so the combo's may wait behind ON THE AIR (the backglass shows the combo at once)
-  await waitFor(page, () => window.__bnSeen.some(t => /BACK TO BACK/.test(t)), 6000); await page.screenshot({ path: OUT + '/combo.png' });
+  // a must-see banner (the director's dare is set a few seconds into the air) can take the slot, and a combo banner that waits too long is dropped by design
+  // (the backglass still shows it): call the combo again, up to three times, until its banner lands
+  for (let k = 0; k < 3 && !(await waitFor(page, () => window.__bnSeen.some(t => /BACK TO BACK/.test(t)), 6000)); k++) await page.evaluate(() => window.__b36.game.namedCombo('BACK TO BACK', 2000, 'Two cues on the mark inside 15 s: +2,000')); await page.screenshot({ path: OUT + '/combo.png' });
   const cb = await page.evaluate(() => ({ banner: window.__bnSeen.find(t => /BACK TO BACK/.test(t)) || '', seen: window.__bnSeen, n: window.__b36.game.comboCount })); cb.board = board;
   ok('comboBanner', /BACK TO BACK/.test(cb.banner || '') && cb.board?.name === 'BACK TO BACK', cb);
   // round 11: the director's twist, called early here (twistAt 0): banner, goal line with the seconds left, its targets flashing
