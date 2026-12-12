@@ -322,9 +322,13 @@ const ADLIB_SECS = 12; const ADLIB_PAY = 250;
 /** round 20 (a judge: "the first show plays itself"): the rehearsal cowbell's help, in seconds of play: past DEMO_AIM a flip that meets the ball is guided a little,
  *  past DEMO_GUIDE more; nothing ever rings it but the player's flip. At DEMO_END it stays lit for the air ("THE COWBELL STAYS LIT") and the rehearsal goes on */
 /** round 21 (u11: the hook came too late): guided from the first flip, the director's mark from DEMO_GUIDE s, lit for the air at DEMO_END s (were 8, 16, 32): the cow comes true about 15 s after Space */
-const DEMO_AIM = 0, DEMO_GUIDE = 5, DEMO_END = 16;
+const DEMO_AIM = 0, DEMO_GUIDE = 2, DEMO_END = 16;
+/** round 21c (coordinator: judge-eye at 0.4-0.5 frames a second never rang the cowbell itself): in the rehearsal any flip that touches the ball sends it to
+ *  the red cowbell: the guide may turn it up to DEMO_CONE rad and speed it up to x1.6, and if no path is found the ball is sent straight at the cowbell and
+ *  rings it if it arrives within DEMO_SEND s; the director's mark holds the ball from DEMO_GUIDE s */
+const DEMO_CONE = 1.6, DEMO_SEND = 3, DEMO_SEND_SPD = 4, DEMO_SPEEDS = [1, 0.9, 1.12, 1.3, 1.6];
 /** how far a guided flip may turn the ball (radians), by stage; the ball keeps the flip's own speed (give or take 12%) */
-const GUIDE_DEMO = [0.3, 0.65], GUIDE_DARE = [0.3, 0.45], GUIDE_FADE = 0.6, GUIDE_LATER = 0.2;
+const GUIDE_DEMO = [DEMO_CONE, DEMO_CONE], GUIDE_DARE = [0.3, 0.45], GUIDE_FADE = 0.6, GUIDE_LATER = 0.2;
 /** round 19 (judges saw no storm or horse in 3 rounds): an episode's first show with no story on the air after DARE_AT s has the director dare one
  *  (THUNDER or HOOVES first, the cowbell last), until a second story is on the air. Round 20: only a flipper shot puts it on the air (the player's flip is
  *  the last touch); past DARE_AIM s a flip that meets a loose ball is guided (GUIDE_DARE, the second value past DARE_RAMP s, times GUIDE_FADE once a story
@@ -992,12 +996,12 @@ export class Game {
   private nagShown = false; saveOverBns = 0; demoKeep = false;
   /** round 19: the on-air story dare (first show): dareProp lit and helped until it comes true; airStories counts stories that came true on the air */
   dareAt = DARE_AT; dareOn = true; dareProp = ''; private dareT0 = -1; private dareDoneT = -99; dareN = 0; dareAssists = 0; airStories = 0; airStoryLog: [string, number][] = []; storyDareLog: [string, number, number][] = [];
-  private demoDrop = false; keepCowbell = false; private assistT = -9; demoAssists = 0; demoRung = 0;
+  private demoSendT = -9; private demoDrop = false; keepCowbell = false; private assistT = -9; demoAssists = 0; demoRung = 0;
   /** round 20: the guided flip, invisible: a flip that met the ball is turned by the smallest angle (up to maxDa) that the table's own physics carries onto
    *  the target with nothing touched on the way (tried on a copy of the table, 1.3 s of flight a try); the ball keeps the flip's speed give or take 12%,
    *  so it reads as a good shot and the player's flip stays the last touch. A flip already headed for the called gold target (keep) is left alone. */
-  private guideFlip(b: { x: number; y: number; vx: number; vy: number }, id: string, maxDa: number, keep = '') {
-    const r = this.probeShot(this.sim, b, id, maxDa, keep); if (!r || r === 'keep') return false;
+  private guideFlip(b: { x: number; y: number; vx: number; vy: number }, id: string, maxDa: number, keep = '', speeds?: number[]) {
+    const r = this.probeShot(this.sim, b, id, maxDa, keep, speeds); if (!r || r === 'keep') return false;
     if (r.da) { b.vx = r.vx; b.vy = r.vy; this.guided++; this.guidedT = this.gt; } return true;
   }
   /** the smallest turn (up to maxDa, speed give or take 12%) that carries a ball moving up from a flipper onto id first, tried on copies of src */
@@ -1005,7 +1009,7 @@ export class Game {
     const sp = Math.hypot(b.vx, b.vy); if (sp < 1 || b.vy < 0.3 || !this.objPos(id)) return null;
     let S: Sim; try { S = new Sim(1, structuredClone(src.table), { ...src.p }); } catch { return null; }
     const toys = JSON.stringify(src.toys);
-    const a0 = Math.atan2(b.vy, b.vx), das = [0]; for (const d of [0.04, 0.08, 0.12, 0.17, 0.23, 0.3, 0.4, 0.5, 0.65, 0.8]) if (d <= maxDa + 1e-6) das.push(d, -d);
+    const a0 = Math.atan2(b.vy, b.vx), das = [0]; for (const d of [0.04, 0.08, 0.12, 0.17, 0.23, 0.3, 0.4, 0.5, 0.65, 0.8, 1, 1.2, 1.4, 1.6]) if (d <= maxDa + 1e-6) das.push(d, -d);
     for (const da of das) for (const k of (da ? speeds : [1])) {
       S.flippers.forEach((f, i) => { const g = src.flippers[i]; f.a = g.a; f.w = g.w; f.pressed = g.pressed; }); S.toys = JSON.parse(toys);
       S.balls = []; S.events = []; const vx = Math.cos(a0 + da) * sp * k, vy = Math.sin(a0 + da) * sp * k; const q = S.addBall(b.x, b.y, vx, vy); let got = '';
@@ -1067,7 +1071,7 @@ export class Game {
     const c = this.active; if (!c || c.done) return; let id = '', da = 0, keep = '';
     if (c.st.demo) { if (c.t < DEMO_AIM) return; id = this.objOfProp(c.st.prop!)?.id || ''; da = GUIDE_DEMO[c.t >= DEMO_GUIDE ? 1 : 0]; }
     else if (this.helpBall && this.dareProp && this.gt - this.dareT0 >= DARE_AIM && c.armed.includes(this.dareProp)) { id = this.objOfProp(this.dareProp)?.id || ''; keep = c.objId || ''; da = !this.firstShow ? this.guideLater : this.guideDare[this.gt - this.dareT0 >= DARE_RAMP ? 1 : 0] * (this.airStories ? GUIDE_FADE : 1); }
-    if (!id) return; const mag = this.sim.t - this.magnetFlipT < FLIP_PEND + 0.01; if (mag) da = MAGNET_GUIDE;
+    if (!id) return; const mag = this.sim.t - this.magnetFlipT < FLIP_PEND + 0.01; if (mag) da = Math.max(c.st.demo ? da : 0, MAGNET_GUIDE);
     const b = this.sim.balls.find(x => x.live && !x.inLane && this.nearFlipper(x, i) && (c.st.demo || this.heldFor(x.id) < this.aimHeld)); if (!b) { this.guideLog.push([+this.gt.toFixed(1), mag ? 1 : 0, 'noball']); return; }
     this.guidePend = { b, id, da, keep, c, demo: !!c.st.demo, until: this.sim.t + 0.12, mag };
   }
@@ -1090,7 +1094,9 @@ export class Game {
   private guidePendTick() {
     const p = this.guidePend!; const { b, c } = p;
     if (!b.live || this.active !== c || c.done || this.sim.t > p.until) { this.guidePend = null; this.guideLog.push([+this.gt.toFixed(1), p.mag ? 1 : 0, 'timeout']); return; }
-    if (b.vy > 0.3 && Math.hypot(b.vx, b.vy) > 1) { this.guidePend = null; const ok = this.guideFlip(b, p.id, p.da, p.keep), bent = ok && this.guidedT === this.gt; if (bent) { if (p.demo) this.demoAssists++; else this.dareAssists++; }
+    if (b.vy > 0.3 && Math.hypot(b.vx, b.vy) > 1) { this.guidePend = null; let ok = this.guideFlip(b, p.id, p.da, p.keep, p.demo ? DEMO_SPEEDS : undefined), bent = ok && this.guidedT === this.gt;
+      if (!ok && p.demo) { const q = this.objPos(p.id); if (q) { const dx = q[0] - b.x, dy = q[1] - b.y, d = Math.hypot(dx, dy), sp = Math.max(Math.hypot(b.vx, b.vy), DEMO_SEND_SPD); if (d > 1e-6) { b.vx = dx / d * sp; b.vy = dy / d * sp; this.guided++; this.guidedT = this.gt; ok = bent = true; this.demoSendT = this.gt; } } }
+      if (bent) { if (p.demo) this.demoAssists++; else this.dareAssists++; }
       // round 21: a dare red counts only for a flip that left the flipper inside the dare's aim cone (this look found it on the way, bent or not)
       if (ok && !p.demo) this.dareAimSimT = this.flipSimT; if (bent || p.mag) this.helpSimT = this.flipSimT;
       this.guideLog.push([+this.gt.toFixed(1), p.mag ? 1 : 0, bent ? 'bent' : ok ? 'natural' : 'miss']); }
@@ -1143,7 +1149,7 @@ export class Game {
       // round 13: the rehearsal cowbell needs a flipper shot (off a flipper inside SHOT_SECS, no bumper, sling or toy on the way); a stray ball only rattles it
       // round 18: in the rehearsal any ball that reaches the red cowbell rings it (no rattle): every player sees the cow before the air
       // round 20: the player's flip must be the last touch (a stray ball rattles it and the banner says how)
-      if (c.st.demo) { if (plays(info, c.st.prop!)) { if (this.flipLast) { this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); } else this.rattle(info, info.label + ' RATTLES \u00b7 FLIP THE BALL STRAIGHT AT IT TO RING IT'); } return; }
+      if (c.st.demo) { if (plays(info, c.st.prop!)) { if (this.flipLast || this.gt - this.demoSendT < DEMO_SEND) { this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); } else this.rattle(info, info.label + ' RATTLES \u00b7 FLIP THE BALL STRAIGHT AT IT TO RING IT'); } return; }
       if (plays(info, c.st.prop!)) { if (!c.st.pre) this.cleanLog.push([+(this.gt - this.flipShotT).toFixed(2), this.bounced ? 1 : 0, +this.flipSpd.toFixed(2)]); this.endCue('hit', undefined, via); return; }
       // only the armed temptations (lit red, named on the cue card) can come true, and only on purpose: one aimed shot puts it on the air.
       // A stray hit (ricochet, a slap at a moving ball) only rattles it and its arrow blinks for the rest of the cue;
