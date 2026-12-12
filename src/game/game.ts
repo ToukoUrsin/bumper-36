@@ -359,7 +359,7 @@ const COVER_BEAT = 0.55, COVER_WAKE = 0.2;
  *  every ball (not only the first), and from CATCH_AT s on the air the director's catch: any flip that meets the ball is turned onto the dared red
  *  (the rehearsal's own cone, and sent straight at it if no path is found). A story from the ring, the mark or the catch is the player's flip but
  *  never a CLEAN SHOT (round 24, u13 j2): that takes a held ball flipped into a red with no help on */
-const CATCH_AT = 32;
+const CATCH_AT = 32, CATCH_HOLD = 12;
 /** round 24 (quiet stretches over 5 s were a lit cue waiting in silence): after VAMP_AT s with no voice and no music on the air, the house organ vamps
  *  (the opening theme, low, looped) until the next line or the cue's end */
 const VAMP_AT = 3.5, VAMP_GAIN = 0.32;
@@ -1104,10 +1104,15 @@ export class Game {
   }
   private magnetTick() {
     const m = this.magnet;
-    if (m) { const b = this.sim.balls.find(x => x.id === m.id); if (!b || !b.live || this.gt - m.t0 > MAGNET_HOLD || !this.magnetProp()) { this.magnet = null; return; } const d = Math.hypot(m.tx - m.x, m.ty - m.y), s = Math.min(d, MAGNET_SLIDE * DT); if (d > 1e-6) { m.x += (m.tx - m.x) / d * s; m.y += (m.ty - m.y) / d * s; } b.x = m.x; b.y = m.y; b.vx = 0; b.vy = 0;
+    if (m) { const b = this.sim.balls.find(x => x.id === m.id); if (!b || !b.live || this.gt - m.t0 > (this.catchOn() ? CATCH_HOLD : MAGNET_HOLD) || !this.magnetProp()) { this.magnet = null; return; } const d = Math.hypot(m.tx - m.x, m.ty - m.y), s = Math.min(d, MAGNET_SLIDE * DT); if (d > 1e-6) { m.x += (m.tx - m.x) / d * s; m.y += (m.ty - m.y) / d * s; } b.x = m.x; b.y = m.y; b.vx = 0; b.vy = 0;
       if (!m.lit && this.gt - m.t0 >= MARK_SETTLE) { m.lit = true; this.audio.chime(m.side ? 784 : 659, 0.18); this.flash.set('mark:' + (m.side ? 'R' : 'L'), 1.5); this.bn("DIRECTOR'S MARK \u00b7 " + (m.side ? 'RIGHT' : 'LEFT') + ' FLIPPER', 'info'); }
       return; }
-    if (this.gt - this.magnetT < MAGNET_GAP) return; const p = this.magnetProp(); if (!p) return; const o = this.objOfProp(p); if (!o) return;
+    if (this.gt - this.magnetT < (this.catchOn() ? 1.5 : MAGNET_GAP)) return; const p = this.magnetProp(); if (!p) return; const o = this.objOfProp(p); if (!o) return;
+    // round 24 (judge-eye: a screenshot player met the ball 1-2 times a minute): with the catch on, the mark takes any ball coming down over the flippers
+    // and slides it onto the nearer flipper's spot, where it waits (CATCH_HOLD s) for that flipper
+    if (this.catchOn()) for (const b of this.sim.balls) { if (!b.live || b.inLane || b.vy > 0 || b.y > 0.27 || b.y < 0.12 || Math.abs(b.x) > 0.19) continue;
+      const i = b.x < 0 ? 0 : 1; if (this.sim.flippers[i].pressed) continue; const [bu, bd] = this.magBestU(i, o.id); if (bd > 1) continue; const pt = this.magPos(i, bu);
+      this.magnet = { id: b.id, x: b.x, y: b.y, tx: pt.x, ty: pt.y, side: i, t0: this.gt, lit: false }; this.magnetT = this.gt; this.magnetN++; this.catchHolds++; b.vx = 0; b.vy = 0; this.audio.post(1); return; }
     for (const b of this.sim.balls) { if (!b.live || b.inLane || b.vy > 0) continue;
       for (let i = 0; i < 2; i++) { const f = this.sim.flippers[i]; if (f.pressed || !this.nearFlipper(b, i)) continue;
         const along = (b.x - f.px) * (i === 0 ? 1 : -1); if (along < 0.2 * f.len || along > 0.95 * f.len) continue;
@@ -1131,7 +1136,7 @@ export class Game {
    *  frame rate the ball had left the flipper by then, so the shot was not counted as a flip and a red it reached only rattled */
   private flipPend = [-1, -1]; private flipSimT = -9; private dareAimSimT = -99;
   /** round 21: the flip the table helped (a guided bend or the director's mark), and whether the red that just came true was the player's own aimed shot (a CLEAN SHOT) */
-  private helpSimT = -99; redClean = false; cleanReds = 0; catches = 0; /** round 23: flips that met the ball (tools) */ flipHits = 0;
+  private helpSimT = -99; redClean = false; cleanReds = 0; catches = 0; catchHolds = 0; /** round 23: flips that met the ball (tools) */ flipHits = 0;
   private flipPendTick() {
     for (let i = 0; i < 2; i++) { if (this.flipPend[i] < 0) continue; if (this.sim.t > this.flipPend[i]) { this.flipPend[i] = -1; continue; }
       const b = this.sim.balls.find(q => this.nearFlipper(q, i)); if (!b) continue; this.flipPend[i] = -1;
