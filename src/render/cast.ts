@@ -147,6 +147,30 @@ function tone(pairs: [HTMLCanvasElement, HTMLCanvasElement][], lit: boolean, dar
     g.globalCompositeOperation = 'source-atop'; g.fillStyle = lit ? 'rgba(255,226,180,0.12)' : 'rgba(12,10,14,' + dark + ')'; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'source-over'; }
 }
 /** a working copy of a painted canvas, kept with its master */
+/** round 17: the speaker's cameo for the slim band (who is at the microphone): their head and collar in a round frame, painted
+ *  once per new speaker into c (square). Returns false for a voice with no player (the canvas is left as it was). */
+export function paintPortrait(c: HTMLCanvasElement, who: string): boolean {
+  const id = PART[String(who).toUpperCase()]; const L = id ? LOOKS[id] : null; if (!L) return false;
+  const S = c.width, H = S / 0.27, g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S);
+  const bgG = g.createRadialGradient(S * 0.55, S * 0.35, S * 0.05, S * 0.5, S * 0.5, S * 0.7); bgG.addColorStop(0, '#5a3a1c'); bgG.addColorStop(1, '#120a05');
+  g.fillStyle = bgG; g.fillRect(0, 0, S, S);
+  // shoulders and collar under the head (the head canvas has no neck below the chin)
+  g.save(); g.scale(H, H); g.translate(-0.165, -0.03);
+  ell(g, 0.3, 0.31, 0.17 * L.bulk, 0.085, L.coat); g.fillStyle = L.shirt; g.beginPath(); g.moveTo(0.27, 0.23); g.lineTo(0.33, 0.23); g.lineTo(0.3, 0.3); g.closePath(); g.fill();
+  if (L.tie) { g.fillStyle = L.tie; g.beginPath(); g.moveTo(0.292, 0.235); g.lineTo(0.308, 0.235); g.lineTo(0.31, 0.3); g.lineTo(0.29, 0.3); g.closePath(); g.fill(); }
+  ell(g, 0.306, 0.215, 0.03, 0.03, L.skin); g.restore();
+  g.drawImage(paintHead(L, H, 1, 1, 1), -0.165 * H, -0.03 * H);
+  return true;
+}
+/** one mouth shape for the talking mouth (k: R open, E teeth, M pressed lips), w x h css px */
+function paintMouth(k: string, w: number, h: number, dpr: number) {
+  const c = document.createElement('canvas'); c.width = Math.max(2, Math.round(w * dpr * 2)); c.height = Math.max(2, Math.round(h * dpr * 2)); c.dataset.k = k; c.style.opacity = k === 'R' ? '1' : '0';
+  const g = c.getContext('2d')!; const W = c.width, H = c.height; g.beginPath(); g.ellipse(W / 2, H / 2, W / 2 - 1, H / 2 - 1, 0, 0, Math.PI * 2);
+  if (k === 'M') g.fillStyle = '#5a1e12';
+  else { const rg = g.createRadialGradient(W / 2, H * 0.72, 0, W / 2, H * 0.72, Math.max(W, H) * 0.62); rg.addColorStop(0, '#b44a33'); rg.addColorStop(0.42, '#b44a33'); rg.addColorStop(1, '#3a0f08'); g.fillStyle = rg; }
+  g.fill(); g.save(); g.clip(); if (k === 'E') { g.fillStyle = '#f1e8d4'; g.fillRect(0, 0, W, H * 0.34); } g.restore();
+  g.strokeStyle = 'rgba(110,40,26,.7)'; g.lineWidth = Math.max(1, dpr * 1.2); g.stroke(); return c;
+}
 function twin(m: HTMLCanvasElement): [HTMLCanvasElement, HTMLCanvasElement] { const c = document.createElement('canvas'); c.width = m.width; c.height = m.height; c.style.width = m.style.width; c.style.height = m.style.height; return [c, m]; }
 export class Cast {
   private root: HTMLElement; private L: HTMLElement; private R: HTMLElement; private booth: HTMLElement; private sign: HTMLElement; private signSz = 0; private signSet = 0;
@@ -172,7 +196,10 @@ export class Cast {
       // the mouth that talks: a dark oval over the painted lips (paintHead's mouth line, 0.34 H across and 0.2 H down the head)
       const mouth = document.createElement('i'); mouth.className = 'mouth'; const mw = 0.034 * H, mh = 0.026 * H, mx = side > 0 ? 0.3395 : 0.2605;
       Object.assign(mouth.style, { position: 'absolute', width: mw.toFixed(1) + 'px', height: mh.toFixed(1) + 'px', left: (mx * H - mw / 2).toFixed(1) + 'px', top: (0.201 * H - mh * 0.4).toFixed(1) + 'px',
-        borderRadius: '50% 50% 48% 48%', background: 'radial-gradient(ellipse at 50% 72%, #b44a33 0 26%, #3a0f08 64%)', boxShadow: '0 0 0 .6px rgba(110,40,26,.7)', transform: 'scaleY(.12)', opacity: '0', transition: 'transform .05s linear, opacity .05s linear' });
+        transform: 'scaleY(.12)', opacity: '0', transition: 'transform .05s linear, opacity .05s linear' });
+      // (round 17: the shapes are painted once, an open mouth, one showing teeth and pressed lips, and only swapped: r201's trace had
+      // the CSS mouth re-rastered on every syllable, inside the long frames)
+      for (const k of ['R', 'E', 'M']) mouth.append(paintMouth(k, mw, mh, d));
       head.append(mouth);
       el.append(glow, body, head, up, arms, gest); parent.append(el);
       const f: Fig = { id, el, head, side, mouth, v: '', cv: cvs, lit: false, x, y, s, parent }; this.figs.push(f); el.dataset.face = side > 0 ? 'r' : 'l';
@@ -273,8 +300,8 @@ export class Cast {
   private static mouth(f: Fig) {
     const s = f.mouth.style, v = f.v;
     s.transform = v === 'A' ? 'scale(1,1.15)' : v === 'O' ? 'scale(.6,.95)' : v === 'E' ? 'scale(1.15,.55)' : v === 'M' ? 'scale(.85,.2)' : 'scaleY(.12)';
-    s.opacity = v ? '1' : '0'; s.borderRadius = v === 'O' ? '50%' : v === 'E' ? '40% 40% 50% 50%' : '50% 50% 48% 48%';
-    s.background = v === 'E' ? 'linear-gradient(#f1e8d4 0 34%, transparent 34%), radial-gradient(ellipse at 50% 72%, #b44a33 0 26%, #3a0f08 64%)' : v === 'M' ? '#5a1e12' : 'radial-gradient(ellipse at 50% 72%, #b44a33 0 26%, #3a0f08 64%)';
+    s.opacity = v ? '1' : '0'; const k = v === 'E' ? 'E' : v === 'M' ? 'M' : 'R';
+    for (const c of Array.from(f.mouth.children) as HTMLElement[]) { const o = c.dataset.k === k ? '1' : '0'; if (c.style.opacity !== o) c.style.opacity = o; }
     f.mouth.dataset.v = v; f.mouth.classList.toggle('o', v === 'A' || v === 'O' || v === 'E');
   }
   /** a word's syllables as mouth shapes, from its spelling: each vowel group by its first vowel (a: A, o u: O, e i y: E),

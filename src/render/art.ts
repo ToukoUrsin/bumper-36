@@ -340,10 +340,26 @@ export function plaqueSize() { return { w: 0.074, h: 0.03 }; }
 
 /** the baked look for the unlit tiers: the playfield as the fixed camera sees it under the studio lamp (lacquer sheen
  *  painted in, since the view never moves) */
-export function bakePlayfield(src: HTMLCanvasElement): HTMLCanvasElement {
+export function bakePlayfield(src: HTMLCanvasElement, T?: { circles: { x: number; y: number; r: number; kind: string }[]; targets: { x: number; y: number; nx: number; ny: number; w: number }[] }): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const g = c.getContext('2d')!;
   g.drawImage(src, 0, 0); const W = c.width, H = c.height;
   const { X0, X1, Y0, Y1 } = ART; const PX = H / (Y1 - Y0); const tx = (x: number) => (x - X0) * PX, ty = (y: number) => (Y1 - y) * PX;
+  void X1;
+  // round 17 (judges: "a voxel/pixel toy, not a showpiece"): the unlit tiers get the high tier's light baked in. Soft contact
+  // shadows under the bumpers, posts and stand-up targets, thrown a little away from the key lamp (up the table and right)
+  if (T) {
+    g.save(); g.globalCompositeOperation = 'multiply';
+    const blob = (x: number, y: number, rx: number, ry: number, a: number, rot = 0) => { g.save(); g.translate(tx(x), ty(y)); g.rotate(rot); g.scale(1, ry / rx); const rg = g.createRadialGradient(0, 0, rx * PX * 0.35, 0, 0, rx * PX);
+      rg.addColorStop(0, 'rgba(20,12,6,' + a + ')'); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.beginPath(); g.arc(0, 0, rx * PX, 0, Math.PI * 2); g.fill(); g.restore(); };
+    for (const k of T.circles) { if (k.r < 0.002) continue; const big = k.r > 0.012; blob(k.x + (big ? 0.007 : 0.003), k.y + (big ? 0.008 : 0.003), k.r * (big ? 1.55 : 1.9), k.r * (big ? 1.4 : 1.7), big ? 0.75 : 0.6); }
+    for (const t of T.targets) blob(t.x - t.nx * 0.006 + 0.002, t.y - t.ny * 0.006 + 0.003, t.w * 0.75, 0.011, 0.6, -Math.atan2(t.ny, t.nx) + Math.PI / 2);
+    g.restore();
+  }
+  // the key lamp's pool: warm and brighter where the lamp hangs (upper middle), falling to a cooler dark at the rails and the foot
+  g.save(); g.globalCompositeOperation = 'soft-light';
+  { g.save(); g.translate(tx(0.02), ty(0.68)); g.scale(0.9, 1.25); const rr = 0.48 * PX; const kg = g.createRadialGradient(0, 0, 0, 0, 0, rr);
+    kg.addColorStop(0, 'rgba(255,214,150,0.55)'); kg.addColorStop(0.45, 'rgba(255,196,130,0.22)'); kg.addColorStop(1, 'rgba(30,40,60,0.4)'); g.fillStyle = kg; g.fillRect(-W, -H, W * 3, H * 3); g.restore(); }
+  g.restore();
   g.globalCompositeOperation = 'screen';
   // the lamp's reflection in the lacquer: a broad soft oval up the middle and a tighter hot core
   for (const [x, y, rx, ry, a] of [[0.02, 0.66, 0.26, 0.42, 0.10], [0.03, 0.74, 0.08, 0.16, 0.08]] as const) {
@@ -352,6 +368,8 @@ export function bakePlayfield(src: HTMLCanvasElement): HTMLCanvasElement {
   g.globalCompositeOperation = 'source-over';
   // the far corners and the lane edges fall off into shadow
   const vg = g.createLinearGradient(0, 0, 0, H); vg.addColorStop(0, 'rgba(0,0,0,0.18)'); vg.addColorStop(0.25, 'rgba(0,0,0,0)'); vg.addColorStop(0.85, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.25)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  // (round 17) and the side rails' edges: the lamp is over the middle, the lacquer by the walls is in their shade
+  const hg = g.createLinearGradient(0, 0, W, 0); hg.addColorStop(0, 'rgba(0,0,0,0.3)'); hg.addColorStop(0.12, 'rgba(0,0,0,0)'); hg.addColorStop(0.88, 'rgba(0,0,0,0)'); hg.addColorStop(1, 'rgba(0,0,0,0.3)'); g.fillStyle = hg; g.fillRect(0, 0, W, H);
   return c;
 }
 
