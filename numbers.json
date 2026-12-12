@@ -13099,6 +13099,102 @@
     "p95": 0.182,
     "mean": 0.054
    }
+  },
+  "coverBrowser": {
+   "note": "tools/cover-browser.mjs: headless Chromium (SwiftShader, software GL) on a 4-vCPU cloud machine, the test build (the public build plus its test hooks), real fetch, decoding and Web Audio playback, several pages at once, each playing a show of the full script (every line) at normal speed. On every lit cue the tool hits its lit red the way an aimed flip does (the game's own hit handler). hit = the audio clock in the same task as the hit; heard = the frame of the first sample louder than 0.02 (-34 dBFS) in the cover line's own output, seen by an AudioWorklet tapped onto that line's gain node. heardMs = heard - hit. beatMs = the designed pause: the wrong sound's start plus min(its length, 0.55 s), when the cover is due. overMs = heard - beat: what playback adds past the designed pause (the line's own lead-in included). The speaker's own output latency (ctx.outputLatency) is not in these and is the same for any audio.",
+   "runs": [
+    {
+     "file": "test-out/cover-browser-r23b1.json",
+     "secs": 420,
+     "pages": 6,
+     "eps": "ep1,ep2",
+     "shows": 6,
+     "covers": 45,
+     "hitsWithoutCover": 0,
+     "errors": 0
+    },
+    {
+     "file": "test-out/cover-browser-r23b2.json",
+     "secs": 400,
+     "pages": 8,
+     "eps": "ep1,ep2",
+     "shows": 8,
+     "covers": 51,
+     "hitsWithoutCover": 0,
+     "errors": 0
+    },
+    {
+     "file": "test-out/cover-browser-r23b3.json",
+     "secs": 400,
+     "pages": 4,
+     "eps": "ep2,ep1",
+     "shows": 4,
+     "covers": 32,
+     "hitsWithoutCover": 0,
+     "errors": 0
+    }
+   ],
+   "ctx": {
+    "sampleRate": 44100,
+    "baseLatency": 0.01,
+    "outputLatency": 0.032,
+    "state": "running"
+   },
+   "heardMs": {
+    "n": 128,
+    "med": 609.9,
+    "p95": 711.5,
+    "min": 558.7,
+    "max": 1205.7
+   },
+   "beatMs": {
+    "n": 128,
+    "med": 550,
+    "p95": 561.6,
+    "min": 550,
+    "max": 640
+   },
+   "overMs": {
+    "n": 128,
+    "med": 56.3,
+    "p95": 115.8,
+    "min": 0,
+    "max": 647
+   },
+   "sfxStartMs": {
+    "n": 128,
+    "med": 0,
+    "p95": 11.6,
+    "min": 0,
+    "max": 90
+   },
+   "byEp": {
+    "ep1": {
+     "n": 69,
+     "med": 605.2,
+     "p95": 834.2,
+     "min": 558.7,
+     "max": 1205.7
+    },
+    "ep2": {
+     "n": 59,
+     "med": 611.9,
+     "p95": 665.8,
+     "min": 569.6,
+     "max": 726.8
+    }
+   },
+   "baseline": {
+    "file": "script/dead_air_baseline.json",
+    "measured": "2026-12-06, the first version of this entry (Live from Studio B)",
+    "metric": "dead air after a missed cue, ms from miss detection to the first audible word (both sides wait the same 200 ms late window first, not counted)",
+    "baseline": "same line generated live at the miss with ElevenLabs streaming TTS (eleven_flash_v2_5, optimize_streaming_latency=3), dead air = time to first byte from the box (Helsinki) + leading silence in the returned audio; a lower bound (no browser decode, no proxy hop, no line writing)",
+    "n": 30,
+    "meanMs": 272.8,
+    "medianMs": 217,
+    "ttfbMeanMs": 225.8,
+    "leadMeanMs": 47
+   }
   }
  },
  "load": {
