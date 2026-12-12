@@ -88,6 +88,8 @@ function startShow(resume?: SavedShow) {
   ui.enabled = true; ui.reset(); ui.scene('Uncle Sam\u2019s Forest Rangers \u00b7 ' + ep.title);
   game = new Game(audio, ui, ep, props, (Math.random() * 1e9) | 0);
   if (q.has('bot')) game.bot = true;
+  // round 24: the hero moment's hook for the view (look): every story that lands, with its red's table position (Game.onStoryLanded, Game.slowFor)
+  game.onStoryLanded = e => window.dispatchEvent(new CustomEvent('b36:storyLanded', { detail: e }));
   game.everyLine = resume ? resume.everyLine : everyLine;
   // the rehearsal plays only in a session's first show (AGAIN and the other episode go straight to air);
   // each episode's first show of the session gets the newcomer's help (longer cue windows, longer saves, five drains), so the endings mean the same whichever episode is played first
@@ -459,7 +461,7 @@ function frame(now: number) {
   const raw = Math.max(0, (now - last) / 1000), gdt = Math.min(0.25, raw), dt = Math.min(0.1, raw); last = now;
   const a = performance.now();
   // view.timeScale: the story moment's slow motion (1 outside it; the hook is the view's, the rule play's: look-notes.md)
-  if (!paused) { let rem = gdt * speed * view.timeScale; while (rem > 1e-6) { const s = Math.min(0.05, rem); game.update(s); rem -= s; } }
+  if (!paused) { game.slowTick(raw); let rem = gdt * speed * view.timeScale * game.timeScale; while (rem > 1e-6) { const s = Math.min(0.05, rem); game.update(s); rem -= s; } }
   const b = performance.now();
   game.view(v); v.cuePulse = 0.5 + 0.5 * Math.sin(now / 1000 * 7);
   attractDemo(dt);
