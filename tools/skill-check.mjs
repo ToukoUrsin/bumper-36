@@ -42,11 +42,13 @@ try {
   await page.screenshot({ path: OUT + '/skill.png' });
   // a missed band pays nothing: the auto launch (0.62-0.70) on the next serve
   await page.keyboard.press('KeyS'); await waitFor(page, () => window.__b36.game.live, 30000); await sleep(1500);
+  // round 22: the banner clears its text when it hides (no stale text for screen readers), so every text it shows is recorded as it lands
+  await page.evaluate(() => { const el = document.getElementById('banner'); window.__bnSeen = []; new MutationObserver(() => { if (el.textContent) window.__bnSeen.push(el.textContent); }).observe(el, { childList: true, characterData: true, subtree: true }); });
   await page.evaluate(() => { const g = window.__b36.game; g.namedCombo('BACK TO BACK', 2000, 'Two cues on the mark inside 15 s: +2,000'); });
   await sleep(200); const board = await page.evaluate(() => window.__b36.v.board?.combo2);
   // round 18: on the air banners come at most one every 4 s, so the combo's may wait behind ON THE AIR (the backglass shows the combo at once)
-  await waitFor(page, () => /BACK TO BACK/.test(document.getElementById('banner')?.textContent || ''), 6000); await sleep(200); await page.screenshot({ path: OUT + '/combo.png' });
-  const cb = await page.evaluate(() => ({ banner: document.getElementById('banner')?.textContent, n: window.__b36.game.comboCount })); cb.board = board;
+  await waitFor(page, () => window.__bnSeen.some(t => /BACK TO BACK/.test(t)), 6000); await page.screenshot({ path: OUT + '/combo.png' });
+  const cb = await page.evaluate(() => ({ banner: window.__bnSeen.find(t => /BACK TO BACK/.test(t)) || '', seen: window.__bnSeen, n: window.__b36.game.comboCount })); cb.board = board;
   ok('comboBanner', /BACK TO BACK/.test(cb.banner || '') && cb.board?.name === 'BACK TO BACK', cb);
   // round 11: the director's twist, called early here (twistAt 0): banner, goal line with the seconds left, its targets flashing
   await page.evaluate(() => { const g = window.__b36.game; g.twistAt = 0; g.twistDone = false; if (g.sim.ballOnPlunger()) g.release(0.65); });

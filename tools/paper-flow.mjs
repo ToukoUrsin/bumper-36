@@ -17,7 +17,7 @@ async function endShow() { await page.evaluate(() => window.__b36.game.signOffEa
 await page.keyboard.press('Space'); await sleep(1500); let s = await S(); ok('first show plays the rehearsal', s.st === 'play' && s.reh && !s.skip && s.first, s);
 await endShow(); await page.screenshot({ path: OUT + '/paper-flow-1.png' });
 // round 18: an episode's first show is never A Rough Night (it prints a good-show or story headline)
-const endTxt = await page.evaluate(() => document.querySelector('#paper .ending')?.textContent || ''); ok('a first show is never a rough night', !/ROUGH NIGHT/i.test(endTxt) && /GOOD SHOW/i.test(endTxt), { endTxt });
+const endTxt = await page.evaluate(() => document.querySelector('#paper .ending')?.textContent || ''); ok('a first show is never a rough night', !/ROUGH NIGHT/i.test(endTxt) && /(GOOD|SHAKY) SHOW/i.test(endTxt), { endTxt });
 await page.mouse.click(60, 60); await sleep(800); s = await S(); ok('click off the buttons goes to the title', s.st === 'title', s);
 ok('a first show unlocks no rough ending', /^0\/9$/.test(s.ends || ''), { ends: s.ends });
 await page.keyboard.press('Space'); await sleep(2500); s = await S(); ok('second show skips the rehearsal', s.st === 'play' && s.skip && !s.first, s);
