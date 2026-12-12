@@ -19,7 +19,7 @@ Two real NBC broadcasts of *Uncle Sam's Forest Rangers*: *At the Pine Cone Stati
 5. **Keep the ball up.** Too many drains on the air is dead air. An episode's first show is generous on your first ball (a long ball save, the director's mark, flippers that lend aim at a dared red) and the help fades as your stories land; from the second ball it is gone, and every ball gets the 30 s save a later show has.
 6. **Read the paper.** Every show ends with the closing line: the theme swells, every story you set loose takes a bow on the table, and the gold targets light one after another for a last run. Then the morning paper prints the show you played: the headline, what came true, how many cues went out on the mark, and which of the 9 endings is next. From the second show there are two ways to win: **clean** (most cues on the mark) or **wild** (two stories loose and the cues still answered).
 
-An episode's first show plays the **short cut** (6 cues, about three minutes with the rehearsal and the closing line); every show after it plays the **director's cut** (four to five and a half minutes on the air); **EVERY LINE** on the title plays the whole script. A show is saved after every cue and every drain; **RESUME** (or R) on the title puts it back on the air.
+An episode's first show plays the **short cut** (6 cues, three to three and a half minutes with the rehearsal and the closing line); every show after it plays the **director's cut** (four to five and a half minutes on the air); **EVERY LINE** on the title plays the whole script. A show is saved after every cue and every drain; **RESUME** (or R) on the title puts it back on the air.
 
 ## Controls
 
@@ -69,7 +69,7 @@ An episode's first show plays the **short cut** (6 cues, about three minutes wit
 
 <!-- numbers: measured by tools/make-numbers.mjs (numbers.json), written here by tools/make-docs.mjs -->
 - **308 recorded lines** of cast, 96 of them heard only if you set something loose (covers and alternate takes).
-- **639 ms** (median) from your shot to the cast's first word covering it, in 756 covers over 288 simulated shows (stubbed audio playing the game's own audio schedule; the cover lines' onsets decoded in Chromium).
+- **639 ms** (median) from your shot to the cast's first word covering it, in 621 covers over 288 simulated shows (stubbed audio playing the game's own audio schedule; the cover lines' onsets decoded in Chromium).
 <!-- /numbers -->
 
 Both numbers are measured by `tools/make-numbers.mjs`, which writes them to [numbers.json](numbers.json). Everything else it measures (bot shows, the paper check, loading, physics) is in [docs/numbers.md](docs/numbers.md).
