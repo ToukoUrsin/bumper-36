@@ -39,16 +39,20 @@ try {
   await page.keyboard.press('KeyR'); await sleep(1500);
   const res = await G(page); ok('resumeKeepsBall', res.ball === after.ball && res.lis === saved?.listeners && res.every === true, { res });
   // 3) the shot guide: wait for a cue, hold the left flipper and set a ball down in its cradle
-  await waitFor(page, () => { const g = window.__b36.game; return g.live && g.active && !g.active.done && g.active.objId; }, 90000);
-  await waitFor(page, () => window.__b36.game.sim.balls.length === 1 && !window.__b36.game.sim.ballOnPlunger(), 20000);
-  const gd = await page.evaluate(async () => {
+  // round 21d: on a slow host the cue could end between the two waits (guide null, cue null): wait for both at once and retry up to 3 cues
+  let gd = null;
+  for (let tries = 0; tries < 3 && !(gd && gd.guide && gd.guide.on > 0); tries++) {
+  await waitFor(page, () => { const g = window.__b36.game; return g.live && g.active && !g.active.done && g.active.objId && g.active.t < g.active.T - 4 && g.sim.balls.length === 1 && !g.sim.ballOnPlunger(); }, 90000);
+  gd = await page.evaluate(async () => {
     // round 20: a resumed first show keeps its slower table, whose aim table can reach the cue from one flipper only: cradle on a side the cue has a guide ring for
     const g = window.__b36.game; const id = g.active && g.active.objId; const rows = (g.aimT && g.aimT[id]) || []; const side = rows.some(o => o[0] === 0 && o.length >= 4) ? 0 : 1; window.__gdSide = side;
     g.flipper(side, true); const f = g.sim.flippers[side]; const b = g.sim.balls[0]; const sx = side === 0 ? 1 : -1;
     b.x = f.px + sx * 0.03; b.y = f.py + 0.04; b.vx = 0; b.vy = 0;
     await new Promise(r => setTimeout(r, 1500));
-    return { guide: g.guide, side, ball: [b.x, b.y], pivot: [f.px, f.py], cue: id, first: g.firstShow };
+    return { guide: g.guide, side, ball: [b.x, b.y], pivot: [f.px, f.py], cue: id, first: g.firstShow, tries: 0 };
   });
+  gd.tries = tries + 1; if (!(gd.guide && gd.guide.on > 0)) await page.evaluate(s => window.__b36.game.flipper(s, false), gd.side);
+  }
   await page.screenshot({ path: OUT + '/guide.png' });
   ok('guideShows', gd.guide && gd.guide.on > 0, gd);
   await page.evaluate(() => window.__b36.game.flipper(window.__gdSide, false)); await sleep(250); await page.screenshot({ path: OUT + '/guide-release.png' });
