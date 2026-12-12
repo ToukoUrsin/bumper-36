@@ -18,6 +18,8 @@ const TOY_RING = { cow: 0xfff4dc, horse: 0xffc860, truck: 0xff4a30 } as const;
 import { ART, paintPlayfield, bakePlayfield, paintApron, paintFlipperTop, paintWalnut, paintLabel, paintBumperCap, paintInsertAtlas, paintRain, paintDrops, paintWet, paintSheen, paintMatcap, drawIcon, type InsertSpec, type PlaqueLabel, type PlaqueIcon } from './art.ts';
 import { paintStudio } from './studio.ts';
 import { Cast } from './cast.ts';
+import { sweep, chains, ringProf, ovalProf, wallProf, turned, type Prof } from './shapes.ts';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { makeCar, makeCow, makeHorse, makeTruck, poseWalker, poseRocker, poseTruck, type Toy } from './toys.ts';
 // look test knobs (URL): ?aa=1 FXAA-lite on mid/low, ?lod=-0.5 playfield mip bias, ?aniso=8 playfield anisotropy
 const KNOB = (() => { const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : ''); return { lod: q.has('lod') ? Number(q.get('lod')) : NaN, aniso: Number(q.get('aniso')) || 0 }; })();
@@ -95,6 +97,7 @@ export class TableView {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
   table: Table; props: PropInfo[]; tier: Tier; pr = 1;
   group = new THREE.Group();
+  private msaa = 0;   // samples for the high tier's composer target (the canvas's own antialias never reaches a composer)
   private composer: EffectComposer | null = null; private bloom: UnrealBloomPass | null = null;
   private key!: THREE.DirectionalLight; private hemi!: THREE.HemisphereLight;
   private flippers: THREE.Group[] = []; private ballMeshes: THREE.Mesh[] = []; private shadows: THREE.Mesh[] = []; private reflects: THREE.Mesh[] = []; private toyShadows: THREE.Mesh[] = [];
@@ -143,6 +146,7 @@ export class TableView {
     const aaQ = TEST ? new URLSearchParams(location.search).get('aa') : null;
     const soft = softGLHint();
     const aa = aaQ !== null ? aaQ === '1' : soft ? false : tier !== 'low';
+    this.msaa = aa ? 4 : 0;
     this.smooth = aaQ === 'fx'; this.smoothAuto = aaQ === null && soft;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: aa, alpha: this.alphaCtx, powerPreference: 'high-performance', stencil: false });
     this.renderer.setClearColor(0x000000, 0);
@@ -210,26 +214,42 @@ export class TableView {
     const box = (s: Seg, h: number, th: number, y0 = 0) => { const L = Math.hypot(s.bx - s.ax, s.by - s.ay); const b = new THREE.BoxGeometry(L + th * 0.5, h, th); b.rotateY(Math.atan2(s.by - s.ay, s.bx - s.ax)); b.translate((s.ax + s.bx) / 2, y0 + h / 2, -(s.ay + s.by) / 2); return b; };
     const rod = (s: Seg, r: number, h: number) => { const L = Math.hypot(s.bx - s.ax, s.by - s.ay); const c = new THREE.CylinderGeometry(r, r, L, 8, 1, false); c.rotateZ(Math.PI / 2); c.rotateY(Math.atan2(s.by - s.ay, s.bx - s.ax)); c.translate((s.ax + s.bx) / 2, h, -(s.ay + s.by) / 2); return c; };
     const outer = (s: Seg) => (Math.abs(s.ax - s.bx) < 1e-6 && (Math.abs(s.ax + 0.235) < 1e-6 || Math.abs(s.ax - 0.272) < 1e-6)) || (Math.hypot(s.ax - T.arc.cx, s.ay - T.arc.cy) > T.arc.r - 0.002 && s.ay >= T.arc.cy - 1e-6 && Math.hypot(s.bx - T.arc.cx, s.by - T.arc.cy) > T.arc.r - 0.002);
+    // round 18: walls, rails and rubbers are swept along each chain of joined segments (shapes.ts), not a box per segment
+    const buckets = new Map<string, { segs: Seg[]; profs: [Prof, 'wood' | 'rails' | 'dark' | 'rub'][]; caps: boolean }>();
+    const put = (k: string, s: Seg, profs: () => [Prof, 'wood' | 'rails' | 'dark' | 'rub'][], caps = true) => { let b = buckets.get(k); if (!b) buckets.set(k, b = { segs: [], profs: profs(), caps }); b.segs.push(s); };
     for (const s of T.segs) {
       if (s.kind === 'target' || s.kind === 'plunger' || s.kind === 'gate') continue;
-      if (s.kind === 'sling') { const m = new THREE.Mesh(box(s, 0.016, 0.006, 0.002), whiteRubber); g.add(m); this.slings.set(s.id, m); continue; }
-      if (s.kind === 'flap') { rails.push(rod(s, 0.0018, 0.012)); continue; }
-      if (s.kind === 'rubber') { rub.push(box(s, 0.012, s.r * 2, 0.003)); continue; }
-      if (outer(s)) { wood.push(box(s, 0.05, 0.012, 0)); rails.push(rod(s, 0.004, 0.052)); }
-      else if (s.ay < 0.08 && s.by < 0.08) { if (Math.max(s.ay, s.by) > 0.066) dark.push(box(s, 0.02, s.r * 2)); } // the drain guides run under the apron: never drawn across it
-      else { dark.push(box(s, 0.022, s.r * 2)); rails.push(rod(s, 0.0026, 0.024)); rails.push(rod(s, 0.0018, 0.012)); }
+      if (s.kind === 'sling') {
+        // the kicking rubber: a rounded white band between the slingshot's posts, built about its own middle so the kick
+        // (a scale across it in place()) swells it where it stands
+        const L = Math.hypot(s.bx - s.ax, s.by - s.ay), geo = sweep([[-L / 2, 0], [L / 2, 0]], ovalProf(0.007, 0.014, 0.003), { caps: true });
+        const m = new THREE.Mesh(geo, whiteRubber); m.position.copy(P((s.ax + s.bx) / 2, (s.ay + s.by) / 2, 0)); m.rotation.y = Math.atan2(s.by - s.ay, s.bx - s.ax); g.add(m); this.slings.set(s.id, m); continue;
+      }
+      if (s.kind === 'flap') { put('flap', s, () => [[ringProf(0.0018, 0.012, 10), 'rails']]); continue; }
+      if (s.kind === 'rubber') { put('rubber' + s.r, s, () => [[ovalProf(s.r * 2, 0.012, 0.003), 'rub']]); continue; }
+      if (outer(s)) put('outer', s, () => [[wallProf(0.012, 0.05, -0.002), 'wood'], [ringProf(0.0056, 0.0535, 16), 'rails']], false);
+      else if (s.ay < 0.08 && s.by < 0.08) { if (Math.max(s.ay, s.by) > 0.066) put('drain' + s.r, s, () => [[wallProf(s.r * 2, 0.02, 0), 'dark']]); } // the drain guides run under the apron: never drawn across it
+      else put('inner' + s.r, s, () => [[wallProf(s.r * 2, 0.022, 0), 'dark'], [ringProf(0.0032, 0.0245, 12), 'rails'], [ringProf(0.0018, 0.012, 10), 'rails']]);
     }
-    // slingshot bodies: white plastic caps over the triangles
+    const sinks = { wood, rails, dark, rub };
+    for (const b of buckets.values()) for (const line of chains(b.segs)) for (const [pr, to] of b.profs) sinks[to].push(sweep(line, pr, { caps: b.caps || to !== 'wood', uScale: 0.3 }));
+    void box; void rod;
+    // slingshot bodies: white plastic caps over the triangles, corners rounded and edges bevelled
     for (const sd of [-1, 1]) {
       const sh = new THREE.Shape(); const pts = [[0.150, 0.37], [0.150, 0.275], [0.108, 0.245]].map(([x, y]) => [sd * x, y]);
-      sh.moveTo(pts[0][0], pts[0][1]); sh.lineTo(pts[1][0], pts[1][1]); sh.lineTo(pts[2][0], pts[2][1]); sh.closePath();
-      const eg = new THREE.ExtrudeGeometry(sh, { depth: 0.003, bevelEnabled: false }); eg.rotateX(-Math.PI / 2); eg.translate(0, 0.019, 0); plast.push(eg);
+      const rc = 0.006, at = (i: number) => pts[(i + 3) % 3], toward = (a: number[], b: number[], d: number) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [a[0] + (b[0] - a[0]) * d / l, a[1] + (b[1] - a[1]) * d / l]; };
+      for (let i = 0; i < 3; i++) { const p = at(i), a = toward(p, at(i - 1), rc), b = toward(p, at(i + 1), rc); if (i === 0) sh.moveTo(a[0], a[1]); else sh.lineTo(a[0], a[1]); sh.quadraticCurveTo(p[0], p[1], b[0], b[1]); }
+      sh.closePath();
+      const eg = new THREE.ExtrudeGeometry(sh, { depth: 0.002, bevelEnabled: true, bevelSize: 0.0016, bevelThickness: 0.0014, bevelSegments: 3, curveSegments: 6 }); eg.rotateX(-Math.PI / 2); eg.translate(0, 0.019, 0); plast.push(eg);
     }
+    // turned posts: a flared foot, a waisted chrome shaft and a collar; the rubber ring round and full; a domed red cap
+    const postG = turned([[0.0001, 0], [0.0046, 0], [0.0046, 0.0015], [0.0036, 0.004], [0.0033, 0.02], [0.0036, 0.025], [0.0044, 0.0268], [0.0044, 0.0285], [0.0001, 0.0285]], 20);
+    const capG = turned([[0.0001, 0.0285], [0.0054, 0.0285], [0.0056, 0.0302], [0.0048, 0.0326], [0.003, 0.0338], [0.0001, 0.0342]], 20);
     for (const c of T.circles) {
       if (c.kind !== 'post' || c.id === 'upPost') continue;
-      const p = new THREE.CylinderGeometry(0.0035, 0.0035, 0.03, 10); p.translate(c.x, 0.015, -c.y); posts.push(p);
-      const ring = new THREE.TorusGeometry(c.r - 0.002, 0.0028, 6, 16); ring.rotateX(Math.PI / 2); ring.translate(c.x, 0.009, -c.y); rub.push(ring);
-      const cap = new THREE.CylinderGeometry(0.005, 0.0055, 0.004, 12); cap.translate(c.x, 0.031, -c.y); pcaps.push(cap);
+      posts.push(postG.clone().translate(c.x, 0, -c.y));
+      const ring = new THREE.TorusGeometry(c.r - 0.0018, 0.0029, 10, 28); ring.rotateX(Math.PI / 2); ring.translate(c.x, 0.009, -c.y); rub.push(ring);
+      pcaps.push(capG.clone().translate(c.x, 0, -c.y));
     }
     const add = (geos: THREE.BufferGeometry[], mat: THREE.Material, cast = true) => { if (!geos.length) return; const m = new THREE.Mesh(mergeGeometries(geos.map(q => q.index ? q.toNonIndexed() : q)), mat); m.castShadow = cast && hi; m.receiveShadow = hi; g.add(m); };
     // ---------- pop bumpers ----------
@@ -256,8 +276,8 @@ export class TableView {
     T.targets.forEach((t, i) => {
       const info = this.props.find(p => p.id === t.id);
       const cx = i % 4, cy = Math.floor(i / 4); lg.drawImage(paintLabel(info ? info.label : t.id, 256, 128, CREAM_CARD, info?.toy ? '#a3241a' : '#5a2a14', info ? info.prop : ''), cx * 256, cy * 128);
-      const b = new THREE.BoxGeometry(t.w, 0.02, 0.004); b.rotateY(Math.atan2(t.nx, -t.ny)); const bp = P(t.x - t.nx * 0.0012, t.y - t.ny * 0.0012, 0.016); b.translate(bp.x, bp.y, bp.z); dark.push(b);
-      const post = new THREE.BoxGeometry(0.004, 0.012, 0.004); const pp = P(t.x - t.nx * 0.005, t.y - t.ny * 0.005, 0.006); post.translate(pp.x, pp.y, pp.z); dark.push(post);
+      const b = new RoundedBoxGeometry(t.w, 0.02, 0.004, 2, 0.0015); b.rotateY(Math.atan2(t.nx, -t.ny)); const bp = P(t.x - t.nx * 0.0012, t.y - t.ny * 0.0012, 0.016); b.translate(bp.x, bp.y, bp.z); dark.push(b);
+      const post = new THREE.CylinderGeometry(0.0022, 0.0026, 0.012, 12); const pp = P(t.x - t.nx * 0.005, t.y - t.ny * 0.005, 0.006); post.translate(pp.x, pp.y, pp.z); dark.push(post);
       const rx = -t.ny, ry = t.nx, fx = t.x + t.nx * 0.0012, fy = t.y + t.ny * 0.0012, hw = t.w / 2, b0 = lpos.length / 3;
       const u0 = cx / 4, u1 = (cx + 1) / 4, vt = 1 - cy / 4, vb = 1 - (cy + 1) / 4;
       for (const [s, h, u, vv] of [[-1, 0.006, u0, vb], [1, 0.006, u1, vb], [1, 0.026, u1, vt], [-1, 0.026, u0, vt]] as const) { lpos.push(fx + rx * hw * s, h, -(fy + ry * hw * s)); luv.push(u, vv); lcol.push(0.6, 0.6, 0.6); }
@@ -278,7 +298,8 @@ export class TableView {
     // the bat's top is printed: shaded rim, gold pinstripe, a red deco stripe (cap UVs are the shape's metres)
     const ftT = new THREE.CanvasTexture(paintFlipperTop(f0.len, f0.r0, f0.r1)); ftT.colorSpace = THREE.SRGBColorSpace; ftT.repeat.set(10, 1 / 0.03); ftT.offset.set(0.125, 0.5); ftT.anisotropy = 4;
     const flipMat = new THREE.MeshStandardMaterial({ map: ftT, roughness: 0.32, metalness: 0 });
-    const fBand = new THREE.ExtrudeGeometry(fs, { depth: 0.006, bevelEnabled: false, curveSegments: 16 }); fBand.rotateX(-Math.PI / 2); fBand.scale(1.03, 1, 1.18); fBand.translate(0, 0.007, 0);
+    // the rubber ring round the bat: bevelled, so it shades round at its edge instead of stepping (round 18)
+    const fBand = new THREE.ExtrudeGeometry(fs, { depth: 0.0035, bevelEnabled: true, bevelSize: 0.0014, bevelThickness: 0.0014, bevelSegments: 3, curveSegments: 20 }); fBand.rotateX(-Math.PI / 2); fBand.scale(1.03, 1, 1.18); fBand.translate(0, 0.0072, 0);
     for (const f of T.flippers) {
       const fg = new THREE.Group(); fg.position.copy(P(f.px, f.py, 0));
       const b = new THREE.Mesh(fBody, flipMat); b.castShadow = hi; fg.add(b);
@@ -289,25 +310,30 @@ export class TableView {
     // ---------- gallop gate (brass bar that swings open) ----------
     const gs = T.segs.find(s => s.id === 'gallopGate')!;
     this.gate = new THREE.Group(); this.gate.position.copy(P(gs.bx, gs.by, 0.012));
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(gs.ax - gs.bx, gs.ay - gs.by), 0.016, 0.004), brass); bar.position.x = Math.hypot(gs.ax - gs.bx, gs.ay - gs.by) / 2; this.gate.add(bar);
+    const bar = new THREE.Mesh(new RoundedBoxGeometry(Math.hypot(gs.ax - gs.bx, gs.ay - gs.by), 0.016, 0.0045, 3, 0.002), brass); bar.position.x = Math.hypot(gs.ax - gs.bx, gs.ay - gs.by) / 2; this.gate.add(bar);
     this.gate.rotation.y = Math.atan2(gs.ay - gs.by, gs.ax - gs.bx); this.gate.userData.base = this.gate.rotation.y; g.add(this.gate);
     // ---------- plunger, apron, cabinet ----------
     const L = T.lane;
     this.plungerRod = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.09, 12), chrome); this.plungerRod.rotation.x = Math.PI / 2; g.add(this.plungerRod);
     const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.01, 14), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.6 })); tip.rotation.x = Math.PI / 2; tip.position.y = 0.045; this.plungerRod.add(tip);
     const apT = new THREE.CanvasTexture(paintApron()); apT.colorSpace = THREE.SRGBColorSpace;
-    const apb = new THREE.BoxGeometry(0.47, 0.012, 0.12); const app = P(0, 0.005, 0.012); apb.translate(app.x, app.y, app.z); dark.push(apb);
+    const apb = new RoundedBoxGeometry(0.47, 0.012, 0.12, 3, 0.004); const app = P(0, 0.005, 0.012); apb.translate(app.x, app.y, app.z); dark.push(apb);
     apT.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     const apMat = new THREE.MeshStandardMaterial({ map: apT, roughness: 0.3, metalness: 0.3 }); apMat.userData.kind = 'apron';
     const apron = new THREE.Mesh(new THREE.PlaneGeometry(0.47, 0.12), apMat);
     apron.rotation.x = -Math.PI / 2; apron.position.set(app.x, app.y + 0.0062, app.z); apron.receiveShadow = hi; g.add(apron);
-    const sideGeo = new THREE.BoxGeometry(0.035, 0.16, 1.2);
+    const sideGeo = new RoundedBoxGeometry(0.035, 0.16, 1.2, 3, 0.006);
     for (const x of [-0.235 - 0.0175 - 0.006, L.x1 + 0.0175 + 0.006]) wood.push(sideGeo.clone().translate(x, -0.03, -0.52));
-    wood.push(new THREE.BoxGeometry(0.6, 0.16, 0.04).translate(0.018, -0.03, -1.09));
-    wood.push(new THREE.BoxGeometry(0.6, 0.16, 0.05).translate(0.018, -0.05, 0.095));
-    const steelG: THREE.BufferGeometry[] = [new THREE.BoxGeometry(0.6, 0.014, 0.03).translate(0.018, 0.035, 0.085)];
-    // side rails: broad rounded steel (a thin bright box stair-stepped at the low pixel ratios; a rounded rail shades off at its edges)
-    for (const x of [-0.27, 0.306]) steelG.push(new THREE.CylinderGeometry(0.0115, 0.0115, 1.2, 16, 1).rotateX(Math.PI / 2).scale(1, 0.5, 1).translate(x, 0.05, -0.52));
+    wood.push(new RoundedBoxGeometry(0.6, 0.16, 0.04, 3, 0.006).translate(0.018, -0.03, -1.09));
+    wood.push(new RoundedBoxGeometry(0.6, 0.16, 0.05, 3, 0.006).translate(0.018, -0.05, 0.095));
+    const steelG: THREE.BufferGeometry[] = [new RoundedBoxGeometry(0.6, 0.014, 0.03, 3, 0.005).translate(0.018, 0.035, 0.085)];
+    // side rails (round 18): a pressed deco moulding, a broad half-round bead with a step and a small bead each side, swept
+    // down the cabinet with smooth normals, so the lamp runs along it as one long highlight
+    const mould: Prof = [];
+    const arc = (cx: number, cy: number, r: number, a0: number, a1: number, n: number) => { for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; mould.push([cx + r * Math.cos(a), cy + r * Math.sin(a), Math.cos(a), Math.sin(a)]); } };
+    mould.push([-0.0135, 0.036, -1, 0]); arc(-0.0105, 0.044, 0.003, Math.PI, Math.PI / 2, 4); mould.push([-0.0085, 0.046, 0, 1]);
+    arc(0, 0.046, 0.0085, Math.PI, 0, 14); mould.push([0.0085, 0.046, 0, 1]); arc(0.0105, 0.044, 0.003, Math.PI / 2, 0, 4); mould.push([0.0135, 0.036, 1, 0]);
+    for (const x of [-0.27, 0.306]) steelG.push(sweep([[x, -0.08], [x, 1.12]], mould, { caps: true }));
     add(steelG, new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.1 })); // chrome trim: the low tiers map white metal to the chrome matcap
     add(wood, walnut); add(rails, brass); add(dark, blackWall); add(rub, rubber); add(posts, chrome); add(plast, plastic); add(pcaps, capPl);
     // ---------- glass with a faint reflection; rain sheet for the storm ----------
@@ -442,7 +468,10 @@ export class TableView {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.pr = tier === 'high' ? Math.min(dpr, 1.5) : tier === 'mid' ? Math.min(dpr, 1) : 0.7;
     if (tier === 'high' && !this.composer) {
-      this.composer = new EffectComposer(this.renderer); this.composer.addPass(new RenderPass(this.scene, this.camera));
+      // round 18: the composer draws the scene into its own target, so the canvas's MSAA never applied on the high tier (the
+      // "voxel" stair-steps judges saw on a real GPU at 1920); a multisampled half-float target puts it back
+      const rt = new THREE.WebGLRenderTarget(this.w || 1, this.h || 1, { type: THREE.HalfFloatType, samples: this.msaa });
+      this.composer = new EffectComposer(this.renderer, rt); this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.3, 0.93); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
       // bloom adds light but must not add coverage: keep the alpha of the table so the painted studio shows through, glow and all
       const bm = (this.bloom as any).blendMaterial as THREE.ShaderMaterial; bm.blending = THREE.CustomBlending; bm.blendEquation = THREE.AddEquation;

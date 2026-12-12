@@ -39,15 +39,69 @@ export function paintPlayfield(T: Table, props: PropInfo[], H = 2048, noText = f
   g.strokeStyle = '#3a2412'; g.lineWidth = 3; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(mx - s(0.135) + i * s(0.054), ty(1.0) - 4); g.lineTo(mx - s(0.135) + i * s(0.054), ty(1.0) + 4); g.stroke(); }
   g.fillStyle = GOLD; g.font = `${Math.round(s(0.019))}px Limelight`; g.textAlign = 'center'; g.fillText(arch, mx, ty(1.012));
   g.restore();
-  // mesa skyline band across the middle
-  const band = (y0: number, col: string, amp: number, seed: number) => { const r = rng(seed); g.fillStyle = col; g.beginPath(); g.moveTo(0, ty(y0 - 0.2)); let x = 0; g.lineTo(0, ty(y0)); while (x < W) { const w = s(0.03 + r() * 0.07); const h = s(amp * (0.3 + r())); const flat = r() < 0.55; if (flat) { g.lineTo(x + w * 0.2, ty(y0) - h); g.lineTo(x + w * 0.8, ty(y0) - h); g.lineTo(x + w, ty(y0)); } else { g.lineTo(x + w * 0.5, ty(y0) - h * 0.5); g.lineTo(x + w, ty(y0)); } x += w; } g.lineTo(W, ty(y0 - 0.2)); g.closePath(); g.fill(); };
-  const sky = g.createLinearGradient(0, ty(0.70), 0, ty(0.56)); sky.addColorStop(0, 'rgba(180,85,46,0)'); sky.addColorStop(1, 'rgba(214,120,60,0.35)'); g.fillStyle = sky; g.fillRect(0, ty(0.70), W, s(0.14));
-  band(0.585, '#6e2f19', 0.05, 3); band(0.565, '#8e3d1f', 0.035, 9); band(0.548, '#2a1309', 0.02, 17);
-  // saguaro silhouettes
-  const cactus = (x: number, y: number, h: number) => { g.fillStyle = '#160b06'; const w = s(0.008); g.fillRect(tx(x) - w / 2, ty(y + h), w, s(h)); g.fillRect(tx(x) - s(0.016), ty(y + h * 0.55), s(0.012), w * 0.8); g.fillRect(tx(x) - s(0.016), ty(y + h * 0.8), w * 0.8, s(h * 0.25)); g.fillRect(tx(x) + s(0.004), ty(y + h * 0.45), s(0.012), w * 0.8); g.fillRect(tx(x) + s(0.012), ty(y + h * 0.7), w * 0.8, s(h * 0.25)); };
-  cactus(-0.17, 0.545, 0.05); cactus(0.15, 0.545, 0.04); cactus(-0.06, 0.548, 0.028);
-  // lower field: dark jade with a gold ribbon microphone emblem and radio waves
-  const low = g.createLinearGradient(0, ty(0.55), 0, ty(0.1)); low.addColorStop(0, '#0b211c'); low.addColorStop(1, '#091614'); g.fillStyle = low; g.fillRect(0, ty(0.548), W, s(0.5));
+  // the western scene under the lacquer (round 18): a dusk sky, a deco sun with cut bands, three rows of buttes with sun
+  // on their rims, a painted desert floor and a wagon trail winding up to the horizon, all in flat graded poster colour
+  const HZ = 0.565;
+  const sky = g.createLinearGradient(0, ty(0.75), 0, ty(HZ));
+  sky.addColorStop(0, 'rgba(16,48,42,0)'); sky.addColorStop(0.35, 'rgba(70,64,70,0.45)'); sky.addColorStop(0.7, 'rgba(196,104,62,0.72)'); sky.addColorStop(1, 'rgba(236,170,92,0.9)');
+  g.fillStyle = sky; g.fillRect(0, ty(0.75), W, s(0.75 - HZ));
+  // thin deco cloud bars
+  for (const [x, y, w, a] of [[-0.16, 0.655, 0.11, 0.22], [0.12, 0.672, 0.14, 0.18], [-0.02, 0.632, 0.09, 0.2], [0.19, 0.617, 0.07, 0.16]] as const) { g.fillStyle = 'rgba(250,206,150,' + a + ')'; g.beginPath(); g.roundRect(tx(x - w / 2), ty(y) - s(0.003), s(w), s(0.006), s(0.003)); g.fill(); }
+  // sun: a gold half disc on the horizon, cut by sky bands toward its foot
+  const sunX = tx(0.075), sunR = s(0.058);
+  const sg = g.createRadialGradient(sunX, ty(HZ), 0, sunX, ty(HZ), sunR * 2.6); sg.addColorStop(0, 'rgba(255,214,130,0.55)'); sg.addColorStop(1, 'rgba(255,190,110,0)');
+  g.fillStyle = sg; g.fillRect(sunX - sunR * 2.6, ty(HZ) - sunR * 2.6, sunR * 5.2, sunR * 2.6);
+  g.save(); g.beginPath(); g.arc(sunX, ty(HZ), sunR, Math.PI, 0); g.closePath(); g.clip();
+  const sd = g.createLinearGradient(0, ty(HZ) - sunR, 0, ty(HZ)); sd.addColorStop(0, '#ffe3a0'); sd.addColorStop(1, '#f39a4e'); g.fillStyle = sd; g.fillRect(sunX - sunR, ty(HZ) - sunR, sunR * 2, sunR);
+  g.fillStyle = 'rgba(214,112,64,0.95)'; for (let k = 0; k < 4; k++) { const h = sunR * (0.06 + k * 0.035); const y = ty(HZ) - sunR * (0.48 - k * 0.15); g.fillRect(sunX - sunR, y, sunR * 2, h); }
+  g.restore();
+  // buttes: flat tops, sheer cliffs, talus skirts; each row darker and nearer; rims lit from the sun's side
+  type Bt = [number, number, number, number];
+  const row = (y0: number, list: Bt[], fill: string, rim: string, rimW: number) => {
+    const sunTx = 0.075;
+    for (const [xc, top, base, h] of list) {
+      const xl = xc - base / 2, xr = xc + base / 2, tl = xc - top / 2, tr = xc + top / 2, yt = y0 + h, ys = y0 + h * 0.42;
+      const path = () => { g.beginPath(); g.moveTo(tx(xl), ty(y0)); g.quadraticCurveTo(tx(tl - (tl - xl) * 0.35), ty(ys), tx(tl - top * 0.03), ty(ys + h * 0.1)); g.lineTo(tx(tl), ty(yt));
+        g.lineTo(tx(tl + top * 0.3), ty(yt)); g.lineTo(tx(tl + top * 0.33), ty(yt + h * 0.06)); g.lineTo(tx(tl + top * 0.62), ty(yt + h * 0.06)); g.lineTo(tx(tl + top * 0.65), ty(yt)); g.lineTo(tx(tr), ty(yt));
+        g.lineTo(tx(tr + top * 0.03), ty(ys + h * 0.1)); g.quadraticCurveTo(tx(tr + (xr - tr) * 0.35), ty(ys), tx(xr), ty(y0)); g.closePath(); };
+      path(); g.fillStyle = fill; g.fill();
+      // strata: two faint bands across the cliff
+      g.save(); path(); g.clip(); g.fillStyle = 'rgba(255,200,140,0.07)'; g.fillRect(tx(xl), ty(yt - h * 0.18), s(base), s(h * 0.05)); g.fillRect(tx(xl), ty(yt - h * 0.36), s(base), s(h * 0.04));
+      // shade on the face turned from the sun
+      const away = xc > sunTx ? 1 : -1; const sh = g.createLinearGradient(tx(xc), 0, tx(xc + away * base / 2), 0); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(10,4,2,0.45)'); g.fillStyle = sh; g.fillRect(tx(xl), ty(yt + h * 0.1), s(base), s(h * 1.2)); g.restore();
+      // rim light along the top and the sunward cliff
+      g.strokeStyle = rim; g.lineWidth = rimW; g.lineJoin = 'round'; g.beginPath();
+      if (xc > sunTx) { g.moveTo(tx(tl - top * 0.03), ty(ys + h * 0.1)); g.lineTo(tx(tl), ty(yt)); g.lineTo(tx(tl + top * 0.3), ty(yt)); g.moveTo(tx(tl + top * 0.65), ty(yt)); g.lineTo(tx(tr), ty(yt)); }
+      else { g.moveTo(tx(tl), ty(yt)); g.lineTo(tx(tl + top * 0.3), ty(yt)); g.moveTo(tx(tl + top * 0.65), ty(yt)); g.lineTo(tx(tr), ty(yt)); g.lineTo(tx(tr + top * 0.03), ty(ys + h * 0.1)); }
+      g.stroke();
+    }
+  };
+  row(HZ, [[-0.2, 0.07, 0.15, 0.034], [-0.07, 0.04, 0.1, 0.024], [0.2, 0.09, 0.17, 0.04], [0.29, 0.05, 0.1, 0.022]], '#a8605a', 'rgba(255,214,160,0.55)', 2);
+  g.fillStyle = '#a8605a'; g.fillRect(0, ty(HZ), W, s(0.004));
+  row(HZ - 0.008, [[-0.15, 0.05, 0.13, 0.05], [0.0, 0.035, 0.08, 0.03], [0.255, 0.06, 0.14, 0.055]], '#7a3420', 'rgba(255,190,120,0.7)', 2.5);
+  // near ground: a warm plain fading into the jade of the lower field
+  const low = g.createLinearGradient(0, ty(HZ - 0.008), 0, ty(0.1)); low.addColorStop(0, '#5a2a16'); low.addColorStop(0.08, '#3a1d10'); low.addColorStop(0.32, '#14231c'); low.addColorStop(0.6, '#0b211c'); low.addColorStop(1, '#091614');
+  g.fillStyle = low; g.fillRect(0, ty(HZ - 0.008), W, s(0.6));
+  row(HZ - 0.018, [[-0.215, 0.025, 0.07, 0.028], [0.135, 0.02, 0.06, 0.02]], '#2a120a', 'rgba(255,170,100,0.5)', 2);
+  // the trail: two ruts in a pale dirt road that winds from the flippers up past the emblem to the horizon
+  const trail = (t: number): [number, number, number] => { const y = 0.2 + t * (HZ - 0.012 - 0.2); const x = 0.035 * Math.sin(t * 5.2 + 0.6) + 0.1 * Math.sin(t * 2.1 + 1.9) * (1 - t) + 0.03 * t; return [x, y, 0.05 * (1 - t) ** 1.4 + 0.004]; };
+  const N = 48, L: [number, number][] = [], Rr: [number, number][] = [];
+  for (let i = 0; i <= N; i++) { const t = i / N; const [x, y, w] = trail(t); const [x2, y2] = trail(Math.min(1, t + 0.01)); const [x1, y1] = trail(Math.max(0, t - 0.01)); const dx = x2 - x1, dy = y2 - y1, dl = Math.hypot(dx, dy) || 1; const nx = -dy / dl, ny = dx / dl; L.push([x + nx * w, y + ny * w]); Rr.push([x - nx * w, y - ny * w]); }
+  const tg = g.createLinearGradient(0, ty(0.2), 0, ty(HZ)); tg.addColorStop(0, 'rgba(150,104,56,0)'); tg.addColorStop(0.18, 'rgba(150,104,56,0.32)'); tg.addColorStop(0.75, 'rgba(196,130,70,0.45)'); tg.addColorStop(1, 'rgba(232,170,100,0.55)');
+  g.fillStyle = tg; g.beginPath(); L.forEach(([x, y], i) => i ? g.lineTo(tx(x), ty(y)) : g.moveTo(tx(x), ty(y))); for (let i = N; i >= 0; i--) g.lineTo(tx(Rr[i][0]), ty(Rr[i][1])); g.closePath(); g.fill();
+  for (const f of [0.3, 0.7]) { g.strokeStyle = 'rgba(40,20,10,0.35)'; g.lineWidth = s(0.0022); g.beginPath(); for (let i = 4; i <= N; i++) { const x = L[i][0] * f + Rr[i][0] * (1 - f), y = L[i][1] * f + Rr[i][1] * (1 - f); i > 4 ? g.lineTo(tx(x), ty(y)) : g.moveTo(tx(x), ty(y)); } g.stroke(); }
+  // scrub and stones along the plain, small soft dabs so they read as paint, not pixels
+  const RS = rng(71);
+  for (let i = 0; i < 70; i++) { const y = HZ - 0.02 - RS() ** 1.6 * 0.3; const x = -0.22 + RS() * 0.48; const z = 1 - (HZ - y) / 0.32; const r = s(0.002 + (1 - z) * 0.005) * (0.6 + RS()); g.fillStyle = RS() < 0.5 ? 'rgba(70,60,30,' + (0.25 + z * 0.2) + ')' : 'rgba(20,10,6,' + (0.3 + z * 0.2) + ')'; g.beginPath(); g.ellipse(tx(x), ty(y), r * 1.6, r, 0, 0, Math.PI * 2); g.fill(); }
+  // saguaros: rounded trunks and arms drawn as thick round-capped strokes, with a lit edge
+  const cactus = (x: number, y: number, h: number, lean = 1) => { const w = s(h * 0.16); const X = tx(x);
+    const arms = (col: string, wd: number, off: number) => { g.strokeStyle = col; g.lineWidth = wd; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
+      g.moveTo(X + off, ty(y)); g.lineTo(X + off, ty(y + h));
+      g.moveTo(X + off, ty(y + h * 0.5)); g.quadraticCurveTo(X + off - s(h * 0.32) * lean, ty(y + h * 0.5), X + off - s(h * 0.32) * lean, ty(y + h * 0.78));
+      g.moveTo(X + off, ty(y + h * 0.38)); g.quadraticCurveTo(X + off + s(h * 0.28) * lean, ty(y + h * 0.38), X + off + s(h * 0.28) * lean, ty(y + h * 0.62)); g.stroke(); };
+    arms('#140a05', w, 0); arms('rgba(255,170,100,0.35)', w * 0.25, -w * 0.28 * lean); };
+  cactus(-0.175, 0.528, 0.058); cactus(0.168, 0.535, 0.044, -1); cactus(-0.085, 0.54, 0.03);
+  g.lineCap = 'butt';
   g.save(); g.translate(tx(0), ty(0.39));
   for (let k = 1; k <= 4; k++) { g.strokeStyle = 'rgba(216,178,90,' + (0.5 - k * 0.09) + ')'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, s(0.03 + k * 0.018), -Math.PI * 0.28, Math.PI * 0.28); g.stroke(); g.beginPath(); g.arc(0, 0, s(0.03 + k * 0.018), Math.PI * 0.72, Math.PI * 1.28); g.stroke(); }
   const grd = g.createLinearGradient(-s(0.025), 0, s(0.025), 0); grd.addColorStop(0, '#7a5a24'); grd.addColorStop(0.5, '#f4d98c'); grd.addColorStop(1, '#7a5a24');
