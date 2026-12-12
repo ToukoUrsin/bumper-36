@@ -20,7 +20,7 @@ const measure = page => page.evaluate(() => {
   const R = e => { const b = e.getBoundingClientRect(); return { x0: b.left, y0: b.top, x1: b.right, y1: b.bottom }; };
   const box = document.getElementById('plq'); if (!box || getComputedStyle(box).display === 'none') return { n: 0, bad: [] };
   const pp = [...box.querySelectorAll('.pp')], pl = [...box.querySelectorAll('span.pl')], ic = [...box.querySelectorAll('canvas.ic')];
-  const plates = pp.map((e, i) => ({ e, r: R(e), name: pl[i]?.textContent || '?', on: vis(e) })).filter(q => q.on && q.r.x1 - q.r.x0 > 2);
+  const V = window.__b36.view; const plates = pp.map((e, i) => ({ e, r: R(e), name: pl[i]?.textContent || '?', on: vis(e), L: V.plq[i] })).filter(q => q.on && q.r.x1 - q.r.x0 > 2);
   const discs = ic.filter(vis).map(e => ({ r: R(e) }));
   const hit = (a, b) => a.x0 < b.x1 - 1 && b.x0 < a.x1 - 1 && a.y0 < b.y1 - 1 && b.y0 < a.y1 - 1;
   const inside = (a, b) => a.x0 >= b.x0 - 1.5 && a.x1 <= b.x1 + 1.5 && a.y0 >= b.y0 - 1.5 && a.y1 <= b.y1 + 1.5;
@@ -29,6 +29,8 @@ const measure = page => page.evaluate(() => {
   // a name's text must stay inside its own plate
   pl.forEach((e, i) => { if (!vis(e) || !pp[i] || !vis(pp[i])) return; if (!inside(R(e), R(pp[i]))) bad.push(e.textContent + ' spills its plate'); });
   for (const p of plates) for (const d of discs) if (!inside(d.r, p.r) && hit(p.r, d.r)) bad.push(p.name + ' x disc');
+  // (round 18) every plate inside the playfield: between the side walls' inner faces at its own row, never over a rail
+  for (const p of plates) if (p.L) { const E = 0.231, e0 = V.screenOf(-E, p.L.y, 0.001).x, e1 = V.screenOf(E, p.L.y, 0.001).x; if (p.r.x0 < e0 - 1.5 || p.r.x1 > e1 + 1.5) bad.push(p.name + ' off the playfield ' + Math.round(Math.min(p.r.x0 - e0, e1 - p.r.x1))); }
   const fs = pl.filter(vis).map(e => parseFloat(getComputedStyle(e).fontSize));
   return { n: plates.length, dropped: window.__b36.view.plqOv, minFs: Math.min(...fs), bad };
 });

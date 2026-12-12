@@ -17,6 +17,7 @@ import type { BoardView } from '../game/game.ts';
 const TOY_RING = { cow: 0xfff4dc, horse: 0xffc860, truck: 0xff4a30 } as const;
 import { ART, paintPlayfield, bakePlayfield, paintApron, paintFlipperTop, paintWalnut, paintLabel, paintBumperCap, paintInsertAtlas, paintRain, paintDrops, paintWet, paintSheen, paintMatcap, drawIcon, type InsertSpec, type PlaqueLabel, type PlaqueIcon } from './art.ts';
 import { paintStudio } from './studio.ts';
+import { gpuProbe } from './gpu.ts';
 import { Cast } from './cast.ts';
 import { sweep, chains, ringProf, ovalProf, wallProf, turned, type Prof } from './shapes.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -57,6 +58,7 @@ const CREAM_CARD = '#f1e6c8';
 const NAMES_SECS = 10;
 /** software GL's cropped play canvas: the largest punch-in it allows (its margin each side is this share of the cabinet's width) */
 const CROP_PUNCH = 0.04;
+const WARM = TEST && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('warm') : null;   // (test build: ?warm=sync links at boot on the main thread, the old way, for the A/B)
 const NOCROP = TEST && typeof location !== 'undefined' && new URLSearchParams(location.search).has('nocrop');   // (test build: ?nocrop, for A/B in tools/softprobe.mjs)
 const P = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
 
@@ -98,6 +100,7 @@ export class TableView {
   table: Table; props: PropInfo[]; tier: Tier; pr = 1;
   group = new THREE.Group();
   private msaa = 0;   // samples for the high tier's composer target (the canvas's own antialias never reaches a composer)
+  private bootMark: (k: string) => void = () => {};   // boot marks (test build: window.__sceneT)
   private composer: EffectComposer | null = null; private bloom: UnrealBloomPass | null = null;
   private key!: THREE.DirectionalLight; private hemi!: THREE.HemisphereLight;
   private flippers: THREE.Group[] = []; private ballMeshes: THREE.Mesh[] = []; private shadows: THREE.Mesh[] = []; private reflects: THREE.Mesh[] = []; private toyShadows: THREE.Mesh[] = [];
@@ -159,6 +162,7 @@ export class TableView {
     this.camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.02, 20);
     // the studio around the cabinet is a painted canvas behind this one (see studio.ts): the WebGL clear stays transparent
     const T0 = performance.now(); const marks: Record<string, number> = {}; if (TEST) (window as any).__sceneT = marks;
+    if (TEST) this.bootMark = k => { marks[k] = Math.round(performance.now() - T0); };
     // the environment map only feeds the PBR tiers; the low tier (Phong) never samples it, and PMREM costs seconds on software GL
     if (tier === 'high') {
       const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -190,7 +194,7 @@ export class TableView {
   }
 
   private build() {
-    const T = this.table, g = this.group, hi = this.tier === 'high';
+    const T = this.table, g = this.group, hi = this.tier === 'high'; this.bootMark('b0');
     // ---------- materials ----------
     const brass = new THREE.MeshStandardMaterial({ color: 0xd9ab52, metalness: 1, roughness: 0.28 });
     const chrome = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.05 });
@@ -202,19 +206,25 @@ export class TableView {
     const blackWall = new THREE.MeshStandardMaterial({ color: 0x15100c, roughness: 0.4, metalness: 0.2 });
     const wt = new THREE.CanvasTexture(paintWalnut()); wt.colorSpace = THREE.SRGBColorSpace; wt.wrapS = wt.wrapT = THREE.RepeatWrapping;
     const walnut = new THREE.MeshStandardMaterial({ map: wt, roughness: 0.32, metalness: 0 }); walnut.userData.kind = 'walnut';
+    this.bootMark('playfield');
     // ---------- playfield ----------
     const pfc = this.pfCanvas = paintPlayfield(T, this.props, this.tier === 'low' ? 1280 : 2048, true, this.props.some(p => p.label === 'FIGHT') ? 'PINE CONE STATION' : 'THE LOST MINE'); this.plq = pfc.plaques.map(p => ({ ...p, el: null as unknown as HTMLElement, key: '', fs: 0, cls: '-', w: 0.6 * p.label.length })); this.plqIc = pfc.icons.map(p => ({ ...p, el: null as unknown as HTMLCanvasElement, key: '', cls: '-', hid: false }));
+    this.bootMark('paint');
     const pft = this.pfTex = new THREE.CanvasTexture(pfc); pft.colorSpace = THREE.SRGBColorSpace; pft.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     const pfMat = hi ? new THREE.MeshPhysicalMaterial({ map: pft, roughness: 0.6, metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.12, envMapIntensity: 0.45 })
       : new THREE.MeshStandardMaterial({ map: pft, roughness: 0.38, metalness: 0.02, envMapIntensity: 0.6 });
     const pf = new THREE.Mesh(new THREE.PlaneGeometry(ART.X1 - ART.X0, ART.Y1 - ART.Y0), pfMat);
     pf.rotation.x = -Math.PI / 2; pf.position.copy(P((ART.X0 + ART.X1) / 2, (ART.Y0 + ART.Y1) / 2, 0)); pf.receiveShadow = hi; pfMat.userData.kind = 'playfield'; g.add(pf);
+    this.bootMark('walls');
     // ---------- walls, rails, posts (merged per material) ----------
     const wood: THREE.BufferGeometry[] = [], rails: THREE.BufferGeometry[] = [], dark: THREE.BufferGeometry[] = [], rub: THREE.BufferGeometry[] = [], posts: THREE.BufferGeometry[] = [], plast: THREE.BufferGeometry[] = [], pcaps: THREE.BufferGeometry[] = [];
     const box = (s: Seg, h: number, th: number, y0 = 0) => { const L = Math.hypot(s.bx - s.ax, s.by - s.ay); const b = new THREE.BoxGeometry(L + th * 0.5, h, th); b.rotateY(Math.atan2(s.by - s.ay, s.bx - s.ax)); b.translate((s.ax + s.bx) / 2, y0 + h / 2, -(s.ay + s.by) / 2); return b; };
     const rod = (s: Seg, r: number, h: number) => { const L = Math.hypot(s.bx - s.ax, s.by - s.ay); const c = new THREE.CylinderGeometry(r, r, L, 8, 1, false); c.rotateZ(Math.PI / 2); c.rotateY(Math.atan2(s.by - s.ay, s.bx - s.ax)); c.translate((s.ax + s.bx) / 2, h, -(s.ay + s.by) / 2); return c; };
     const outer = (s: Seg) => (Math.abs(s.ax - s.bx) < 1e-6 && (Math.abs(s.ax + 0.235) < 1e-6 || Math.abs(s.ax - 0.272) < 1e-6)) || (Math.hypot(s.ax - T.arc.cx, s.ay - T.arc.cy) > T.arc.r - 0.002 && s.ay >= T.arc.cy - 1e-6 && Math.hypot(s.bx - T.arc.cx, s.by - T.arc.cy) > T.arc.r - 0.002);
     // round 18: walls, rails and rubbers are swept along each chain of joined segments (shapes.ts), not a box per segment
+    // (the low tier, software GL and weak iGPUs, takes half the facets: at its half pixel ratio they are not seen, and the A/B
+    // at full detail cost 14 to 11.7 fps on software GL)
+    const dk = this.tier === 'low' ? 0.35 : 1, nn = (n: number) => Math.max(4, Math.round(n * dk));
     const buckets = new Map<string, { segs: Seg[]; profs: [Prof, 'wood' | 'rails' | 'dark' | 'rub'][]; caps: boolean }>();
     const put = (k: string, s: Seg, profs: () => [Prof, 'wood' | 'rails' | 'dark' | 'rub'][], caps = true) => { let b = buckets.get(k); if (!b) buckets.set(k, b = { segs: [], profs: profs(), caps }); b.segs.push(s); };
     for (const s of T.segs) {
@@ -222,14 +232,14 @@ export class TableView {
       if (s.kind === 'sling') {
         // the kicking rubber: a rounded white band between the slingshot's posts, built about its own middle so the kick
         // (a scale across it in place()) swells it where it stands
-        const L = Math.hypot(s.bx - s.ax, s.by - s.ay), geo = sweep([[-L / 2, 0], [L / 2, 0]], ovalProf(0.007, 0.014, 0.003), { caps: true });
+        const L = Math.hypot(s.bx - s.ax, s.by - s.ay), geo = sweep([[-L / 2, 0], [L / 2, 0]], ovalProf(0.007, 0.014, 0.003, nn(14)), { caps: true });
         const m = new THREE.Mesh(geo, whiteRubber); m.position.copy(P((s.ax + s.bx) / 2, (s.ay + s.by) / 2, 0)); m.rotation.y = Math.atan2(s.by - s.ay, s.bx - s.ax); g.add(m); this.slings.set(s.id, m); continue;
       }
-      if (s.kind === 'flap') { put('flap', s, () => [[ringProf(0.0018, 0.012, 10), 'rails']]); continue; }
-      if (s.kind === 'rubber') { put('rubber' + s.r, s, () => [[ovalProf(s.r * 2, 0.012, 0.003), 'rub']]); continue; }
-      if (outer(s)) put('outer', s, () => [[wallProf(0.012, 0.05, -0.002), 'wood'], [ringProf(0.0056, 0.0535, 16), 'rails']], false);
-      else if (s.ay < 0.08 && s.by < 0.08) { if (Math.max(s.ay, s.by) > 0.066) put('drain' + s.r, s, () => [[wallProf(s.r * 2, 0.02, 0), 'dark']]); } // the drain guides run under the apron: never drawn across it
-      else put('inner' + s.r, s, () => [[wallProf(s.r * 2, 0.022, 0), 'dark'], [ringProf(0.0032, 0.0245, 12), 'rails'], [ringProf(0.0018, 0.012, 10), 'rails']]);
+      if (s.kind === 'flap') { put('flap', s, () => [[ringProf(0.0018, 0.012, nn(10)), 'rails']]); continue; }
+      if (s.kind === 'rubber') { put('rubber' + s.r, s, () => [[ovalProf(s.r * 2, 0.012, 0.003, nn(14)), 'rub']]); continue; }
+      if (outer(s)) put('outer', s, () => [[wallProf(0.012, 0.05, -0.002, nn(8)), 'wood'], [ringProf(0.0056, 0.0535, nn(16)), 'rails']], false);
+      else if (s.ay < 0.08 && s.by < 0.08) { if (Math.max(s.ay, s.by) > 0.066) put('drain' + s.r, s, () => [[wallProf(s.r * 2, 0.02, 0, nn(8)), 'dark']]); } // the drain guides run under the apron: never drawn across it
+      else put('inner' + s.r, s, () => [[wallProf(s.r * 2, 0.022, 0, nn(8)), 'dark'], [ringProf(0.0032, 0.0245, nn(12)), 'rails'], [ringProf(0.0018, 0.012, nn(10)), 'rails']]);
     }
     const sinks = { wood, rails, dark, rub };
     for (const b of buckets.values()) for (const line of chains(b.segs)) for (const [pr, to] of b.profs) sinks[to].push(sweep(line, pr, { caps: b.caps || to !== 'wood', uScale: 0.3 }));
@@ -243,15 +253,16 @@ export class TableView {
       const eg = new THREE.ExtrudeGeometry(sh, { depth: 0.002, bevelEnabled: true, bevelSize: 0.0016, bevelThickness: 0.0014, bevelSegments: 3, curveSegments: 6 }); eg.rotateX(-Math.PI / 2); eg.translate(0, 0.019, 0); plast.push(eg);
     }
     // turned posts: a flared foot, a waisted chrome shaft and a collar; the rubber ring round and full; a domed red cap
-    const postG = turned([[0.0001, 0], [0.0046, 0], [0.0046, 0.0015], [0.0036, 0.004], [0.0033, 0.02], [0.0036, 0.025], [0.0044, 0.0268], [0.0044, 0.0285], [0.0001, 0.0285]], 20);
-    const capG = turned([[0.0001, 0.0285], [0.0054, 0.0285], [0.0056, 0.0302], [0.0048, 0.0326], [0.003, 0.0338], [0.0001, 0.0342]], 20);
+    const postG = turned([[0.0001, 0], [0.0046, 0], [0.0046, 0.0015], [0.0036, 0.004], [0.0033, 0.02], [0.0036, 0.025], [0.0044, 0.0268], [0.0044, 0.0285], [0.0001, 0.0285]], nn(20));
+    const capG = turned([[0.0001, 0.0285], [0.0054, 0.0285], [0.0056, 0.0302], [0.0048, 0.0326], [0.003, 0.0338], [0.0001, 0.0342]], nn(20));
     for (const c of T.circles) {
       if (c.kind !== 'post' || c.id === 'upPost') continue;
       posts.push(postG.clone().translate(c.x, 0, -c.y));
-      const ring = new THREE.TorusGeometry(c.r - 0.0018, 0.0029, 10, 28); ring.rotateX(Math.PI / 2); ring.translate(c.x, 0.009, -c.y); rub.push(ring);
+      const ring = new THREE.TorusGeometry(c.r - 0.0018, 0.0029, nn(10), nn(28)); ring.rotateX(Math.PI / 2); ring.translate(c.x, 0.009, -c.y); rub.push(ring);
       pcaps.push(capG.clone().translate(c.x, 0, -c.y));
     }
     const add = (geos: THREE.BufferGeometry[], mat: THREE.Material, cast = true) => { if (!geos.length) return; const m = new THREE.Mesh(mergeGeometries(geos.map(q => q.index ? q.toNonIndexed() : q)), mat); m.castShadow = cast && hi; m.receiveShadow = hi; g.add(m); };
+    this.bootMark('pop');
     // ---------- pop bumpers ----------
     for (const c of T.circles) {
       if (c.kind !== 'bumper') continue;
@@ -269,6 +280,7 @@ export class TableView {
       g.add(bg); bg.traverse(o => { (o as THREE.Mesh).castShadow = hi; });
       this.bumpers.set(c.id, { cap: capMat, top: topMat, body });
     }
+    this.bootMark('stand-up');
     // ---------- stand-up targets ----------
     // one atlas of printed labels (4 x 4 cells of 256 x 128), one merged mesh; brightness per target by vertex colour
     const la = document.createElement('canvas'); la.width = 1024; la.height = 512; const lg = la.getContext('2d')!;
@@ -288,9 +300,11 @@ export class TableView {
     const lgeo = new THREE.BufferGeometry(); lgeo.setAttribute('position', new THREE.Float32BufferAttribute(lpos, 3)); lgeo.setAttribute('uv', new THREE.Float32BufferAttribute(luv, 2));
     this.labelColors = new THREE.Float32BufferAttribute(lcol, 3); this.labelColors.setUsage(THREE.DynamicDrawUsage); lgeo.setAttribute('color', this.labelColors); lgeo.setIndex(lidx);
     g.add(new THREE.Mesh(lgeo, new THREE.MeshBasicMaterial({ map: lt, vertexColors: true, toneMapped: false })));
+    this.bootMark('inserts');
     // ---------- inserts: one merged mesh, brightness by vertex colour ----------
     this.buildInserts();
     this.buildSpinner(brass);
+    this.bootMark('flippers');
     // ---------- flippers ----------
     const fs = new THREE.Shape(); const f0 = T.flippers[0];
     fs.absarc(0, 0, f0.r0, Math.PI / 2, Math.PI * 1.5, false); fs.lineTo(f0.len, -f0.r1); fs.absarc(f0.len, 0, f0.r1, -Math.PI / 2, Math.PI / 2, false); fs.lineTo(0, f0.r0);
@@ -307,11 +321,13 @@ export class TableView {
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 14), brass); cap.position.y = 0.012; fg.add(cap);
       g.add(fg); this.flippers.push(fg);
     }
+    this.bootMark('gallop');
     // ---------- gallop gate (brass bar that swings open) ----------
     const gs = T.segs.find(s => s.id === 'gallopGate')!;
     this.gate = new THREE.Group(); this.gate.position.copy(P(gs.bx, gs.by, 0.012));
     const bar = new THREE.Mesh(new RoundedBoxGeometry(Math.hypot(gs.ax - gs.bx, gs.ay - gs.by), 0.016, 0.0045, 3, 0.002), brass); bar.position.x = Math.hypot(gs.ax - gs.bx, gs.ay - gs.by) / 2; this.gate.add(bar);
     this.gate.rotation.y = Math.atan2(gs.ay - gs.by, gs.ax - gs.bx); this.gate.userData.base = this.gate.rotation.y; g.add(this.gate);
+    this.bootMark('plunger');
     // ---------- plunger, apron, cabinet ----------
     const L = T.lane;
     this.plungerRod = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.09, 12), chrome); this.plungerRod.rotation.x = Math.PI / 2; g.add(this.plungerRod);
@@ -336,6 +352,7 @@ export class TableView {
     for (const x of [-0.27, 0.306]) steelG.push(sweep([[x, -0.08], [x, 1.12]], mould, { caps: true }));
     add(steelG, new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.1 })); // chrome trim: the low tiers map white metal to the chrome matcap
     add(wood, walnut); add(rails, brass); add(dark, blackWall); add(rub, rubber); add(posts, chrome); add(plast, plastic); add(pcaps, capPl);
+    this.bootMark('glass');
     // ---------- glass with a faint reflection; rain sheet for the storm ----------
     // glass: a painted reflection of the studio lamps, added on top (one texture fetch; the camera never moves, so a baked
     // reflection reads as real glass). Replaces a PBR glass pass.
@@ -372,6 +389,7 @@ export class TableView {
     });
     this.rain = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.18), rainMat);
     this.rain.rotation.x = -Math.PI / 2; this.rain.position.set(0.018, 0.0585, -0.52); this.rain.renderOrder = 5; g.add(this.rain);
+    this.bootMark('cue');
     // ---------- cue arrow + halo ----------
     const ag = new THREE.Shape(); ag.moveTo(0, 0.04); ag.lineTo(0.03, 0); ag.lineTo(0.012, 0); ag.lineTo(0.012, -0.04); ag.lineTo(-0.012, -0.04); ag.lineTo(-0.012, 0); ag.lineTo(-0.03, 0); ag.closePath();
     const agg = new THREE.ShapeGeometry(ag); agg.rotateX(-Math.PI / 2);
@@ -380,6 +398,7 @@ export class TableView {
     this.cueHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(hc), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false })); this.cueHalo.scale.set(0.16, 0.16, 1); g.add(this.cueHalo);
     (this as any)._haloTex = this.cueHalo.material.map;
     for (let i = 0; i < 4; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.cueHalo.material.map, color: 0xff3a1e, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false })); s.scale.set(0.12, 0.12, 1); s.visible = false; g.add(s); this.armedHalos.push(s); }
+    this.bootMark('balls');
     // ---------- balls ----------
     for (let i = 0; i < 3; i++) {
       const bm = new THREE.Mesh(new THREE.SphereGeometry(T.ballR, 32, 20), chrome); bm.castShadow = hi; bm.visible = false; bm.scale.setScalar(1.1); g.add(bm); this.ballMeshes.push(bm); this.ballQuat.push(new THREE.Quaternion());   // (drawn a tenth over its true size: u9 judge found it small)
@@ -477,7 +496,7 @@ export class TableView {
       const bm = (this.bloom as any).blendMaterial as THREE.ShaderMaterial; bm.blending = THREE.CustomBlending; bm.blendEquation = THREE.AddEquation;
       bm.blendSrc = THREE.SrcAlphaFactor; bm.blendDst = THREE.OneFactor; bm.blendSrcAlpha = THREE.ZeroFactor; bm.blendDstAlpha = THREE.OneFactor;
     }
-    if (tier !== 'high') { this.bakedMaterials(); this.renderer.shadowMap.enabled = false; }
+    this.bootMark('t0'); if (tier !== 'high') { this.bakedMaterials(); this.renderer.shadowMap.enabled = false; } this.bootMark('baked');
     if (tier === 'low') this.cheapMips();
     this.sheen.visible = tier !== 'low';
     const rm = this.rain.material as THREE.ShaderMaterial; const low = tier === 'low'; if (!!rm.defines?.LOW !== low) { rm.defines = low ? { LOW: 1 } : {}; rm.needsUpdate = true; }
@@ -492,15 +511,38 @@ export class TableView {
   }
   /** compile every program now, hidden things included (toys, bursts, rain, halos), so no shader compiles mid-play:
    *  on software GL one compile is a 50-150 ms hitch, on a real GPU a visible stutter on the first comes-true arrival */
+  private warmN = 0; private warmQ: THREE.Object3D[] = []; private warmAt = 0;
   private compileAll() {
-    const sv = this.sheen.visible; const r = this.renderer; // read before the traverse un-hides it (the low tier keeps the glass sheen off)
-    const hidden: THREE.Object3D[] = []; this.scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-    try {
-      r.compile(this.scene, this.camera);
-      // ANGLE compiles lazily: the first draw with each program blocks on its link status. Draw everything once now into a
-      // 1-pixel scissor so that wait happens at boot, not on the first bumper burst or toy arrival in play.
-      if (this.tier !== 'high') { r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(this.scene, this.camera); r.setScissorTest(false); }
-    } finally { for (const o of hidden) o.visible = false; this.sheen.visible = sv; }
+    const r = this.renderer;
+    // un-hide a subtree (or the whole scene) for a warm-up draw; returns the undo (the sheen is read first: the low tier keeps it off)
+    const unhide = (root: THREE.Object3D) => { const sv = this.sheen.visible; const hidden: THREE.Object3D[] = []; root.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+      return () => { for (const o of hidden) o.visible = false; this.sheen.visible = sv; }; };
+    // round 18 (u11: the title took 7.8-18 s to be playable on software GL; 2.4-4 s of it was the driver linking every program one
+    // by one): at boot the unlit tiers link only what the title shows before the first frame. Everything hidden (toys, bursts,
+    // rain, the guide) joins a queue that warmStep() links one piece at a time behind the title, each a short stall there
+    // instead of the whole bill up front. A tier change later, and the high tier, warm everything in place as before.
+    const lazy = this.warmN++ === 0 && this.tier !== 'high' && WARM !== 'sync';
+    if (lazy) {
+      this.bootMark('c0'); this.drawOnce(); this.bootMark('c2');
+      const q: THREE.Object3D[] = []; const walk = (o: THREE.Object3D) => { for (const c of o.children) { if (!c.visible) q.push(c); else walk(c); } }; walk(this.scene);
+      // (the toys first: the title's parade drops them in)
+      const toys = new Set<THREE.Object3D>([this.cow, this.horse, this.truck, this.car].map(t => t.root)); this.warmQ = [...q.filter(o => toys.has(o)), ...q.filter(o => !toys.has(o))];
+      this.warmUndo = unhide; return;
+    }
+    const restore = unhide(this.scene);
+    try { this.bootMark('c0'); r.compile(this.scene, this.camera); this.bootMark('c1'); this.drawOnce(); this.bootMark('c2'); } finally { restore(); }
+    this.warmQ = [];
+  }
+  private warmUndo: ((root: THREE.Object3D) => () => void) | null = null;
+  /** ANGLE compiles lazily: the first draw with each program blocks on its link status. Draw everything shown once into a
+   *  1-pixel scissor so that wait happens now, not on the first bumper burst or toy arrival in play. */
+  private drawOnce() { const r = this.renderer; if (this.tier === 'high') return; r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(this.scene, this.camera); r.setScissorTest(false); }
+  /** one queued hidden piece linked (drawn once, invisible, into the 1-pixel scissor); a few a second, after the frame's draw */
+  private warmStep(now: number) {
+    if (!this.warmQ.length || !this.warmUndo || now - this.warmAt < 150) return; this.warmAt = now;
+    const o = this.warmQ.shift()!; if (o.visible || !o.parent) return;   // (shown already: its first frame linked it)
+    o.visible = true; const back = this.warmUndo(o); try { this.drawOnce(); } finally { back(); o.visible = false; }
+    if (!this.warmQ.length && TEST) (window as any).__sceneT.warmDone = Math.round(performance.now());
   }
   /** mid and low tiers: no per-pixel PBR anywhere. The playfield, apron and walnut are unlit textures with the light baked
    *  in (the camera is fixed, so even the lacquer sheen can be painted); metals are matcaps (one texture fetch for a
@@ -822,7 +864,7 @@ export class TableView {
     // (each disc as drawn: an ellipse foreshortened by the view, the same sums as the icons below)
     const discs = this.plqIc.map(I => { const q = this.screenOf(I.x, I.y, 0.001), qx = this.screenOf(I.x + 0.02, I.y, 0.001), qy = this.screenOf(I.x, I.y + 0.02, 0.001);
       const rx = Math.hypot(qx.x - q.x, qx.y - q.y) / 0.02 * I.r, ry = rx * Math.min(1, Math.abs(qy.y - q.y) / Math.max(1e-3, Math.abs(qx.x - q.x))); return { id: I.id, x0: q.x - rx, x1: q.x + rx, y0: q.y - ry, y1: q.y + ry }; });
-    type PQ = { L: TableView['plq'][number]; p: { x: number; y: number }; al: string; fs: number; min: number; cls: string; pri: number; bare: boolean; quiet?: boolean; d?: typeof discs[number]; x0: number; y0: number; x1: number; y1: number };
+    type PQ = { L: TableView['plq'][number]; p: { x: number; y: number }; al: string; fs: number; min: number; cls: string; pri: number; bare: boolean; quiet?: boolean; d?: typeof discs[number]; x0: number; y0: number; x1: number; y1: number; e0: number; e1: number };
     const box = (q: PQ) => { const L = q.L, fs = q.fs, w = L.w * fs + 2, tx0 = q.al === 'center' ? q.p.x - w / 2 : q.al === 'left' ? q.p.x : q.p.x - w;
       let x0 = tx0, x1 = tx0 + w, y0 = q.p.y - fs * 0.52, y1 = q.p.y + fs * 0.52; const d = q.d;
       if (d) { x0 = Math.min(x0, d.x0); x1 = Math.max(x1, d.x1); y0 = Math.min(y0, d.y0); y1 = Math.max(y1, d.y1); }
@@ -831,12 +873,14 @@ export class TableView {
       const p = this.screenOf(L.x, L.y, 0.001), p2 = this.screenOf(L.x + 0.02, L.y, 0.001); const ppu = Math.hypot(p2.x - p.x, p2.y - p.y) / 0.02;
       const nat = Math.round(ppu * L.size * 2) / 2, fs = Math.max(floor, nat);
       const cls = hi === L.id ? 'arm' : (live && v.cueId === L.id) || forceCue === L.id ? 'cue' : live && armed?.some(q => q.id === L.id) ? 'arm' : '';
-      const q: PQ = { L, p, al: L.align, fs, min: Math.min(fs, cls === 'cue' ? low - 1 : Math.max(low, nat * 0.82)), cls, pri: cls === 'cue' ? 2 : cls ? 1 : 0, bare: false, d: discs.find(d => d.id === L.id), x0: 0, y0: 0, x1: 0, y1: 0 }; box(q); return q; });
+      // (round 18: and never off the playfield onto the side rails or the plunger lane: u11 judge, MOTOR UP over the rail at 1920)
+      const e0 = this.screenOf(-PLQ_EDGE, L.y, 0.001).x, e1 = this.screenOf(PLQ_EDGE, L.y, 0.001).x;
+      const q: PQ = { L, p, al: L.align, fs, min: Math.min(fs, cls === 'cue' ? low - 1 : Math.max(low, nat * 0.82)), cls, pri: cls === 'cue' ? 2 : cls ? 1 : 0, bare: false, d: discs.find(d => d.id === L.id), x0: 0, y0: 0, x1: 0, y1: 0, e0, e1 }; box(q); return q; });
     const hit = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) => a.x0 < b.x1 - 1 && b.x0 < a.x1 - 1 && a.y0 < b.y1 - 1 && b.y0 < a.y1 - 1;
     // (the solver keeps a pixel of air: plates are placed on whole pixels, so two that just touch here could overlap by one there)
     const near = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) => a.x0 < b.x1 + 1 && b.x0 < a.x1 + 1 && a.y0 < b.y1 + 1 && b.y0 < a.y1 + 1;
     // (a name never runs off the window: one that would tries its disc's other side like a crowded one; u9 judge at 390 px)
-    const ww = this.w, oob = (q: PQ) => q.x0 < 2 || q.x1 > ww - 2;
+    const ww = this.w, oob = (q: PQ) => q.x0 < Math.max(2, q.e0) || q.x1 > Math.min(ww - 2, q.e1);
     // in play only the called and armed targets carry their names (u9 judge: the table looked crowded with twelve plates);
     // the rest show their discs, and the solver leaves them out
     // (round 16: a new player learns the names first: in the session's first show they all stay up for NAMES_SECS when play starts
@@ -1296,7 +1340,7 @@ export class TableView {
     this.updateGuide(v, now); this.updateUpPost(v);
     // the last rung of the quality ladder on software GL: draw every other frame (the game still steps and reads input on every one)
     if (this.renderEvery > 1 && (++this.frameN % this.renderEvery) !== 0) return;
-    this.dark = v.lightsOut > 0.5; this.draw();
+    this.dark = v.lightsOut > 0.5; this.draw(); this.warmStep(performance.now());
   }
   private draw() {
     this.draws++;
@@ -1485,9 +1529,9 @@ export class TableView {
     else if (a < 1.1) { const b = (a - 0.38) / 0.72; const hop = Math.abs(Math.sin(b * Math.PI * 2)) * 0.014 * (1 - b); hgt = hop; sq = b < 0.12 ? (1 - b / 0.12) : 0; }
     if (a >= 0.38 && a < 0.42 && mode !== 'truck') this.shakeKick = Math.max(this.shakeKick, 0.25);
     t.root.position.copy(P(s.x, s.y, hgt));
-    if (ts) { const sz = t.size * (0.62 - Math.min(0.25, hgt * 2)) * (mode === 'truck' ? Math.max(0.001, s.rise) : 1); ts.position.copy(P(s.x + 0.008 + hgt * 0.2, s.y + 0.006 + hgt * 0.3, 0.0009)); ts.scale.set(sz, sz * 0.62, 1); ts.rotation.z = s.heading; (ts.material as THREE.MeshBasicMaterial).opacity = (this.tier === 'high' ? 0.35 : 0.55) * Math.max(0.25, 1 - hgt * 5); }
+    if (ts) { const sz = t.size * (0.62 - Math.min(0.25, hgt * 2)) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : 1); ts.position.copy(P(s.x + 0.008 + hgt * 0.2, s.y + 0.006 + hgt * 0.3, 0.0009)); ts.scale.set(sz, sz * 0.62, 1); ts.rotation.z = s.heading; (ts.material as THREE.MeshBasicMaterial).opacity = (this.tier === 'high' ? 0.35 : 0.55) * Math.max(0.25, 1 - hgt * 5); }
     t.root.rotation.y = s.heading + (a < 0.38 ? (1 - a / 0.38) * (mode === 'truck' ? 1.2 : 2.2) : 0);
-    const k = ((t.root.userData.k0 ??= t.root.scale.x) as number) * (mode === 'truck' ? Math.max(0.001, s.rise) : 1); t.root.scale.set(k * (1 + sq * 0.18), k * (1 - sq * 0.3), k * (1 + sq * 0.18));
+    const k = ((t.root.userData.k0 ??= t.root.scale.x) as number) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : 1); t.root.scale.set(k * (1 + sq * 0.18), k * (1 - sq * 0.3), k * (1 + sq * 0.18));
     const spin = a < 2 ? (2 - a) * 9 * a : 0;    // key unwinding fast on arrival
     if (mode === 'walk') poseWalker(t, s.phase, s.gait, spin); else if (mode === 'rock') poseRocker(t, s.phase, s.gait, spin); else poseTruck(t, s.phase, now, spin);
     // each arrival has its own flourish once it lands: the cow bucks, the horse rears on its board, the truck pops a wheelie
@@ -1524,8 +1568,11 @@ export class TableView {
   private truckV: ViewToy = { on: false, x: 0, y: 0, heading: 0, phase: 0, gait: 0, rise: 1 };
   private truckSpot(v: ViewState): ViewToy {
     const s = v.truck, o = this.truckV; o.on = s.on; o.phase = s.phase; o.gait = s.gait; o.rise = s.rise; if (!s.on) return o;
-    const withHorse = v.horse.on; o.x = withHorse ? 0.168 : v.horse.x + 0.008; o.y = withHorse ? 0.808 : v.horse.y - 0.01; o.heading = withHorse ? -Math.PI / 2 : Math.PI - 0.5;   // three-quarter to the lens: grille, cab and ladder all read
-    const leave = s.heading === 0 ? Math.min(1, Math.max(0, (s.x - 0.12) / 0.2)) : 0; o.rise = (1 - leave) * (withHorse ? 1.05 : 1.3);   // the stall is roomy: 1.3x so it reads at the far end of the table
+    // round 18 (u11 judge: horse and truck clipped into each other and the horse hid the back of the table): each toy has its own
+    // spot and a size that hides nothing behind it. Alone the truck takes the stall; with the horse in the stall it parks in the
+    // mirror spot, top left between the orbit's inner wall and the A lane, nose toward the middle
+    const withHorse = v.horse.on; o.x = withHorse ? -0.142 : v.horse.x + 0.008; o.y = withHorse ? 0.862 : v.horse.y - 0.01; o.heading = withHorse ? 0.5 : Math.PI - 0.5;   // three-quarter to the lens: grille, cab and ladder all read
+    const leave = s.heading === 0 ? Math.min(1, Math.max(0, (s.x - 0.12) / 0.2)) : 0; o.rise = (1 - leave) * (withHorse ? 0.5 : 0.62);
     o.heading += leave * leave * 8; o.gait = leave > 0 ? 1 : 0;
     return o;
   }
@@ -1535,7 +1582,7 @@ export class TableView {
     const s = v.horse; if (!this.spot) { this.spot = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.44), new THREE.MeshBasicMaterial({ map: haloTexture(), color: new THREE.Color(1.9, 1.3, 0.62),   // over-unity warm: the stall is dark wood, a plain amber pool hardly reads
        transparent: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 })); this.spot.rotation.x = -Math.PI / 2; this.spot.renderOrder = 3; this.spot.visible = false; this.group.add(this.spot); }
     const on = s.on && !v.attract; this.spot.visible = on; if (!on) return;
-    const a = this.toyT.horse, pulse = a < 7 ? 0.5 + 0.5 * Math.sin(a * 5) : 0; this.spot.position.copy(P(s.x, s.y, 0.012)); // above the playfield by more than a 16-bit depth step at this distance
+    const a = this.toyT.horse, pulse = a < 7 ? 0.5 + 0.5 * Math.sin(a * 5) : 0; this.spot.position.copy(P(s.x, s.y, 0.012)); this.spot.scale.setScalar(0.65); // above the playfield by more than a 16-bit depth step at this distance
     (this.spot.material as THREE.MeshBasicMaterial).opacity = Math.min(1, a * 2) * (0.55 + 0.45 * pulse * (REDUCED.matches ? 0 : 1));
   }
   /** the tin motor car parked in the horse's stall: when HOOVES comes true it spins and shrinks away while the horse drops in */
@@ -1556,6 +1603,10 @@ function blobTex() { if (_blob) return _blob; const c = document.createElement('
 let _halo: THREE.Texture | null = null;
 /** software GL, read once from a throwaway context before the view's own (whose antialias is fixed at creation) */
 let _soft: boolean | null = null;
+/** plates stay inside the side walls' inner faces (table metres; the walls are at -0.235 and 0.235, the lane wall's radius 4 mm) */
+export const PLQ_EDGE = 0.231;
+/** the rocking horse's size in its stall (round 18: at full size it reared over the arch and hid the top of the table) */
+const HORSE_K = 0.55;
 const FXAA_FRAG = `uniform sampler2D t; uniform vec2 rs; varying vec2 u;
 vec3 T(vec2 p) { return texture2D(t, p).rgb; }
 void main() {
@@ -1574,8 +1625,7 @@ void main() {
 }`;
 function softGLHint(): boolean {
   if (_soft !== null) return _soft; _soft = false;
-  try { const c = document.createElement('canvas'); const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
-    if (gl) { const ext = gl.getExtension('WEBGL_debug_renderer_info'); _soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))); gl.getExtension('WEBGL_lose_context')?.loseContext(); } } catch { /* no GL: the view reports it */ }
+  _soft = gpuProbe().soft;   // (the one shared probe context: gpu.ts)
   return _soft;
 }
 const ARMED_RGB = [1.0, 0.2, 0.1];

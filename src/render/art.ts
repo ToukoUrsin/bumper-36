@@ -11,10 +11,20 @@ function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b7
 export interface PlaqueLabel { id: string; label: string; x: number; y: number; align: 'left' | 'right' | 'center'; size: number; toy: boolean; hits?: number }
 /** a plaque's pictogram disc (table metres): the view draws it crisp in screen space over the painted one */
 export interface PlaqueIcon { id: string; prop: string; x: number; y: number; r: number; toy: boolean }
+/** round 18 boot: the painted textures raster on the CPU. A GPU canvas (the default) has to be read back to become a texture,
+ *  which cost about 2 s of the first frames on software GL; a CPU canvas uploads as a plain copy */
+const CPU2D: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+/** fine grain over a painted texture (round 18 boot): a 256 px noise tile laid on with soft-light, about +-4 levels on the
+ *  mid tones. It replaces a per-pixel pass through getImageData, whose read-back of a GPU canvas cost 1.7 s of boot on software GL */
+function grain(g: CanvasRenderingContext2D, w: number, h: number, amp: number, seed: number) {
+  const N = 256, t = document.createElement('canvas'); t.width = t.height = N; const tg = t.getContext('2d', CPU2D)!; const im = tg.createImageData(N, N), d = im.data, r = rng(seed);
+  for (let i = 0; i < d.length; i += 4) { const v = 128 + (r() - 0.5) * amp * 2.6; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  tg.putImageData(im, 0, 0); g.save(); g.globalCompositeOperation = 'soft-light'; g.fillStyle = g.createPattern(t, 'repeat')!; g.fillRect(0, 0, w, h); g.restore();
+}
 /** noText: leave the plaque names off the texture (the view draws them crisp in screen space); the layout is in .plaques */
 export function paintPlayfield(T: Table, props: PropInfo[], H = 2048, noText = false, arch = 'THE LOST MINE'): HTMLCanvasElement & { plaques: PlaqueLabel[]; icons: PlaqueIcon[] } {
   const { X0, X1, Y0, Y1 } = ART; const PX = H / (Y1 - Y0); const W = Math.round((X1 - X0) * PX);
-  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', CPU2D)!;
   const tx = (x: number) => (x - X0) * PX, ty = (y: number) => (Y1 - y) * PX, s = (m: number) => m * PX;
   const R = rng(36);
   // playfield outline (main area + lane) as a clip path
@@ -179,7 +189,7 @@ export function paintPlayfield(T: Table, props: PropInfo[], H = 2048, noText = f
   const vg = g.createLinearGradient(0, 0, W, 0); vg.addColorStop(0, 'rgba(0,0,0,0.5)'); vg.addColorStop(0.1, 'rgba(0,0,0,0)'); vg.addColorStop(0.9, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.5)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
   g.restore();
   // lacquer grain and fine wear
-  const id = g.getImageData(0, 0, W, H), d = id.data; for (let i = 0; i < d.length; i += 4) { const n = (R() - 0.5) * 9; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(id, 0, 0);
+  grain(g, W, H, 9, 361);
   return Object.assign(c, { plaques, icons });
 }
 
@@ -187,7 +197,7 @@ export function paintPlayfield(T: Table, props: PropInfo[], H = 2048, noText = f
 export function paintApron(w = 1024, h = 300): HTMLCanvasElement {
   // a pressed-steel apron in cream enamel: bevelled rim, screws, a gold sunburst behind the title, and the two typed cards
   // every real apron carries (how to play, tonight's broadcast)
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; const r = rng(36);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', CPU2D)!; const r = rng(36);
   const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#f3e8cb'); bg.addColorStop(0.55, '#e4d3aa'); bg.addColorStop(1, '#bfa978'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
   // the lamp's soft hot spot on the enamel
   const hs = g.createRadialGradient(w * 0.5, h * 0.25, 0, w * 0.5, h * 0.25, w * 0.45); hs.addColorStop(0, 'rgba(255,248,226,0.55)'); hs.addColorStop(1, 'rgba(255,248,226,0)'); g.fillStyle = hs; g.fillRect(0, 0, w, h);
@@ -221,14 +231,14 @@ export function paintApron(w = 1024, h = 300): HTMLCanvasElement {
   // screws, wear and enamel grain
   for (const [sx, sy] of [[18, 18], [w - 18, 18], [18, h - 18], [w - 18, h - 18], [w * 0.5, h - 16]]) { const sg = g.createRadialGradient(sx - 2, sy - 2, 0, sx, sy, 7); sg.addColorStop(0, '#fffaf0'); sg.addColorStop(0.6, '#a49a88'); sg.addColorStop(1, '#4a4236'); g.fillStyle = sg; g.beginPath(); g.arc(sx, sy, 7, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(40,30,20,0.8)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(sx - 5, sy - 2); g.lineTo(sx + 5, sy + 2); g.stroke(); }
   for (let i = 0; i < 70; i++) { g.strokeStyle = 'rgba(90,70,40,' + (0.05 + r() * 0.1) + ')'; g.lineWidth = 0.6 + r(); const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 40, y + (r() - 0.5) * 6); g.stroke(); }
-  const id = g.getImageData(0, 0, w, h), d = id.data; for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * 10; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(id, 0, 0);
+  grain(g, w, h, 10, 362);
   return c;
 }
 
 /** the flipper's top: cream plastic with a shaded rim, a gold pinstripe set in from the edge and a red deco stripe
  *  (texture space: x -0.0125..0.0875 m along the bat, y -0.015..0.015 m across it; see TableView, flipper UVs) */
 export function paintFlipperTop(len: number, r0: number, r1: number, w = 512, h = 154): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', CPU2D)!;
   const X = (x: number) => (x + 0.0125) / 0.1 * w, Y = (y: number) => (0.015 - y) / 0.03 * h, S = w / 0.1;
   const bat = (k: number) => { g.beginPath(); g.arc(X(0), Y(0), (r0 - k) * S, Math.PI / 2, Math.PI * 1.5, false); g.lineTo(X(len), Y(0) - (r1 - k) * S); g.arc(X(len), Y(0), (r1 - k) * S, -Math.PI / 2, Math.PI / 2, false); g.closePath(); };
   g.fillStyle = '#efe4c8'; g.fillRect(0, 0, w, h);
@@ -242,7 +252,7 @@ export function paintFlipperTop(len: number, r0: number, r1: number, w = 512, h 
 }
 
 export function paintWalnut(w = 512, h = 1024, seed = 5): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; const r = rng(seed);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', CPU2D)!; const r = rng(seed);
   const bg = g.createLinearGradient(0, 0, w, 0); bg.addColorStop(0, '#3a2112'); bg.addColorStop(0.5, '#4a2c17'); bg.addColorStop(1, '#341d0f'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 220; i++) { g.strokeStyle = `rgba(${15 + r() * 50 | 0},${8 + r() * 22 | 0},4,${0.12 + r() * 0.3})`; g.lineWidth = 0.6 + r() * 2.5; g.beginPath(); let x = r() * w; g.moveTo(x, 0); for (let y = 0; y < h; y += 32) { x += Math.sin(y * 0.012 + i) * 3 + (r() - 0.5) * 2; g.lineTo(x, y); } g.stroke(); }
   for (let i = 0; i < 6; i++) { const x = r() * w, y = r() * h; const rg = g.createRadialGradient(x, y, 1, x, y, 18 + r() * 20); rg.addColorStop(0, 'rgba(20,10,4,0.5)'); rg.addColorStop(1, 'rgba(20,10,4,0)'); g.fillStyle = rg; g.fillRect(x - 40, y - 40, 80, 80); }
@@ -256,14 +266,14 @@ export function paintWalnut(w = 512, h = 1024, seed = 5): HTMLCanvasElement {
 
 /** small label cards for stand-up targets and bumper caps */
 export function paintLabel(text: string, w = 256, h = 96, bg = CREAM, fg = '#7d2c1c', prop = ''): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', CPU2D)!;
   g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.lineWidth = 7; g.strokeRect(5, 5, w - 10, h - 10);
   if (prop) { drawIcon(g, prop, w / 2, h / 2, h * 0.78, fg); return c; }
   g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; let fs = 44; g.font = fs + 'px Limelight'; while (g.measureText(text).width > w - 26 && fs > 18) { fs -= 2; g.font = fs + 'px Limelight'; } g.fillText(text, w / 2, h / 2 + 2);
   return c;
 }
 export function paintBumperCap(text: string, prop = ''): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d', CPU2D)!;
   const rg = g.createRadialGradient(128, 110, 10, 128, 128, 128); rg.addColorStop(0, '#fff3d6'); rg.addColorStop(0.7, '#f0c878'); rg.addColorStop(1, '#b87a2a'); g.fillStyle = rg; g.fillRect(0, 0, 256, 256);
   g.strokeStyle = '#7d2c1c'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke();
   for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; g.strokeStyle = 'rgba(125,44,28,0.35)'; g.lineWidth = 3; g.beginPath(); g.moveTo(128 + Math.cos(a) * 70, 128 + Math.sin(a) * 70); g.lineTo(128 + Math.cos(a) * 104, 128 + Math.sin(a) * 104); g.stroke(); }
@@ -275,7 +285,7 @@ export function paintBumperCap(text: string, prop = ''): HTMLCanvasElement {
 /** the insert atlas: 8x8 cells of 128 px; each cell a lamp shape with its legend */
 export interface InsertSpec { key: string; shape: 'arrow' | 'round' | 'oval' | 'star' | 'letter' | 'footL' | 'footR'; text: string; color: string }
 export function paintInsertAtlas(specs: InsertSpec[]): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d')!;
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d', CPU2D)!;
   specs.forEach((sp, i) => {
     const cx = (i % 8) * 128 + 64, cy = Math.floor(i / 8) * 128 + 64;
     g.save(); g.translate(cx, cy);
@@ -300,7 +310,7 @@ function shade(hex: string, k: number) { const n = parseInt(hex.slice(1), 16); c
 
 /** tin lithograph sheets for the wind-up toys */
 export function paintTin(kind: 'cow' | 'horse' | 'truck' | 'cowhead' | 'horsehead'): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d')!; const r = rng(kind.length * 7 + 3);
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d', CPU2D)!; const r = rng(kind.length * 7 + 3);
   const W = 256, H = 128;
   if (kind === 'cow' || kind === 'cowhead') {
     g.fillStyle = '#f6efe0'; g.fillRect(0, 0, W, H);
@@ -325,7 +335,7 @@ export function paintTin(kind: 'cow' | 'horse' | 'truck' | 'cowhead' | 'horsehea
 
 /** rain streaks for the glass */
 export function paintRain(w = 512, h = 1024): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; const r = rng(11);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', CPU2D)!; const r = rng(11);
   g.clearRect(0, 0, w, h);
   // short, thin, motion-blurred streaks: faded at both ends and no bead at the foot (a bead read as a pin head on the table)
   for (let i = 0; i < 210; i++) { const x = r() * w, y = r() * h, l = 22 + r() * 46, a = 0.4 + r() * 0.35; const lg = g.createLinearGradient(x, y, x, y + l); lg.addColorStop(0, 'rgba(220,235,255,0)'); lg.addColorStop(0.6, 'rgba(220,235,255,' + a.toFixed(2) + ')'); lg.addColorStop(1, 'rgba(220,235,255,0)'); g.strokeStyle = lg; g.lineWidth = 1.3 + r() * 1.1; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 2, y + l); g.stroke(); }
@@ -334,7 +344,7 @@ export function paintRain(w = 512, h = 1024): HTMLCanvasElement {
 
 /** beaded drops sitting on the cabinet glass: each a small lens, bright on its upper rim, dark below (alpha carries coverage) */
 export function paintDrops(w = 512, h = 1024): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; const r = rng(23);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', CPU2D)!; const r = rng(23);
   g.clearRect(0, 0, w, h);
   for (let i = 0; i < 300; i++) {
     const x = r() * w, y = r() * h, rad = 1.4 + Math.pow(r(), 2.4) * 5, sq = 0.8 + r() * 0.35;
@@ -395,7 +405,7 @@ export function plaqueSize() { return { w: 0.074, h: 0.03 }; }
 /** the baked look for the unlit tiers: the playfield as the fixed camera sees it under the studio lamp (lacquer sheen
  *  painted in, since the view never moves) */
 export function bakePlayfield(src: HTMLCanvasElement, T?: { circles: { x: number; y: number; r: number; kind: string }[]; targets: { x: number; y: number; nx: number; ny: number; w: number }[] }): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const g = c.getContext('2d')!;
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const g = c.getContext('2d', CPU2D)!;
   g.drawImage(src, 0, 0); const W = c.width, H = c.height;
   const { X0, X1, Y0, Y1 } = ART; const PX = H / (Y1 - Y0); const tx = (x: number) => (x - X0) * PX, ty = (y: number) => (Y1 - y) * PX;
   void X1;
@@ -429,7 +439,7 @@ export function bakePlayfield(src: HTMLCanvasElement, T?: { circles: { x: number
 
 /** the glass: what it reflects of the studio from the player's seat (additive, black = clear) */
 export function paintSheen(w = 256, h = 512): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', CPU2D)!;
   g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
   // a tall window of the control booth, reflected as a cool diagonal band
   g.save(); g.translate(w * 0.72, h * 0.28); g.rotate(-0.35); const bg = g.createLinearGradient(-w * 0.12, 0, w * 0.12, 0); bg.addColorStop(0, 'rgba(120,140,160,0)'); bg.addColorStop(0.5, 'rgba(120,140,160,0.13)'); bg.addColorStop(1, 'rgba(120,140,160,0)'); g.fillStyle = bg; g.fillRect(-w * 0.12, -h * 0.25, w * 0.24, h * 0.5); g.restore();
@@ -443,7 +453,7 @@ export function paintSheen(w = 256, h = 512): HTMLCanvasElement {
 
 /** matcaps for the unlit tiers: a sphere lit by the studio (warm lamp overhead, a sconce on the left, the jade playfield below) */
 export function paintMatcap(kind: 'chrome' | 'brass' | 'steel' | 'tin' | 'dark' | 'lacquer' | 'plastic', S = 256): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!; const id = g.createImageData(S, S); const d = id.data;
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', CPU2D)!; const id = g.createImageData(S, S); const d = id.data;
   const L1 = norm(-0.25, 0.85, 0.45), L2 = norm(-0.85, 0.25, 0.45), L3 = norm(0.7, 0.35, 0.6);
   const tint = kind === 'brass' ? [1.0, 0.76, 0.4] : kind === 'steel' ? [0.78, 0.78, 0.8] : kind === 'dark' ? [0.35, 0.33, 0.32] : [1, 1, 1];
   const sharp = kind === 'chrome' ? 1 : kind === 'brass' ? 0.6 : kind === 'tin' ? 0.35 : 0.3;
@@ -484,7 +494,7 @@ function norm(x: number, y: number, z: number) { const l = Math.hypot(x, y, z); 
 
 /** the lit glass in the cabinet head, as the studio painting shows it */
 export function paintBackboxArt(w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!;
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', CPU2D)!;
   const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#1c3b33'); bg.addColorStop(0.6, '#0e211c'); bg.addColorStop(1, '#3a1a0c'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
   g.save(); g.translate(w / 2, h * 1.05); for (let i = 0; i < 30; i++) { g.rotate(Math.PI / 30); g.fillStyle = i % 2 ? 'rgba(255,190,90,0.18)' : 'rgba(255,230,180,0.05)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-h * 0.05, -h * 1.6); g.lineTo(h * 0.05, -h * 1.6); g.closePath(); g.fill(); } g.restore();
   g.strokeStyle = GOLD; g.lineWidth = Math.max(1, h * 0.025); g.strokeRect(h * 0.04, h * 0.04, w - h * 0.08, h - h * 0.08);
@@ -502,7 +512,7 @@ export function paintBackboxArt(w: number, h: number): HTMLCanvasElement {
  *  They were ::before/::after layers over the HUD: in the text's layer every lit word re-rastered them, in their own layers
  *  they were two more full-height composites per frame */
 export function paintGlassFrame(c: HTMLCanvasElement, k: number, ts: number, band = false) {
-  const g = c.getContext('2d')!; const W = c.width / k, H = c.height / k; g.save(); g.setTransform(k, 0, 0, k, 0, 0);
+  const g = c.getContext('2d', CPU2D)!; const W = c.width / k, H = c.height / k; g.save(); g.setTransform(k, 0, 0, k, 0, 0);
   const gold = (a: number) => 'rgba(226,189,107,' + a + ')';
   // the sheen: two soft diagonal bands (CSS linear-gradient at 112deg)
   const a = 112 * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a), L = Math.abs(W * dx) + Math.abs(H * dy), cx = W / 2, cy = H / 2;
@@ -526,7 +536,7 @@ export function paintGlassFrame(c: HTMLCanvasElement, k: number, ts: number, ban
 }
 export function paintBackglass(c: HTMLCanvasElement, w: number, h: number) {
   c.width = Math.max(2, Math.round(w)); c.height = Math.max(2, Math.round(h)); w = c.width; h = c.height;
-  const g = c.getContext('2d')!; const r = rng(36); const portrait = w > h * 1.3;
+  const g = c.getContext('2d', CPU2D)!; const r = rng(36); const portrait = w > h * 1.3;
   if (w > h * 3.2) { paintWideGlass(g, w, h, r); return; }
   const hz = portrait ? h * 0.78 : h * 0.6, cx = portrait ? w * 0.72 : w * 0.5, R = portrait ? Math.min(w * 0.12, h * 0.42) : Math.min(w * 0.3, h * 0.15);
   // night sky: jade at the top warming to amber at the horizon (the bulbs sit low behind the glass)
@@ -585,7 +595,7 @@ export function paintBackglass(c: HTMLCanvasElement, w: number, h: number) {
  *  each lamp smears into a column of amber glints running down toward the player, the way lights reflect on a wet
  *  street, and the key light leaves a broad cool sheen upper left. Added on top of the table (black adds nothing). */
 export function paintWet(w = 256, h = 512): HTMLCanvasElement {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!; const r = rng(7);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', CPU2D)!; const r = rng(7);
   g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'lighter';
   const X = (x: number) => (x + 0.262) / 0.56 * w, Y = (y: number) => (1 - (y + 0.07) / 1.18) * h, U = w / 0.56;
   // the key light on the water film
