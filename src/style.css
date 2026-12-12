@@ -734,3 +734,22 @@ html.lean #cast .glow { display: none; }
 html.lean #cast .fig .flat.up, html.lean #cast.startle .fig .flat.sc { display: none; } html.lean #cast.startle .fig .flat.up { display: block; }
 /* round 20: on software GL in play (and in LITE) the plaques are drawn in the WebGL canvas from one atlas (scene.ts glp*); the DOM copies stay for the layout, unpainted */
 #plq.glp > :not(#cring):not(.pl) { visibility: hidden !important; }
+
+/* ---- round 21 (both u12 judges: too much to read while the ball is live). With a ball live and the apron up, one line of reading
+   besides the called tag: the caption row on the apron. The cue plate is its icon, its name and a clock ring; the band's event slot,
+   the centre banner, the band's scene line and microphone name, the cast caption and the score's why step aside; a story moment is
+   said in the caption row for 2.5 s (ui.ts storyFlash); rules and hints wait for the ball to be down (tools/hudshots.mjs counts) ---- */
+#apcue .ic { position: relative; flex: none; display: flex; }
+#apcue .ic s { display: none; position: absolute; inset: -3px; border-radius: 50%; background: conic-gradient(#ffd45e calc(var(--f, 1) * 360deg), rgba(255,255,255,.14) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px)); }
+#apcue.low .ic s { background: conic-gradient(#ff6a48 calc(var(--f, 1) * 360deg), rgba(255,255,255,.14) 0); } #apcue.ok .ic s { background: #8ff0a8; } #apcue.reh .ic s { background: conic-gradient(#7fe6d6 calc(var(--f, 1) * 360deg), rgba(255,255,255,.14) 0); }
+html.ballup #apcue .ic s { display: block; }
+html.ballup #apcue > .dr, html.ballup #apcue > span, html.ballup #apcue > i { display: none !important; }
+html.ballup.apcue #bg .event, html.ballup.apcue #banner, html.ballup.apcue #castcap, html.ballup.apcue #bg .scene, html.ballup #rehskip { visibility: hidden !important; }
+html.ballup.apcue.apl #line .who, html.ballup.apcue.apl #line .text, html.ballup.apcue.apl #line .hist { visibility: hidden; }
+html.ballup .delta i { display: none; }
+#apline.story { border-color: #ffd86e; } #apline.story span { color: #ffe6a6; font-family: 'Limelight', serif; font-weight: 400; letter-spacing: .06em; text-align: center; white-space: nowrap; }
+#apline.story.chaos { border-color: #ff8a6a; } #apline.story.chaos span { color: #ffc2a8; } #apline.story em { display: none; }
+/* (round 21, phones: the same with the cue card kept in the band, its SOUND CUE label gone while the ball is live) */
+html.portrait.ballup #bg .event, html.portrait.ballup #banner, html.portrait.ballup #castcap, html.portrait.ballup .cue-h > span:first-child { visibility: hidden !important; }
+html.portrait.ballup.apl #line .who, html.portrait.ballup.apl #line .hist, html.portrait.ballup.apl #line .text { visibility: hidden; }
