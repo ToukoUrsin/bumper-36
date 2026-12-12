@@ -12,6 +12,7 @@ import { ApronCue, ApronLine, type ApronRect } from './ui/apron.ts';
 import { ReplayBand, type ReplayLike } from './ui/replay.ts';
 import { AttractDirector } from './ui/attract.ts';
 import { UI, buildDom, showGallery, howMadeHtml, ENDING_ORDER, nextEnding } from './ui/ui.ts';
+import { gpuProbe } from './render/gpu.ts';
 import * as platform from './platform.ts';
 
 const root = document.getElementById('root')!;
@@ -24,11 +25,11 @@ let gpuName = '';
 let halfRate = q.has('half'); // software GL's last quality rung: the view draws every other frame
 
 function pickTier(): Tier {
-  const t = q.get('tier'); if (t === 'high' || t === 'mid' || t === 'low') { try { const c = document.createElement('canvas'); const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null; const ext = gl && gl.getExtension('WEBGL_debug_renderer_info'); if (gl) gpuName = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); if (TEST) (window as any).__gpu = gpuName; } catch { /* the forced tier stands */ } return t; }
+  // (look round 18: one shared probe context, gpu.ts; a second one in the view cost 0.5 s of boot on software GL)
+  const t = q.get('tier'); if (t === 'high' || t === 'mid' || t === 'low') { const p = gpuProbe(); if (p.name !== 'none') gpuName = p.name; if (TEST) (window as any).__gpu = gpuName; return t; }
   try {
-    const c = document.createElement('canvas'); const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null;
-    if (!gl) return 'low';
-    const ext = gl.getExtension('WEBGL_debug_renderer_info'); const r = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const p = gpuProbe(); if (p.name === 'none') return 'low';
+    const r = p.name;
     gpuName = r; if (TEST) (window as any).__gpu = r;   // round 17: the renderer string is a test hook only (the view reads its own context)
     if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(r)) return 'low';
     if (/intel|mali|adreno|powervr|apple gpu|videocore/i.test(r) && !/\barc\b/i.test(r)) return 'mid';

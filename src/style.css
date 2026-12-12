@@ -93,8 +93,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pcard h2 { font-family: 'Limelight', serif; font-weight: 400; color: var(--gold); font-size: 44px; margin: 0 0 .3em; }
 .pcard.cred { text-align: left; } .pcard.cred h2 { text-align: center; }
 .small { font-size: 13px; color: #a69c86; }
-.gal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0; }
-.gcell { border: 1px dashed #4a4436; border-radius: 6px; padding: 6px; font-size: 13px; color: #6b6352; min-height: 3.2em; font-weight: 700; }
+/* round 18: nine endings in an even 3 x 3 (4 columns left the ninth alone on a row, read as 8 slots against "0/9"); every
+   box the same height whatever its name's length, the name centred in it */
+.gal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; margin: 10px 0; }
+.gcell { border: 1px dashed #4a4436; border-radius: 6px; padding: 6px; font-size: 13px; color: #6b6352; min-height: 3.2em; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.2; box-sizing: border-box; }
 .gcell.has { border: 1px solid var(--gold2); color: var(--cream); background: rgba(226,189,107,.08); } .gcell.cur { box-shadow: 0 0 0 2px #ffd47a; }
 .gn { display: block; font-family: 'Limelight', serif; color: var(--gold); }
 
@@ -115,7 +117,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pbtn { display: flex; justify-content: center; gap: 12px; align-items: center; } .paper .go { animation: none; }
 .paper .pbtn button:not(.go) { color: #1b160f; border-color: #1b160f; }
 @media (max-aspect-ratio: 4/3) { .tcard { width: min(560px, 90vw); margin: 0 auto; } }
-.paper .gal { gap: 4px; margin: 6px 0; } .paper .gcell { min-height: 0; padding: 3px 6px; font-size: .85em; } .paper .gn { display: inline; margin-right: .4em; }
+.paper .gal { gap: 4px; margin: 6px 0; } .paper .gcell { min-height: 0; padding: 3px 6px; font-size: .85em; flex-direction: row; justify-content: flex-start; text-align: left; } .paper .gn { display: inline; margin-right: .4em; }
+/* round 18: a modal panel (endings, credits, pause, the paper) is never drawn under the show's captions and callouts */
+html:has(#gallery:not(.hidden), #credits:not(.hidden), #pause:not(.hidden), #paper:not(.hidden)) :is(#castcap, #attbn, #callout, #apcue, #apline, #edgemk) { visibility: hidden !important; }
 .paper .go { font-size: min(22px, 3vh); margin: 6px 0 0; }
 
 /* ---------- the backglass as a lit 1936 glass: deco frame, corner fans, light from behind ---------- */
