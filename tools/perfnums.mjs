@@ -17,7 +17,7 @@ const sample = secs => page.evaluate(secs => new Promise(r => { const ts = [], r
 const out = {};
 await page.goto('http://127.0.0.1:' + port + '/?show=ep1'); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 }); await sleep(3000);
 out.title = await sample(+SECS); console.log('step title ' + JSON.stringify(out.title));
-await page.keyboard.press('Space'); await sleep(500); await page.evaluate(() => { window.__b36.game.bot = true; }); await sleep(6000);
+await page.keyboard.press('Space'); await sleep(500); out.titleMs = await page.evaluate(() => window.__titleMs ?? null); out.liteAtStart = await page.evaluate(() => !!window.__perf?.lite); console.log('step titleMs ' + out.titleMs); await page.evaluate(() => { window.__b36.game.bot = true; }); await sleep(6000);
 out.play = await sample(+SECS); console.log('step play ' + JSON.stringify(out.play));
 for (let i = 0; i < 8; i++) { await page.evaluate(() => window.__b36.game.startMultiball()); await sleep(1500); if (await page.evaluate(() => (window.__b36.game?.sim?.balls?.length ?? 0) >= 2)) break; }
 out.multiball = await sample(+SECS); console.log('step multiball ' + JSON.stringify(out.multiball));
