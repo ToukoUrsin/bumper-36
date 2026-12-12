@@ -746,10 +746,37 @@ html.lean #cast .fig .flat.up, html.lean #cast.startle .fig .flat.sc { display: 
 html.ballup #apcue .ic s { display: block; }
 html.ballup #apcue > .dr, html.ballup #apcue > span, html.ballup #apcue > i { display: none !important; }
 html.ballup.apcue #bg .event, html.ballup.apcue #banner, html.ballup.apcue #castcap, html.ballup.apcue #bg .scene, html.ballup #rehskip { visibility: hidden !important; }
-html.ballup.apcue.apl #line .who, html.ballup.apcue.apl #line .text, html.ballup.apcue.apl #line .hist { visibility: hidden; }
+html.ballup.apcue.apl #line .text, html.ballup.apcue.apl #line .hist { visibility: hidden; }
 html.ballup .delta i { display: none; }
 #apline.story { border-color: #ffd86e; } #apline.story span { color: #ffe6a6; font-family: 'Limelight', serif; font-weight: 400; letter-spacing: .06em; text-align: center; white-space: nowrap; }
 #apline.story.chaos { border-color: #ff8a6a; } #apline.story.chaos span { color: #ffc2a8; } #apline.story em { display: none; }
 /* (round 21, phones: the same with the cue card kept in the band, its SOUND CUE label gone while the ball is live) */
 html.portrait.ballup #bg .event, html.portrait.ballup #banner, html.portrait.ballup #castcap, html.portrait.ballup .cue-h > span:first-child { visibility: hidden !important; }
 html.portrait.ballup.apl #line .who, html.portrait.ballup.apl #line .hist, html.portrait.ballup.apl #line .text { visibility: hidden; }
+
+/* ---- round 22: the band's middle while the ball is live: the speaker's portrait and name, small (the caption row says the words),
+   and on a story moment the story marquee: the moment in big deco letters in a chasing bulb frame for 2.5 s (ui.ts marquee) ---- */
+html.band.ballup.apcue.apl #line .who { font-size: calc(17px * var(--ts)); letter-spacing: .1em; }
+html.band.ballup.apcue.apl #line .who::before { display: none; }
+#line { position: relative; }
+#storym { position: absolute; z-index: 3; display: none; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; padding: 6px 16px; border-radius: 8px;
+  background: radial-gradient(120% 150% at 50% 50%, #4a230c, #160905 72%); box-shadow: inset 0 0 0 2px #c9a24a; }
+#storym.on { display: flex; animation: mqin .35s cubic-bezier(.2,1.5,.4,1); }
+#storym b { font-family: 'Limelight', serif; font-weight: 400; color: #ffe08a; letter-spacing: .06em; line-height: 1.05; text-wrap: balance; text-shadow: 0 2px 0 #3a1a06, 0 0 14px rgba(255,200,90,.75); }
+#storym.chaos b { color: #ffd2b8; text-shadow: 0 2px 0 #3a0e06, 0 0 14px rgba(255,90,50,.8); }
+/* the bulbs: lamps every 6 px round the frame, every other one lit, the two sets taking turns (ui.ts sizes the box to 12k+6 px so the
+   lamps land on the frame's middle line on all four sides) */
+#storym { --bulb: #fff0b8; } #storym.chaos { --bulb: #ffc0a0; }
+#storym::before, #storym::after { content: ''; position: absolute; inset: 0; border-radius: 8px; padding: 6px; pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+#storym::before { background: radial-gradient(circle at 3px 3px, var(--bulb) 0 2.2px, transparent 2.9px) 0 0 / 12px 12px; animation: mqbulb .5s steps(1) infinite; }
+#storym::after { background: radial-gradient(circle at 9px 3px, var(--bulb) 0 2.2px, transparent 2.9px) 0 0 / 12px 12px, radial-gradient(circle at 3px 9px, var(--bulb) 0 2.2px, transparent 2.9px) 0 0 / 12px 12px; animation: mqbulb .5s steps(1) -.25s infinite; }
+#storym { flex-direction: column; }
+#storym b, #storym small { position: relative; z-index: 1; }
+#storym small { display: block; font-family: 'Courier Prime', monospace; font-weight: 700; letter-spacing: .16em; color: #f3d9a4; margin-top: .25em; white-space: nowrap; }
+#storym small:empty { display: none; }
+/* while the marquee is lit the called tag on the table is only its icon and arrow (one block of reading in the band, one on the apron) */
+html.mq #callout .co-t { display: none; }
+@keyframes mqbulb { 0% { opacity: 1; } 50% { opacity: .22; } }
+@keyframes mqin { from { transform: scale(.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #storym::before, #storym.on { animation: none; } }

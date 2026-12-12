@@ -39,6 +39,8 @@ export interface ViewState {
   shake: number; attract: boolean; t: number;
   backglassW: number;                    // px the backglass covers on the right
   guide?: { x: number; y: number; tx: number; ty: number; on: number } | null;
+  /** play round 22: the dared red's target circle (table metres; r = 0.07), drawn as a pulsing red ring while the dare is armed */
+  dareRing?: { id: string; x: number; y: number; r: number } | null;
   upPost?: number;                       // 0..1 how far the centre up-post has risen
   // the cue, for drawing it on the playfield: called object id, the armed temptations (object id + what comes true), clock 1..0 and seconds left
   // the finale (THE CLOSING LINE): seconds in and length, phase (bow: the stories come back; run: gold targets one after another; out: clear),
@@ -1473,7 +1475,7 @@ export class TableView {
     const al = this.alarm > 0 ? (REDUCED.matches ? 0.5 : 0.5 + 0.5 * Math.cos((2.6 - this.alarm) * Math.PI * 4)) * Math.min(1, this.alarm * 1.5) : 0;
     if (this.roomFx) { const key = Lf.toFixed(2) + v.lightsOut.toFixed(2) + v.storm.toFixed(1) + hl.toFixed(2) + al.toFixed(2); if (key !== this.roomFxKey) { this.roomFxKey = key; const fl = Lf; this.roomFx.style.background = fl > 0.02 ? 'rgba(120,160,255,' + (fl * 0.34).toFixed(3) + ')' : al > 0.01 ? 'rgba(255,46,20,' + (al * 0.22).toFixed(3) + ')' : hl > 0.02 ? 'rgba(255,190,110,' + (hl * 0.07).toFixed(3) + ')' : 'rgba(0,0,0,' + Math.min(0.75, v.lightsOut * 0.5 + v.storm * 0.25).toFixed(3) + ')';
       if (this.glRoom) { const fx = (this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4; if (fl > 0.02) fx.set(120 / 255, 160 / 255, 1, fl * 0.34); else if (al > 0.01) fx.set(1, 46 / 255, 20 / 255, al * 0.22); else if (hl > 0.02) fx.set(1, 190 / 255, 110 / 255, hl * 0.07); else fx.set(0, 0, 0, Math.min(0.75, v.lightsOut * 0.5 + v.storm * 0.25)); } } }
-    this.updateGuide(v, now); this.updateUpPost(v);
+    this.updateGuide(v, now); this.updateDare(v, now); this.updateUpPost(v);
     // the last rung of the quality ladder on software GL: draw every other frame (the game still steps and reads input on every one)
     if (this.renderEvery > 1 && (++this.frameN % this.renderEvery) !== 0) return;
     const d0 = TEST ? performance.now() : 0, dp0 = TEST ? this.renderer.info.programs?.length ?? 0 : 0;
@@ -1493,12 +1495,12 @@ export class TableView {
    *  through FXAA (the 9-tap console form, with an early out on low contrast so the lacquer's print stays sharp) */
   private smooth = false; private smoothAuto = false; private dAt = 0; private dEma = 0; private dOk = 0; private dOff = 0;
   /** the smoother costs about a quarter of a 4-core software frame (A/B: 13 vs 10 fps), so it is a rung of its own: on while
-   *  the table draws faster than 40 ms a frame for 4 s, off for good after it pushes frames past 55 ms twice */
+   *  the table draws more than 22 frames a second (round 22, was 25) for 4 s, never in LITE, off for good after it pushes frames past 50 ms twice */
   private smoothRung() {
     const t = performance.now(), d = this.dAt ? Math.min(250, t - this.dAt) : 40; this.dAt = t;
     this.dEma = this.dEma ? this.dEma * 0.9 + d * 0.1 : d;
-    if (!this.smooth) { this.dOk = this.dEma < 40 ? this.dOk + d : 0; if (this.dOk > 4000 && this.dOff < 2) { this.smooth = true; this.dOk = 0; this.dEma = 0; } }
-    else if (this.dEma > 55) { this.smooth = false; this.dOff++; this.dEma = 0; }
+    if (!this.smooth) { this.dOk = this.dEma < 1000 / 22 && !this.lite ? this.dOk + d : 0; if (this.dOk > 4000 && this.dOff < 2) { this.smooth = true; this.dOk = 0; this.dEma = 0; } }
+    else if (this.dEma > 50) { this.smooth = false; this.dOff++; this.dEma = 0; }   // (round 22: off below 20 frames a second, was 18)
     if (TEST) (window as any).__aa = this.smooth;
   }
   private fx: { tex: THREE.FramebufferTexture; m: THREE.ShaderMaterial; s: THREE.Scene; c: THREE.OrthographicCamera } | null = null;
@@ -1582,6 +1584,30 @@ export class TableView {
     o.mat.opacity = Math.min(1, gd.on) * (0.55 + 0.35 * Math.sin(now * 10));
   }
 
+  /** round 22 (play's dare ring): the circle a flipper shot must pass through to put the dared red on the air: a thick red ring with a
+   *  dark rim lying on the playfield round its target, a faint red floor inside it, the ring breathing, and a second ring running in
+   *  from it to the target every 0.8 s (inward: it points at the red). Sized for 1366 soft GL at pr 0.5 (r270/r271 were too faint) */
+  private dareObj: { root: THREE.Group; a: THREE.Object3D; b: THREE.Mesh; ma: THREE.MeshBasicMaterial; mb: THREE.MeshBasicMaterial; mf: THREE.MeshBasicMaterial } | null = null;
+  private updateDare(v: ViewState, now: number) {
+    const d = v.dareRing;
+    if (!d || v.attract) { if (this.dareObj) this.dareObj.root.visible = false; return; }
+    if (!this.dareObj) {
+      const flat = (g: THREE.BufferGeometry, m: THREE.Material, ro: number) => { const o = new THREE.Mesh(g, m); o.rotation.x = -Math.PI / 2; o.renderOrder = ro; return o; };
+      const opts = { transparent: true, toneMapped: false, depthWrite: false, side: THREE.DoubleSide };
+      const mk = new THREE.MeshBasicMaterial({ color: 0x140302, opacity: 0.7, ...opts });
+      const mf = new THREE.MeshBasicMaterial({ color: 0xff2a14, opacity: 0.16, ...opts });
+      const ma = new THREE.MeshBasicMaterial({ color: 0xff2a14, opacity: 1, ...opts });
+      const mb = new THREE.MeshBasicMaterial({ color: 0xffa070, opacity: 1, ...opts });
+      const k = flat(new THREE.RingGeometry(0.68, 1.1, 64), mk, 4), f = flat(new THREE.CircleGeometry(0.72, 48), mf, 4);
+      const a = flat(new THREE.RingGeometry(0.76, 1, 64), ma, 5), b = flat(new THREE.RingGeometry(0.86, 1, 48), mb, 5);
+      const ring = new THREE.Group(); ring.add(k, f, a);
+      const root = new THREE.Group(); root.add(ring, b); this.group.add(root); this.dareObj = { root, a: ring, b, ma, mb, mf };
+    }
+    const o = this.dareObj; o.root.visible = true; o.root.position.set(d.x, 0.0025, -d.y);
+    const s = REDUCED.matches ? 0 : Math.sin(now * 7.85), ph = REDUCED.matches ? 0.5 : (now * 1.25) % 1;
+    o.a.scale.setScalar(d.r * (1 + 0.04 * s)); o.ma.opacity = 0.88 + 0.12 * s; o.mf.opacity = 0.13 + 0.06 * s;
+    o.b.scale.setScalar(d.r * (1.05 - 0.75 * ph)); o.mb.opacity = REDUCED.matches ? 0 : 0.95 * Math.min(1, (1 - ph) * 3) * Math.min(1, ph * 6);
+  }
   private upPostObj: THREE.Group | null = null;
   private updateUpPost(v: ViewState) {
     const k = v.upPost ?? 0;
