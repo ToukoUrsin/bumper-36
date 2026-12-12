@@ -265,12 +265,20 @@ const noAdapt = q.has('pr') || q.has('noadapt'); const jsT = { upd: 0, ren: 0, n
 // software GL keeps a resolution floor (softFloor); past it the ladder cuts effects and draw rate instead
 const prFloor = () => soft ? Math.max(softFloor(), Math.min(PR_MIN[tier], 0.75) - deep * 0.05) : PR_MIN[tier];
 let ftAcc = 0, ftN = 0, slowFor = 0, adaptAfter = 2.5, ups = 0, fastFor = 0, halfTrial = 0, fullDraws = 0, halfDone = false, halfD0 = 0, halfT0 = 0;
+// round 20 (look): LITE, the last step and said once: play under 15 fps for 4 s takes pr 0.4, no post pass, the cast frozen, the
+// plaques from the atlas, the listeners at 1 Hz (?lite forces it in the test build). It never goes lower: the table stays playable
+let lite = false, liteFor = 0, liteD = -1, liteT = 0;
+function goLite() { lite = true; pr = 0.4; view.setPixelRatio(pr); view.setLite(true); ui.lite = true; ui.banner('LITE PICTURE FOR THIS MACHINE', 'info'); }
 function adapt(dt: number) {
+  if (TEST && !lite && state === 'play' && q.has('lite')) goLite();
   if (noAdapt) return;
   if (adaptAfter > 0) { adaptAfter -= dt; return; }
   ftAcc += dt; ftN++;
   if (ftAcc < 0.5) return;
   const avg = ftAcc / ftN; ftAcc = 0; ftN = 0;
+  // (counted in pictures of the table, not page frames: half rate and the title's quarter rate draw less often than the page ticks)
+  const nowT = performance.now(), dps = liteD >= 0 ? (view.draws - liteD) * 1000 / Math.max(1, nowT - liteT) : 99; liteD = view.draws; liteT = nowT;
+  if (!lite && state === 'play' && dps < 15) { if ((liteFor += 0.5) >= 4) goLite(); } else liteFor = 0;
   // half rate is a trial: kept only if it draws at least as many frames a second as full rate did (when the GL draw is
   // the smaller part of a frame, skipping it every other frame lowers the drawn rate)
   // (measured over the whole trial in frames actually drawn: when the page's compositing, not the GL draw, sets the pace, half rate only halves the drawn frames)
@@ -285,8 +293,8 @@ function adapt(dt: number) {
     else if (tier === 'mid') { tier = 'low'; view.setTier(tier); pr = Math.min(Math.max(pr, PR_MIN.low), PR_MAX.low); view.setPixelRatio(pr); }   // effects go before pixels
     else if (pr > prFloor() + 0.01) { pr = Math.max(prFloor(), pr - 0.1); view.setPixelRatio(pr); }
     else if (soft && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } // only below 30 draws a second: halving never costs drawn frames
-  } else if (fastFor >= 5 && ups < 2 && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
-  if (TEST) (window as any).__perf = { avg, pr, tier, half: halfRate, deep };
+  } else if (fastFor >= 5 && ups < 2 && !lite && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
+  if (TEST) (window as any).__perf = { avg, pr, tier, half: halfRate, deep, lite };
 }
 
 // ---------------- loop ----------------

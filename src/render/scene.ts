@@ -82,6 +82,8 @@ function glintTex() { if (_glint) return _glint; const c = document.createElemen
   // a four-point star, thin, for the sparkle chrome gives under a hot lamp
   g.globalCompositeOperation = 'lighter'; for (const [w, h] of [[30, 2.2], [2.2, 30]]) { const l = g.createRadialGradient(32, 32, 0, 32, 32, 30); l.addColorStop(0, 'rgba(255,250,230,0.9)'); l.addColorStop(1, 'rgba(255,250,230,0)'); g.fillStyle = l; g.beginPath(); g.ellipse(32, 32, w, h, 0, 0, Math.PI * 2); g.fill(); }
   return _glint = new THREE.CanvasTexture(c); }
+/** test build: ?noglp keeps the DOM plaques in play (tools/playfps.mjs A/B) */
+const NOGLP = TEST && new URLSearchParams(location.search).has('noglp');
 const RDPR = Math.min(2, window.devicePixelRatio || 1);
 function rasterFit(o: { el: HTMLCanvasElement; m?: HTMLCanvasElement; n?: number }, cssW: number, aspect: number) {
   const m = o.m!; const want = Math.max(16, Math.min(m.width, Math.ceil(cssW * RDPR / 8) * 8));
@@ -870,6 +872,79 @@ export class TableView {
       this.soft = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))); }
     return this.soft;
   }
+
+  // ---------------- round 20: the playfield's plates, discs and card prints in the WebGL canvas ----------------
+  // (u12 judges: 6-20 fps in play on software GL. The DOM plaques were ~45 layers the CPU composited every frame; here they are one
+  // draw from one atlas, laid out by the same solver (the DOM copies stay, hidden, for the layout and tools/label-overlap.mjs).
+  // On software GL in play, and in LITE; the names stay DOM (most are hidden in play, and type at half resolution was mush), the title
+  // and real GPUs keep the DOM for all of it)
+  private glp: { scene: THREE.Scene; cam: THREE.OrthographicCamera; geo: THREE.BufferGeometry; pos: Float32Array; uv: Float32Array; al: Float32Array; tex: THREE.CanvasTexture; reg: Map<string, number[]>; n: number; font: boolean } | null = null;
+  private glpOn = false; lite = false;
+  private glpQ: { k: string; id?: string; st?: string; a: number; r?: number[]; p?: { x: number; y: number }; fs?: number; al?: string; w?: number; c?: number }[] = [];
+  private glpWant(v: ViewState) { return !NOGLP && ((this.softGL() && !v.attract) || this.lite); }
+  private glpBuild() {
+    const AW = 2048, AH = 512, cv = document.createElement('canvas'); cv.width = AW; cv.height = AH; const g = cv.getContext('2d', { willReadFrequently: true })!;
+    const reg = new Map<string, number[]>(); let x = 0, y = 0, rowH = 0;
+    // a region: [u0, v0, u1, v1, content x0, y0, x1, y1 in canvas px relative to the region] (shelf packing)
+    const put = (key: string, w: number, h: number, paint: (gx: CanvasRenderingContext2D, ox: number, oy: number) => number[] | void) => {
+      w = Math.ceil(w); h = Math.ceil(h); if (x + w + 2 > AW) { x = 0; y += rowH + 2; rowH = 0; } if (y + h > AH) return;
+      g.save(); const box = paint(g, x, y) || [0, 0, w, h]; g.restore(); reg.set(key, [x / AW, y / AH, (x + w) / AW, (y + h) / AH, ...box, w, h]); x += w + 2; rowH = Math.max(rowH, h); };
+    // the plates: a rounded bar in three states (3-sliced when drawn), with room round it for the glow
+    const PH = 48, PR = Math.round(PH * 0.3), PM = 12, PW = 2 * (PR + PM) + 8;
+    for (const st of ['', 'cue', 'arm']) put('pp' + st, PW, PH + 2 * PM, (gx, ox, oy) => {
+      const x0 = ox + PM, y0 = oy + PM, w = PW - 2 * PM, h = PH; const path = () => { gx.beginPath(); gx.roundRect(x0, y0, w, h, PR); };
+      if (st) { gx.shadowColor = st === 'cue' ? 'rgba(255,190,70,.85)' : 'rgba(255,60,30,.8)'; gx.shadowBlur = st === 'cue' ? 14 : 11; gx.lineWidth = PH / 12; gx.strokeStyle = st === 'cue' ? '#ffd86e' : '#ff8a6a'; path(); gx.stroke(); gx.shadowBlur = 0; gx.shadowColor = 'transparent'; }
+      const lg = gx.createLinearGradient(0, y0, 0, y0 + h); lg.addColorStop(0, 'rgba(30,20,10,.88)'); lg.addColorStop(1, 'rgba(8,5,3,.88)');
+      gx.fillStyle = lg; path(); gx.fill(); gx.lineWidth = PH / 16; gx.strokeStyle = st === 'cue' ? '#ffd86e' : st === 'arm' ? '#ff8a6a' : 'rgba(216,178,90,.85)'; gx.beginPath(); gx.roundRect(x0 + gx.lineWidth / 2, y0 + gx.lineWidth / 2, w - gx.lineWidth, h - gx.lineWidth, PR); gx.stroke();
+      return [PM, PM, PW - PM, PM + PH]; });
+    // the pictogram discs (their 2x paintings: over the plates, as in the DOM), and the called and armed rings round them
+    for (const I of this.plqIc) { const m = I.m; if (!m) continue; const N = m.width, M = Math.round(N * 0.22); put('ic' + I.id, N + 2 * M, N + 2 * M, (gx, ox, oy) => { gx.drawImage(m, ox + M, oy + M); return [M, M, M + N, M + N]; }); }
+    { const N = 96, M = Math.round(N * 0.22);
+      for (const st of ['cue', 'arm']) put('ring' + st, N + 2 * M, N + 2 * M, (gx, ox, oy) => {
+        gx.shadowColor = st === 'cue' ? 'rgba(255,190,70,.9)' : 'rgba(255,60,30,.8)'; gx.shadowBlur = N * 0.22; gx.strokeStyle = st === 'cue' ? '#ffd86e' : '#ff8a6a'; gx.lineWidth = N * 0.09; gx.beginPath(); gx.arc(ox + M + N / 2, oy + M + N / 2, N / 2 + gx.lineWidth * 0.3, 0, Math.PI * 2); gx.stroke();
+        return [M, M, M + N, M + N]; }); }
+    // the stand-up cards' prints
+    this.cards.forEach((C, i) => put('tc' + i, C.m.width, C.m.height, (gx, ox, oy) => { gx.drawImage(C.m, ox, oy); }));
+    const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true;
+    const MAXQ = 160, pos = new Float32Array(MAXQ * 4 * 3), uv = new Float32Array(MAXQ * 4 * 2), al = new Float32Array(MAXQ * 4), idx: number[] = [];
+    for (let q = 0; q < MAXQ; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
+    const geo = new THREE.BufferGeometry(); geo.setIndex(idx); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('a', new THREE.BufferAttribute(al, 1).setUsage(THREE.DynamicDrawUsage)); geo.setDrawRange(0, 0);
+    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex } }, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+      vertexShader: 'attribute float a; varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying float vA; void main(){ vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb, t.a * vA); }' });
+    const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; const scene = new THREE.Scene(); scene.add(mesh);
+    const cam = new THREE.OrthographicCamera(0, 1, 0, -1, -1, 1);
+    this.glp = { scene, cam, geo, pos, uv, al, tex, reg, n: 0, font: this.plqFont };
+  }
+  /** writes one quad (corners TL, TR, BR, BL in window px) with an atlas region's sub-rectangle [sx0, sy0, sx1, sy1] (region px) */
+  private glpQuad(c: number[], r: number[], s: number[], a: number) {
+    const G = this.glp!; if (G.n * 4 + 4 > G.al.length) return; const i = G.n++, P = G.pos, U = G.uv, A = G.al;
+    const rw = r[8], rh = r[9], du = r[2] - r[0], dv = r[3] - r[1], u0 = r[0] + du * s[0] / rw, u1 = r[0] + du * s[2] / rw, v0 = r[1] + dv * s[1] / rh, v1 = r[1] + dv * s[3] / rh;
+    for (let k = 0; k < 4; k++) { P[i * 12 + k * 3] = c[k * 2]; P[i * 12 + k * 3 + 1] = -c[k * 2 + 1]; P[i * 12 + k * 3 + 2] = 0; A[i * 4 + k] = a; }
+    U.set([u0, v0, u1, v0, u1, v1, u0, v1], i * 8);
+  }
+  private glpRect(x0: number, y0: number, x1: number, y1: number, r: number[], s: number[], a: number) { this.glpQuad([x0, y0, x1, y0, x1, y1, x0, y1], r, s, a); }
+  /** this frame's plaques into the overlay's buffers (glpQ, filled by placePlaques) */
+  private glpFill(dim: boolean) {
+    if (!this.glp || this.glp.font !== this.plqFont) { this.glp?.tex.dispose(); this.glp?.geo.dispose(); this.glpBuild(); }
+    const G = this.glp!; G.n = 0;
+    for (const q of this.glpQ) {
+      const st = q.st === 'cue' ? 'cue' : q.st ? 'arm' : '';
+      if (q.k === 'pp') { const R = G.reg.get('pp' + st); if (!R) continue; const [x0, y0, x1, y1] = q.r!; const h = y1 - y0, k = h / (R[7] - R[5]), m = R[4] * k, cap = (R[4] + 14) * k, cx = R[4] + 14;
+        const a = dim && st !== 'cue' ? 0.35 : 1;
+        this.glpRect(x0 - m, y0 - m, x0 - m + cap, y1 + m, R, [0, 0, cx, R[9]], a);
+        this.glpRect(x0 - m + cap, y0 - m, x1 + m - cap, y1 + m, R, [cx, 0, R[8] - cx, R[9]], a);
+        this.glpRect(x1 + m - cap, y0 - m, x1 + m, y1 + m, R, [R[8] - cx, 0, R[8], R[9]], a); }
+      else if (q.k === 'ic') { const [x0, y0, x1, y1] = q.r!; for (const R of [G.reg.get('ic' + q.id), st ? G.reg.get('ring' + st) : undefined]) { if (!R) continue; const sx = (x1 - x0) / (R[6] - R[4]), sy = (y1 - y0) / (R[7] - R[5]);
+        this.glpRect(x0 - R[4] * sx, y0 - R[5] * sy, x0 + (R[8] - R[4]) * sx, y0 + (R[9] - R[5]) * sy, R, [0, 0, R[8], R[9]], dim && st !== 'cue' ? 0.3 : 1); } }
+      else if (q.k === 'tc') { const R = G.reg.get('tc' + q.c); if (!R) continue; const c = q.r!; this.glpQuad([c[0], c[1], c[2], c[3], c[2] + c[4] - c[0], c[3] + c[5] - c[1], c[4], c[5]], R, [0, 0, R[8], R[9]], dim ? 0.45 : 1); }
+    }
+    G.geo.setDrawRange(0, G.n * 6); for (const k of ['position', 'uv', 'a']) (G.geo.getAttribute(k) as THREE.BufferAttribute).needsUpdate = true;
+    const cam = G.cam; if (cam.left !== this.cx0 || cam.right !== this.cx0 + this.cw || cam.top !== -this.cy0 || cam.bottom !== -(this.cy0 + this.ch)) { cam.left = this.cx0; cam.right = this.cx0 + this.cw; cam.top = -this.cy0; cam.bottom = -(this.cy0 + this.ch); cam.updateProjectionMatrix(); }
+  }
+  private glpDraw() { const G = this.glp; if (!this.glpOn || !G || !G.n) return; const r = this.renderer, ac = r.autoClear; r.autoClear = false; r.render(G.scene, G.cam); r.autoClear = ac; }
+  /** LITE (main.ts: play under 15 fps for 4 s): the table's post pass off, the cast frozen in its painted poses, the plaques in the atlas */
+  setLite(on: boolean) { this.lite = on; if (on) { this.smooth = false; this.smoothAuto = false; this.sheen.visible = false; } document.documentElement.classList.toggle('lean', on || this.softGL()); document.documentElement.classList.toggle('lite', on); }
   private placePlaques(v: ViewState) {
     const f = this.fit; if (!f || !this.plq.length) return;
     if (!this.plqBox) {
@@ -904,6 +979,7 @@ export class TableView {
     if (!this.plqFont) { const ok = !document.fonts || document.fonts.check('12px Limelight'); const mg = document.createElement('canvas').getContext('2d')!; mg.font = '100px Limelight';
       for (const L of this.plq) { L.w = mg.measureText(L.label).width / 100 + 0.045 * L.label.length; L.pk = ''; } this.plqFont = ok; }
     this.plqBox.classList.toggle('dim', v.lightsOut > 0.5);
+    const gOn = this.glpWant(v); if (gOn !== this.glpOn) { this.glpOn = gOn; this.plqBox.classList.toggle('glp', gOn); } this.glpQ.length = 0; const gN: TableView['glpQ'] = [];
     const armed = v.cue?.armed; const live = !!v.cueId && !v.attract;
     const forceCue = TEST && (window as any).__plqDebug ? (window as any).__plqCue as string | undefined : undefined;   // tools/label-overlap.mjs calls each name in turn
     const hi = v.attract ? v.demoHi ?? null : null;
@@ -975,6 +1051,7 @@ export class TableView {
       const still = hid && !!L.hid;
       if (hid !== !!L.hid) { L.hid = hid; L.el.classList.toggle('hid', hid); }
       if (still) { if (L.pp) { const pc = 'pp' + (cls ? ' ' + (cls === 'cue' ? 'called' : cls) : '') + ' hid'; if (pc !== L.pc) { L.pc = pc; L.pp.className = pc; } } continue; }
+      if (this.glpOn && !hid) { if (L.pp) gN.push({ k: 'pp', st: cls, a: 1, r: [q.x0, q.y0, q.x1, q.y1] }); }
       const fr = L.fr && Math.abs(fs / L.fr - 1) < 0.07 ? L.fr : fs; if (fr !== L.fr) { L.fr = fr; L.el.style.fontSize = fr + 'px'; }
       if (L.pp) {
         const pk = q.x0.toFixed(0) + ',' + q.y0.toFixed(0) + ',' + (q.x1 - q.x0).toFixed(0) + ',' + (q.y1 - q.y0).toFixed(0);
@@ -986,12 +1063,14 @@ export class TableView {
       const sc = fs / fr, ax = al === 'center' ? '-50%' : al === 'left' ? '0' : '-100%';
       const key = p.x.toFixed(1) + ',' + p.y.toFixed(1) + ',' + sc.toFixed(3) + al; if (key !== L.key) { L.key = key; L.el.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)' + (sc === 1 ? '' : ' scale(' + sc.toFixed(4) + ')') + ' translate(' + ax + ',-50%)'; }
     }
+    for (const q of gN) this.glpQ.push(q);   // (plates first, as the DOM stacks them; the names stay DOM, over the canvas, at full resolution)
     for (const I of this.plqIc) {
       const p = this.screenOf(I.x, I.y, 0.001), px = this.screenOf(I.x + 0.02, I.y, 0.001), py = this.screenOf(I.x, I.y + 0.02, 0.001);
       const rx = Math.hypot(px.x - p.x, px.y - p.y) / 0.02 * I.r, ry = rx * Math.min(1, Math.abs(py.y - p.y) / Math.max(1e-3, Math.abs(px.x - p.x)));
       const cls = hi === I.id ? 'arm' : live && v.cueId === I.id ? 'cue' : live && armed?.some(q => q.id === I.id) ? 'arm' : '';
       let hid = this.plqYield.has(I.id); if (!hid) for (const b of bs) if (Math.hypot(b.x - p.x, (b.y - p.y) * rx / Math.max(1, ry)) < rx + b.r * 0.9) { hid = true; break; }
       const c2 = 'ic' + (cls ? ' ' + (cls === 'cue' ? 'called' : cls) : '') + (hid ? ' hid' : ''); if (c2 !== I.cls) { I.cls = c2; I.el.className = c2; }
+      if (this.glpOn && !hid) this.glpQ.push({ k: 'ic', id: I.id, st: cls, a: 1, r: [p.x - rx, p.y - ry, p.x + rx, p.y + ry] });
       const n = rasterFit(I, 2 * rx, 1), cw = n / RDPR;
       const key = p.x.toFixed(1) + ',' + p.y.toFixed(1) + ',' + rx.toFixed(2) + ',' + ry.toFixed(2) + ',' + n;
       if (key !== I.key) { I.key = key; I.el.style.transform = 'translate(' + (p.x - rx).toFixed(1) + 'px,' + (p.y - ry).toFixed(1) + 'px) scale(' + (2 * rx / cw).toFixed(4) + ',' + (2 * ry / cw).toFixed(4) + ')'; }
@@ -1009,9 +1088,11 @@ export class TableView {
       if (!hid) for (const q of toysP) if (Math.hypot(q.x - cx, q.y - cy) < hw + q.r) { hid = true; break; }
       const cls = 'tc' + (hid ? ' hid' : ''); if (cls !== C.cls) { C.cls = cls; C.el.className = cls; }
       if (hid) continue;
+      if (this.glpOn) this.glpQ.push({ k: 'tc', c: this.cards.indexOf(C), a: 1, r: [p0.x, p0.y, p1.x, p1.y, p2.x, p2.y] });
       const key = [a, b, c, d].map(n => n.toFixed(4)).join(',') + ',' + p0.x.toFixed(1) + ',' + p0.y.toFixed(1) + ',' + cn;
       if (key !== C.key) { C.key = key; C.el.style.transform = 'matrix(' + key + ')'; }
     }
+    if (this.glpOn) this.glpFill(v.lightsOut > 0.5);
     // the ring on the called target: an ellipse lying on the playfield, two rings pulsing out in turn
     const R = this.ring!; const rid = hi ?? (live ? v.cueId : null); const q = rid ? this.objXY(rid, 0.012) : null;
     if (R.el.classList.contains('red') !== !!hi) R.el.classList.toggle('red', !!hi);
@@ -1381,7 +1462,7 @@ export class TableView {
     this.mom.t += dt; this.nudge.t += dt; this.updateView(v, dt); this.applyView((Math.random() - 0.5) * 2 * amp, (Math.random() - 0.5) * 2 * amp);
     this.placeCallout(v); this.placeMarkers(v); this.placePlaques(v); this.placeCast(v);
     // (round 19: on software GL the cast's DOM moves at 10 Hz: its layers were a fifth of a 4-core play frame (tools/playfps.mjs no_cast))
-    this.castAcc += dt; if (!this.softGL() || this.castAcc >= 0.1 || v.attract !== this.castAttract) { this.castAttract = v.attract; this.placeCastFigs(v, now, this.castAcc); this.castAcc = 0; }
+    this.castAcc += dt; if (!(this.softGL() || this.lite) || this.castAcc >= 0.1 || v.attract !== this.castAttract) { this.castAttract = v.attract; this.placeCastFigs(v, now, this.castAcc); this.castAcc = 0; }
     // baked tiers: lightning and the storm scale the unlit colours
     if (this.litMats.length) { const L = Lf, k = ((1 - v.storm * 0.14) * (1 - v.lightsOut * 0.25) + L * 0.28) * (1 + 0.14 * this.hk) * (1 + 0.22 * this.hitFlash * this.hitFlash); const kr = k * (1 - L * 0.3), kb = k * (1 + L * 0.5) * (1 - 0.1 * this.hk); for (const l of this.litMats) l.m.color.setRGB(l.base.r * kr, l.base.g * k, l.base.b * kb); }
     // the room: lightning flashes it blue-white, lights-out dims it
@@ -1398,10 +1479,12 @@ export class TableView {
     const d0 = TEST ? performance.now() : 0, dp0 = TEST ? this.renderer.info.programs?.length ?? 0 : 0;
     this.dark = v.lightsOut > 0.5; this.draw(); const wn = performance.now(); if (TEST && wn - d0 > 150) ((window as any).__warmT ||= []).push([Math.round(d0), Math.round(wn - d0), 'draw' + (v.attract ? ' title' : ''), (this.renderer.info.programs?.length ?? 0) - dp0]); this.warmStep(wn, v.attract);
     if (v.attract && !this.warmQ.length && !this.studioNext && wn - this.warmAt > 400 && wn - this.prepAt > 2000) { this.prepAt = wn; this.prepStudio(); }
+    // (round 20: the plaque atlas is built, uploaded and its program linked behind the title, not on Space's first frame)
+    else if (v.attract && this.softGL() && !this.glp && this.plqFont && this.plq.length && !this.warmQ.length && wn - this.warmAt > 400) { this.glpBuild(); const G = this.glp!, r = this.renderer, ac = r.autoClear; G.geo.setDrawRange(0, 6); r.autoClear = false; r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(G.scene, G.cam); r.setScissorTest(false); r.autoClear = ac; G.geo.setDrawRange(0, 0); }
   }
   private draw() {
     this.draws++;
-    if (this.composer && this.tier === 'high') this.composer.render(); else { this.renderer.render(this.scene, this.camera); if (this.smooth) this.edgePass(); }
+    if (this.composer && this.tier === 'high') this.composer.render(); else { this.renderer.render(this.scene, this.camera); if (this.smooth) this.edgePass(); this.glpDraw(); }
     if (this.smoothAuto) this.smoothRung();
     this.guard();
   }

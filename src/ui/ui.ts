@@ -133,6 +133,8 @@ export class UI implements UIHooks {
     if (p.d) { const d = $('#delta'); d.textContent = p.d[0]; d.className = p.d[1]; this.deltaT = p.d[2]; }
   }
   enabled = true;
+  /** round 20: LITE (main.ts): the listeners' number changes at most once a second */
+  lite = false;
   // the last lines on the air stay above the current one, like a script page (the strip has the room for them)
   private hist: { who: string; text: string; kind: string }[] = []; private cur: { who: string; text: string; kind: string } | null = null;
   line(who: string, text: string, file: string, kind: 'line' | 'adlib' | 'director') {
@@ -225,7 +227,7 @@ export class UI implements UIHooks {
     const p: { n: string; d?: [string, string, number] } = { n: listeners > 0 || this.lastScore >= 0 ? fmt(listeners) : '\u2014', d: this.numNext?.d }; this.lastScore = listeners;
     if (delta) p.d = [(delta > 0 ? '+' : '\u2212') + fmt(Math.abs(delta)) + (why ? '  ' + why : ''), 'delta show ' + (delta > 0 ? 'up' : 'down'), why ? 2.2 : 0.9];
     // a named delta (ON CUE, a story) shows at once; the run of small ones from bumpers waits for the next half second
-    if (why || performance.now() - this.numT >= 500) this.putNum(p); else this.numNext = p;
+    if (why || performance.now() - this.numT >= (this.lite ? 1000 : 500)) this.putNum(p); else this.numNext = p;
   }
   status(s: { ball: number; balls: number; combo: number; story: number; flags: string[]; mode: string; tiltWarn: number; save: boolean; plunger: boolean }) {
     if (!this.enabled) return;
@@ -247,7 +249,7 @@ export class UI implements UIHooks {
     if (this.okT > 0) { this.okT -= dt; if (this.okT <= 0 && $('#cue').classList.contains('ok')) this.cue(null); }
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.bannerEl.className = ''; }
     if (this.deltaT > 0) { this.deltaT -= dt; if (this.deltaT <= 0) $('#delta').classList.remove('show'); }
-    if (this.numNext && performance.now() - this.numT >= 500) this.putNum(this.numNext);
+    if (this.numNext && performance.now() - this.numT >= (this.lite ? 1000 : 500)) this.putNum(this.numNext);
   }
   /** on a touch screen, the first seconds of a show mark where to tap: the two flipper halves and the launch corner (main.ts touchStart) */
   tapZones() {

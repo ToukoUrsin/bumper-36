@@ -71,5 +71,7 @@ const numbers = {
   voice,
   load: { mbit: load.mbit, rttMs: load.rttMs, runs: load.runs },
 };
+// (round 20: numbers.json "perf" is written by tools/perfnums.mjs; carried over here)
+try { const old = JSON.parse(fs.readFileSync('numbers.json', 'utf8')); if (old.perf) numbers.perf = old.perf; } catch {}
 fs.writeFileSync('numbers.json', JSON.stringify(numbers, null, 1) + '\n');
 console.log(JSON.stringify({ build: numbers.build, tunnel: numbers.tunnelTest, stuck: [numbers.stuckScan.postDown.stuck, numbers.stuckScan.postUp.stuck] }));

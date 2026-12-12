@@ -732,3 +732,5 @@ html:not(.band):not(.portrait).ballup #stat .mode, html:not(.band):not(.portrait
 html.lean #cast *, html.lean #cast *::after { animation: none !important; transition: none !important; will-change: auto !important; }
 html.lean #cast .glow { display: none; }
 html.lean #cast .fig .flat.up, html.lean #cast.startle .fig .flat.sc { display: none; } html.lean #cast.startle .fig .flat.up { display: block; }
+/* round 20: on software GL in play (and in LITE) the plaques are drawn in the WebGL canvas from one atlas (scene.ts glp*); the DOM copies stay for the layout, unpainted */
+#plq.glp > :not(#cring):not(.pl) { visibility: hidden !important; }

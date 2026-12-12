@@ -20,8 +20,8 @@ const VAR = {
   nothing: "for (const o of window.__b36.view.scene.children) o.visible=false",
   noTransp: "window.__b36.view.scene.traverse(o => { if (o.material && o.material.transparent) o.visible = false; })",
   half: "window.__b36.view.setRenderEvery(2)",
-  nolean: '',
-  base2: '', nolean2: '', base3: '', nolean3: '',
+  nolean: '', noglp: '', base2: '', noglp2: '', base3: '', noglp3: '', lite: '',
+  nolean2: '', nolean3: '',
   castStatic: "{ const s = document.createElement('style'); s.textContent = '#cast *, #cast *::after { animation: none !important; transition: none !important; will-change: auto !important; } #cast .glow { display: none !important; }'; document.head.append(s); }",
   noGlow: "{ const s = document.createElement('style'); s.textContent = '#cast .glow { display: none !important; }'; document.head.append(s); }",
   noCastAnim: "{ const s = document.createElement('style'); s.textContent = '#cast *, #cast *::after { animation: none !important; }'; document.head.append(s); }",
@@ -31,7 +31,7 @@ const VAR = {
 for (const [w, h] of [[PW, PH]]) for (const [name, js] of Object.entries(VAR)) {
   if (ONLY && !ONLY.includes(name)) continue;
   const page = await browser.newPage({ viewport: { width: w, height: h } }); page.on('pageerror', e => rep.errors.push(String(e).slice(0, 300)));
-  await page.goto('http://localhost:' + port + '/?show=ep1' + (name === 'shipped' ? '' : '&noadapt') + (name.startsWith('nolean') ? '&nolean' : '') + QX); await page.waitForFunction(() => window.__ready, null, { timeout: 30000 }); await sleep(1500);
+  await page.goto('http://localhost:' + port + '/?show=ep1' + (name === 'shipped' ? '' : '&noadapt') + (name.startsWith('nolean') ? '&nolean' : '') + (name.startsWith('noglp') ? '&noglp' : '') + (name === 'lite' ? '&lite' : '') + QX); await page.waitForFunction(() => window.__ready, null, { timeout: 30000 }); await sleep(1500);
   if (name !== 'title') { await page.keyboard.press('Space'); await page.evaluate(() => { window.__b36.game.bot = true; }); await sleep(name === 'shipped' ? 9000 : 5000); }
   if (js) await page.evaluate(js); await sleep(800);
   const s = await fps(page, 6); const info = await page.evaluate(() => { const c = window.__b36.view.renderer.domElement; return { gl: c.width + 'x' + c.height, info: window.__b36.view.info(), perf: window.__perf }; });
