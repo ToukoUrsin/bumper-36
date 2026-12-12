@@ -1105,11 +1105,11 @@ export class Game {
    *  frame rate the ball had left the flipper by then, so the shot was not counted as a flip and a red it reached only rattled */
   private flipPend = [-1, -1]; private flipSimT = -9; private dareAimSimT = -99;
   /** round 21: the flip the table helped (a guided bend or the director's mark), and whether the red that just came true was the player's own aimed shot (a CLEAN SHOT) */
-  private helpSimT = -99; redClean = false; cleanReds = 0;
+  private helpSimT = -99; redClean = false; cleanReds = 0; /** round 23: flips that met the ball (tools) */ flipHits = 0;
   private flipPendTick() {
     for (let i = 0; i < 2; i++) { if (this.flipPend[i] < 0) continue; if (this.sim.t > this.flipPend[i]) { this.flipPend[i] = -1; continue; }
       const b = this.sim.balls.find(q => this.nearFlipper(q, i)); if (!b) continue; this.flipPend[i] = -1;
-      this.flipShotT = this.gt; this.flipSimT = this.sim.t; this.bounced = false; this.touched = false; this.flipSpd = Math.hypot(b.vx, b.vy); this.flipHeld = this.heldFor(b.id); this.flipSlow = this.flipSpd < AIM_SPD && this.flipHeld >= this.aimHeld;
+      this.flipHits++; this.flipShotT = this.gt; this.flipSimT = this.sim.t; this.bounced = false; this.touched = false; this.flipSpd = Math.hypot(b.vx, b.vy); this.flipHeld = this.heldFor(b.id); this.flipSlow = this.flipSpd < AIM_SPD && this.flipHeld >= this.aimHeld;
       this.guideOnFlip(i); }
   }
   /** checked after every physics step (so it does not depend on the frame rate): the first step the flipped ball moves up, the guide looks once */
