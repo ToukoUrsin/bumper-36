@@ -233,7 +233,7 @@ export class UI implements UIHooks {
    *  are said, for 2.5 s, in the caption row on the apron; the rest waits for the ball to be down. main.ts wires storyFlash to it */
   storyFlash: ((text: string, kind: string) => boolean) | null = null;
   private flT = -1e9; private flBn = false;
-  private isLive() { const c = document.documentElement.classList; return c.contains('ballup') && (c.contains('apcue') || c.contains('portrait')); }   // (the marquee itself is for a live ball only)
+  private isLive() { const c = document.documentElement.classList; return c.contains('ballup') && (c.contains('apcue') || c.contains('portrait') || c.contains('band')); }   // (round 23: under the band a live ball between cues gets the marquee too)   // (the marquee itself is for a live ball only)
   private toCaption(text: string, kind: string, fromBanner: boolean, mqText?: string) {
     const now = performance.now(); if (now - this.flT < 600 && (this.flBn || !fromBanner || text.toUpperCase() === this.mqMain)) return;   // (the event and the banner of one moment: the banner's words win, unless they only repeat the event's story)
     if (this.marquee(mqText || text, kind) || this.storyFlash?.(text, kind)) { this.flT = now; this.flBn = fromBanner; }
@@ -246,10 +246,15 @@ export class UI implements UIHooks {
   private marquee(text: string, kind: string): boolean {
     const de = document.documentElement;
     if (!de.classList.contains('band') || !(kind === 'chaos' || /FIRE TRUCK MULTIBALL/i.test(text))) return false;
-    const el = document.getElementById('storym'), line = document.getElementById('line'); if (!el || !line) return false;
-    const W0 = line.clientWidth, H0 = line.clientHeight; if (W0 < 120 || H0 < 30) return false;
+    // (round 23: the band's middle is the script line while a cue is on the apron, else the short cue card (the slim band shows one):
+    // the marquee is the band's child, laid over that middle column at the line's full height)
+    const el = document.getElementById('storym'), ln = document.getElementById('line'), cu = document.getElementById('cue'), bg = this.bg; if (!el || !ln) return false;
+    const mid = ln.clientWidth > 0 ? ln : cu && cu.clientWidth > 0 ? cu : null; if (!mid) return false;
+    if (el.parentElement !== bg) bg.appendChild(el);
+    const br = bg.getBoundingClientRect(), mr = mid.getBoundingClientRect(), X0 = mr.left - br.left, W0 = mr.width;
+    const Y0 = mid === ln ? mr.top - br.top : Math.round(br.height * 0.13), H0 = mid === ln ? mr.height : Math.round(br.height * 0.68); if (W0 < 120 || H0 < 30) return false;
     const w = Math.floor((W0 - 6) / 12) * 12 + 6, h = Math.floor((H0 - 6) / 12) * 12 + 6;   // (12k+6: the bulbs sit on the frame's middle line all round)
-    Object.assign(el.style, { width: w + 'px', height: h + 'px', left: Math.round((W0 - w) / 2) + 'px', top: Math.round((H0 - h) / 2) + 'px' });
+    Object.assign(el.style, { width: w + 'px', height: h + 'px', left: Math.round(X0 + (W0 - w) / 2) + 'px', top: Math.round(Y0 + (H0 - h) / 2) + 'px' });
     const parts = text.toUpperCase().split(/\s+\u00b7\s+/), t = parts[0], sub = parts.slice(1).join(' \u00b7 ');
     // (the small line only where the band is tall enough for it to be read: in the slim play band the moment takes the whole height)
     const hb = sub && h >= 100 ? h * 0.7 : h, two = t.length > 24 && hb > 90, n = two ? Math.ceil(t.length / 2) + 2 : t.length;

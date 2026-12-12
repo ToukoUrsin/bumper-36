@@ -799,3 +799,5 @@ canvas.momcut { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 5
 /* round 23 (u13: the called target pulsing): thicker, brighter rings with a lit inner edge */
 #cring i { border-width: 4px; box-shadow: 0 0 14px 2px rgba(255,200,90,.9), inset 0 0 8px rgba(255,220,140,.7); }
 #cring.red i { box-shadow: 0 0 16px 2px rgba(255,70,40,.95), inset 0 0 8px rgba(255,120,90,.7); }
+/* round 23: while the marquee is lit the same moment is not said again in the centre banner or the band's event slot */
+html.mq #banner, html.mq #bg .event, html.mq #bg .cue { visibility: hidden !important; }
