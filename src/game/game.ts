@@ -12,7 +12,7 @@ import AIM_SLOW from '../data/aim-slow.json';
 import AIM_SLOW_WET from '../data/aim-slow-wet.json';
 // the cow's walk: over the microphone between the slingshots, clear of every target plaque (look pass)
 // the tin cow grazes in the painted hills behind the centre target (a toy on the table, clear of the flippers' lane)
-const COW_LANE_Y = 0.6, COW_LANE_X = 0.03, COW_LANE_C = -0.012;
+const COW_LANE_Y = 0.565, COW_LANE_X = 0.03, COW_LANE_C = -0.012;
 // the shot guide's sweet spot per target and flipper: where the ball is at the re-flip in the middle of the widest timing window of the cradle-aim table
 /** the cradle-aim tables, dry and wet (after the storm): for each target, [side, re-flip delay ms, x, y] rows */
 type AimTable = Record<string, number[][]>;

@@ -119,7 +119,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-aspect-ratio: 4/3) { .tcard { width: min(560px, 90vw); margin: 0 auto; } }
 .paper .gal { gap: 4px; margin: 6px 0; } .paper .gcell { min-height: 0; padding: 3px 6px; font-size: .85em; flex-direction: row; justify-content: flex-start; text-align: left; } .paper .gn { display: inline; margin-right: .4em; }
 /* round 18: a modal panel (endings, credits, pause, the paper) is never drawn under the show's captions and callouts */
-html:has(#gallery:not(.hidden), #credits:not(.hidden), #pause:not(.hidden), #paper:not(.hidden)) :is(#castcap, #attbn, #callout, #apcue, #apline, #edgemk) { visibility: hidden !important; }
+html:has(#gallery:not(.hidden), #credits:not(.hidden), #pause:not(.hidden), #paper:not(.hidden)) :is(#castcap, #attbn, #callout, #apcue, #apline, #edgemk, #bg .cue, #cue) { visibility: hidden !important; }
+/* (round 19, u12 judge: a ghost "SOUND CUE · STAND BY" bar showed behind the morning paper: the director's call hides under every modal) */
 .paper .go { font-size: min(22px, 3vh); margin: 6px 0 0; }
 
 /* ---------- the backglass as a lit 1936 glass: deco frame, corner fans, light from behind ---------- */
@@ -725,3 +726,9 @@ html.softgl #callout.up::after, html.softgl #callout.mini::after, html.softgl #e
 html.softgl #bg { will-change: transform; }
 /* (round 17: the side strip too, a landscape phone: the goal line waits for the next ball, as on the band and the portrait panel) */
 html:not(.band):not(.portrait).ballup #stat .mode, html:not(.band):not(.portrait).ballup #stat .mhint, html:not(.band):not(.portrait).ballup #stat .flag { display: none; }
+/* round 19 (u12 judge: 6.6 fps in play on a 4-vCPU SwiftShader, 25 on the title): on software GL the cast are still pictures. No idle,
+   talk or gesture loops, no fades and no glow layers: each was a layer the CPU composited every frame (tools/playfps.mjs: the
+   cast cost a fifth of a play frame). The speaker still shows by the lit tone and the moving mouth (10 Hz) */
+html.lean #cast *, html.lean #cast *::after { animation: none !important; transition: none !important; will-change: auto !important; }
+html.lean #cast .glow { display: none; }
+html.lean #cast .fig .flat.up, html.lean #cast.startle .fig .flat.sc { display: none; } html.lean #cast.startle .fig .flat.up { display: block; }

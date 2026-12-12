@@ -177,7 +177,7 @@ export class TableView {
     // the shot guide and the up-post exist from the start (hidden), so the tier's materials and the warm-up compile cover them
     this.updateGuide({ guide: { x: 0, y: 0.2, tx: 0, ty: 0.5, on: 1 } } as ViewState, 0); if (this.guideObj) this.guideObj.root.visible = false; this.updateUpPost({ upPost: 0 } as ViewState);
     this.cow = makeCow(); this.horse = makeHorse(); this.truck = makeTruck(); this.car = makeCar();
-    for (const t of [this.cow, this.horse, this.truck, this.car]) { t.root.visible = false; this.group.add(t.root); t.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = tier === 'high'; } }); }
+    for (const [t, nm] of [[this.cow, 'cow'], [this.horse, 'horse'], [this.truck, 'truck'], [this.car, 'car']] as const) { t.root.name ||= nm; t.root.visible = false; this.group.add(t.root); t.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = tier === 'high'; } }); }
     const bt = new THREE.CanvasTexture(burstCanvas());
     for (let i = 0; i < 8; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bt, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })); sp.visible = false; sp.renderOrder = 8; this.group.add(sp); this.bursts.push({ sp, age: 9, dur: 0.4, size: 0.05, k: 1 }); }
     this.setTier(tier); marks.tier = performance.now() - T0;
@@ -334,7 +334,7 @@ export class TableView {
     const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.01, 14), new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.6 })); tip.rotation.x = Math.PI / 2; tip.position.y = 0.045; this.plungerRod.add(tip);
     const apT = new THREE.CanvasTexture(paintApron()); apT.colorSpace = THREE.SRGBColorSpace;
     const apb = new RoundedBoxGeometry(0.47, 0.012, 0.12, 3, 0.004); const app = P(0, 0.005, 0.012); apb.translate(app.x, app.y, app.z); dark.push(apb);
-    apT.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    apT.anisotropy = softGLHint() ? 1 : Math.min(8, this.renderer.capabilities.getMaxAnisotropy());   // (round 19: on software GL anisotropic taps were a fifth of the frame)
     const apMat = new THREE.MeshStandardMaterial({ map: apT, roughness: 0.3, metalness: 0.3 }); apMat.userData.kind = 'apron';
     const apron = new THREE.Mesh(new THREE.PlaneGeometry(0.47, 0.12), apMat);
     apron.rotation.x = -Math.PI / 2; apron.position.set(app.x, app.y + 0.0062, app.z); apron.receiveShadow = hi; g.add(apron);
@@ -538,10 +538,17 @@ export class TableView {
    *  1-pixel scissor so that wait happens now, not on the first bumper burst or toy arrival in play. */
   private drawOnce() { const r = this.renderer; if (this.tier === 'high') return; r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(this.scene, this.camera); r.setScissorTest(false); }
   /** one queued hidden piece linked (drawn once, invisible, into the 1-pixel scissor); a few a second, after the frame's draw */
-  private warmStep(now: number) {
-    if (!this.warmQ.length || !this.warmUndo || now - this.warmAt < 150) return; this.warmAt = now;
+  private warmStep(now: number, title = false) {
+    if (!this.warmQ.length || !this.warmUndo || now - this.warmAt < (title ? 40 : 150) || (TEST && (window as any).__noWarm)) return; this.warmAt = now;   // (tools/progprobe.mjs holds the queue)
+    // (round 19: at the title, cheap pieces go several to a frame, so the queue is done before a quick Space; one link in it
+    // can take 0.1-2 s on software GL, and under play's load the longest)
+    for (let n = 0; n < 8 && this.warmQ.length; n++) { this.warmOne(); if (!title || performance.now() - now > 24) break; }
+  }
+  private warmOne() {
     const o = this.warmQ.shift()!; if (o.visible || !o.parent) return;   // (shown already: its first frame linked it)
-    o.visible = true; const back = this.warmUndo(o); try { this.drawOnce(); } finally { back(); o.visible = false; }
+    const t0 = performance.now(), p0 = this.renderer.info.programs?.length ?? 0;
+    o.visible = true; const back = this.warmUndo!(o); try { this.drawOnce(); } finally { back(); o.visible = false; }
+    if (TEST) ((window as any).__warmT ||= []).push([Math.round(t0), Math.round(performance.now() - t0), o.name || o.type, (this.renderer.info.programs?.length ?? 0) - p0]);
     if (!this.warmQ.length && TEST) (window as any).__sceneT.warmDone = Math.round(performance.now());
   }
   /** mid and low tiers: no per-pixel PBR anywhere. The playfield, apron and walnut are unlit textures with the light baked
@@ -568,7 +575,7 @@ export class TableView {
       const kind = m.userData.kind as string | undefined;
       const base = { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, side: m.side };
       if (kind === 'playfield') {
-        if (!this.pfBakedTex) { this.pfBakedTex = new THREE.CanvasTexture(bakePlayfield(this.pfCanvas, this.table)); this.pfBakedTex.colorSpace = THREE.SRGBColorSpace; this.pfBakedTex.anisotropy = Math.min(KNOB.aniso || 4, this.renderer.capabilities.getMaxAnisotropy()); } // the steeper 46° lens needs less; saves texel fetches on iGPUs
+        if (!this.pfBakedTex) { this.pfBakedTex = new THREE.CanvasTexture(bakePlayfield(this.pfCanvas, this.table)); this.pfBakedTex.colorSpace = THREE.SRGBColorSpace; this.pfBakedTex.anisotropy = Math.min(KNOB.aniso || (softGLHint() ? 1 : 4), this.renderer.capabilities.getMaxAnisotropy()); } // the steeper 46° lens needs less; saves texel fetches on iGPUs
         n = lit(new THREE.MeshBasicMaterial({ ...base, map: this.pfBakedTex, color: new THREE.Color(1, 1, 1) }));
         // a small negative LOD bias keeps the plaque lettering crisp at the low pixel ratios of software GL (measured free; FXAA blurred it and cost 5.5 ms)
         const lod = Number.isFinite(KNOB.lod) ? KNOB.lod : this.tier === 'low' ? -0.6 : -0.3;
@@ -597,10 +604,8 @@ export class TableView {
   /** the camera: a 3/4 player view. An off-centre frustum fits the whole cabinet into the table area (left of the
    *  backglass, or under it in portrait) for the title; in play the view zooms in until the cabinet fills the width and
    *  follows the lowest ball up and down the table. The zoom and pan are 2D (the same transform moves the painted studio). */
-  resize(w: number, h: number, backglassW: number, backglassH = 0) {
-    this.w = w; this.h = h; this.bgW = backglassW; this.bgH = backglassH;
-    // landscape: the backglass is a band across the top (main.ts); portrait (phones) keeps its own band
-    const portrait = document.documentElement.classList.contains('portrait'); this.band = backglassH > 0 && !portrait;
+  /** the camera fit for a layout (round 19: also run ahead for the play layout, so its studio can be painted behind the title) */
+  private fitFor(w: number, h: number, backglassW: number, backglassH: number, portrait: boolean) {
     const ax = 0, ay = backglassH, aw = Math.max(160, w - backglassW), ah = Math.max(160, h - backglassH);
     const cam = this.camera;
     this.group.updateMatrixWorld();
@@ -628,37 +633,84 @@ export class TableView {
     }
     // play zoom: the cabinet's widest part fills the area width, but at least ~58% of the table stays in view
     const zPlay = portrait ? 1 : Math.max(1, Math.min(this.band ? 2.1 : 1.72, (aw * 0.985) / Math.max(1, sx1 - sx0)));
-    this.fit = { left, top, s, ax, ay, aw, ah, sx0, sx1, sy0, sy1, zPlay, inv };
+    return { left, top, s, ax, ay, aw, ah, sx0, sx1, sy0, sy1, zPlay, inv };
+  }
+  /** the studio painted in a fit's perspective into a canvas (at the play zoom's resolution: the room layer is scaled with the view) */
+  private paintRoom(cv: HTMLCanvasElement, w: number, h: number, fv: ReturnType<TableView['fitFor']>) {
+    const { left, top, s, sx0, sx1, zPlay, inv } = fv;
+    const toScreen = (qx: number, qy: number, qz: number): [number, number] => [(qx / -qz - left) / s, (top - qy / -qz) / s];
+    const toCam = (qx: number, qy: number, qz: number): [number, number, number] => { const v = new THREE.Vector3(qx, qy, qz).applyMatrix4(inv); return [v.x, v.y, v.z]; };
+    const tc = P(0.02, 0.5, 0); this.group.localToWorld(tc); tc.applyMatrix4(inv);
+    // software GL: the studio is a backdrop, so its bitmap is capped (a 2200 px room is a long upload and composite on every title frame)
+    const softGL = this.softGL();
+    document.documentElement.classList.toggle('softgl', softGL);
+    // round 19 (u12 judge: 6.6 fps in play on a 4-vCPU SwiftShader): 'lean' holds the cast still on software GL (style.css); ?nolean in the test build for the A/B
+    document.documentElement.classList.toggle('lean', softGL && !(TEST && new URLSearchParams(location.search).has('nolean')));
+    return paintStudio(cv, { toCam, toScreen }, w, h, Math.min(softGL ? 1 : 2.5, (window.devicePixelRatio || 1) * zPlay), toScreen(tc.x, tc.y, tc.z), (sx1 - sx0) / 2);
+  }
+  /** round 19: behind the title, once the warm-up is done, paint the play layout's studio into a spare canvas (resize swaps it in on Space) */
+  private prepStudio() {
+    const w = this.w, h = this.h, bw = this.bgW, pb = this.playBgH;
+    if (!this.studioEl || !this.band || pb < 0 || pb === this.bgH || !w || !h) return;
+    const portrait = document.documentElement.classList.contains('portrait'); if (portrait) return;
+    const fv = this.fitFor(w, h, bw, pb, false), key = [w, h, bw, pb, fv.zPlay.toFixed(3), window.devicePixelRatio || 1].join(',');
+    // (fitFor moved the camera to the same base it holds for the title: put the title's fit back)
+    this.fitFor(w, h, bw, this.bgH, false); this.applyView(0, 0);
+    if (key === this.studioKey || this.studioNext?.key === key) return;
+    const cv = document.createElement('canvas'); const lay = this.paintRoom(cv, w, h, fv); this.studioNext = { key, cv, lay, ay: fv.ay };
+  }
+  private prepAt = 0; private cropW = 0; private castAcc = 1; private castAttract: boolean | undefined;
+  /** the cropped canvas's width (css px) for a view at zoom z: the cabinet, a shake and a small punch-in, and a slack */
+  private cropNeed(z: number, f: { sx0: number; sx1: number; aw: number }) { const hw = z * (f.sx1 - f.sx0) / 2; return Math.ceil(2 * (hw + hw * 2 * CROP_PUNCH + 24 + f.aw * 0.02)); }
+  /** playBgH: the band's height in play (main.ts: slim). Round 19: the canvas reaches up to it at the title too (under the full
+   *  band) and the play layout's studio is painted ahead behind the title, so Space changes no canvas size and paints no room */
+  private playBgH = -1; private studioNext: { key: string; cv: HTMLCanvasElement; lay: ReturnType<typeof paintStudio>; ay: number } | null = null; private sizeKey = '';
+  resize(w: number, h: number, backglassW: number, backglassH = 0, playBgH?: number) {
+    this.w = w; this.h = h; this.bgW = backglassW; this.bgH = backglassH; if (playBgH !== undefined) this.playBgH = playBgH;
+    // landscape: the backglass is a band across the top (main.ts); portrait (phones) keeps its own band
+    const portrait = document.documentElement.classList.contains('portrait'); this.band = backglassH > 0 && !portrait;
+    const fv = this.fitFor(w, h, backglassW, backglassH, portrait); const { left, top, s, ax, ay, aw, ah, sx0, sx1, sy0, sy1, zPlay, inv } = fv;
+    this.fit = fv;
+    // round 19 (software GL under the band): the canvas width play will crop to, known from the title on (see updateView)
+    this.cropW = 0;
+    if (this.softGL() && this.band && !portrait && !NOCROP) {
+      const fp = this.playBgH >= 0 && this.playBgH !== backglassH ? this.fitFor(w, h, backglassW, this.playBgH, portrait) : fv;
+      if (fp !== fv) this.fitFor(w, h, backglassW, backglassH, portrait);   // (the camera back on the title's fit)
+      this.fit = fp; const mT = fp.ah * 0.018, mB = fp.ah * 0.022, fb = this.fitPx(0, 0.03, 0, this.tmpP).y, tt = this.fitPx(0, 1.112, 0.06, this.tmpV2).y; this.fit = fv;
+      const zP = Math.min(fp.zPlay, Math.max(1, (fp.ah - mT - mB) / Math.max(1, fb + 6 - tt)));
+      if (fp.zPlay > 1.01) { const cw = this.cropNeed(zP, fp); if (cw < fp.aw * 0.92) this.cropW = cw; }
+    }
     // the WebGL canvas covers only what can show the cabinet: the cabinet's box at the title, the whole area once zoomed
     // (pan and punch-ins move it); everything else is the painted studio, never cleared, shaded or composited per frame
     const M = 18; let cx0: number, cx1: number, cy0: number, cy1: number;
-    if (zPlay > 1.01) { cx0 = ax; cx1 = ax + aw; cy0 = ay; cy1 = ay + ah; if (this.crop) { cx0 = Math.max(ax, Math.floor(this.crop[0])); cx1 = Math.min(ax + aw, Math.ceil(this.crop[1])); } }
+    if (zPlay > 1.01) { cx0 = ax; cx1 = ax + aw; cy0 = this.band && this.playBgH >= 0 ? Math.min(ay, this.playBgH) : ay; cy1 = ay + ah; if (this.crop) { cx0 = Math.max(ax, Math.floor(this.crop[0])); cx1 = Math.min(ax + aw, Math.ceil(this.crop[1])); } }
     else { cx0 = Math.max(ax, Math.floor(sx0 - M)); cx1 = Math.min(ax + aw, Math.ceil(sx1 + M)); cy0 = Math.max(ay, Math.floor(sy0 - M)); cy1 = Math.min(h, Math.ceil(sy1 + M)); }
     const cw = Math.max(64, cx1 - cx0), ch = Math.max(64, cy1 - cy0); this.cw = cw; this.ch = ch; this.cx0 = cx0; this.cy0 = cy0; if (TEST) (window as any).__crop = [cx0, cy0, cw, ch];
     const cv = this.renderer.domElement;
     cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
     // padding keeps the whole window as the canvas's hit area (touch flippers) while the bitmap fills only the content box
     cv.style.padding = cy0 + 'px ' + Math.max(0, w - cx0 - cw) + 'px ' + Math.max(0, h - cy0 - ch) + 'px ' + cx0 + 'px';
-    this.renderer.setPixelRatio(this.pr); this.renderer.setSize(cw, ch, false);
-    if (this.composer) { this.composer.setPixelRatio(this.pr); this.composer.setSize(cw, ch); }
+    // (a canvas resize reallocates its buffers: a long frame on software GL, so only when the size really changes)
+    const zk = cw + 'x' + ch + '@' + this.pr; const sized = zk !== this.sizeKey; this.sizeKey = zk;
+    if (sized) { this.renderer.setPixelRatio(this.pr); this.renderer.setSize(cw, ch, false); if (TEST) ((window as any).__sz ||= []).push([Math.round(performance.now()), zk, (new Error().stack || '').split('\n').slice(2, 5).map(s => s.trim().split(' ')[1]).join('<')]); }
+    if (this.composer && sized) { this.composer.setPixelRatio(this.pr); this.composer.setSize(cw, ch); }
     if (this.bloom) this.bloom.resolution.set(cw * this.pr / 2, ch * this.pr / 2);
     if (this.glRoom) (this.glRoom.material as THREE.ShaderMaterial).uniforms.rect.value.set(this.cx0, this.cy0, this.cw, this.ch);
     this.viewSnap = true; this.roomShown(); this.applyView(0, 0);
     // setSize cleared the canvas: draw it again now, or this frame (and a skipped half-rate one) goes out blank
-    if (this.ready && !this.dead) { this.draw(); this.probeSoon = 2; }
+    if (this.ready && !this.dead && sized) { this.draw(); this.probeSoon = 2; }
     // paint the studio in this camera's perspective (at the play zoom's resolution: the room layer is scaled with the view)
     // the studio depends on the layout, not on the canvas's pixel ratio: a quality step (setPixelRatio) must not repaint it
     // (a repaint at play zoom is a long frame on software GL, which made the ladder itself look slow)
     const sKey = [w, h, backglassW, backglassH, zPlay.toFixed(3), window.devicePixelRatio || 1].join(',');
     if (this.studioEl && sKey !== this.studioKey) {
       this.studioKey = sKey;
-      const toScreen = (qx: number, qy: number, qz: number): [number, number] => [(qx / -qz - left) / s, (top - qy / -qz) / s];
-      const toCam = (qx: number, qy: number, qz: number): [number, number, number] => { const v = new THREE.Vector3(qx, qy, qz).applyMatrix4(inv); return [v.x, v.y, v.z]; };
-      const tc = P(0.02, 0.5, 0); this.group.localToWorld(tc); tc.applyMatrix4(inv);
-      // software GL: the studio is a backdrop, so its bitmap is capped (a 2200 px room is a long upload and composite on every title frame)
-      const softGL = this.softGL();
-      document.documentElement.classList.toggle('softgl', softGL);
-      const lay = paintStudio(this.studioEl, { toCam, toScreen }, w, h, Math.min(softGL ? 1 : 2.5, (window.devicePixelRatio || 1) * zPlay), toScreen(tc.x, tc.y, tc.z), (sx1 - sx0) / 2);
+      let lay: ReturnType<typeof paintStudio>;
+      const nx = this.studioNext; this.studioNext = null;
+      if (nx && nx.key === sKey) {
+        // painted ahead (prepStudio): swap the canvas in
+        const old = this.studioEl; nx.cv.id = old.id; nx.cv.className = old.className; nx.cv.style.cssText = old.style.cssText; old.replaceWith(nx.cv); this.studioEl = nx.cv; lay = nx.lay;
+      } else lay = this.paintRoom(this.studioEl, w, h, fv);
       if (!this.alphaCtx) this.syncGLRoom(w, h);
       this.lampLay = lay.lamps; this.lampDirty = true;
       if (this.lampEl) { if (lay.onAir && lay.onAir.x < w - backglassW - 10 && lay.onAir.y > ay) { this.lampEl.style.display = ''; this.lampEl.style.transform = 'translate(' + lay.onAir.x.toFixed(1) + 'px,' + lay.onAir.y.toFixed(1) + 'px) translate(-50%,-50%) scale(' + (lay.onAir.s / 260).toFixed(3) + ')'; } else this.lampEl.style.display = 'none'; this.lampEl.parentElement?.classList.toggle('lamp', this.lampEl.style.display !== 'none'); }
@@ -680,7 +732,7 @@ export class TableView {
     } else {
       // a resized canvas needs a new texture (three allocates immutable storage at the first upload's size)
       const old = this.glRoomTex!, img = old.image as HTMLCanvasElement;
-      if ((old as any).__w === img.width && (old as any).__h === img.height) old.needsUpdate = true;
+      if (img === this.studioEl && (old as any).__w === img.width && (old as any).__h === img.height) old.needsUpdate = true;
       else { old.dispose(); const tex = this.glRoomTex = new THREE.CanvasTexture(this.studioEl); tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; (this.glRoom.material as THREE.ShaderMaterial).uniforms.tex.value = tex; }
     }
     (this.glRoomTex as any).__w = this.studioEl.width; (this.glRoomTex as any).__h = this.studioEl.height;
@@ -768,11 +820,12 @@ export class TableView {
     // shake and a small punch-in) and the painted room shows beside it. The compositor redraws only the canvas each frame, and at
     // 1920 a canvas a quarter the area ran 1.5-1.7x the frame rate (tools/softprobe.mjs pr50quarter, r150/r151)
     if (this.softGL() && this.band && f.zPlay > 1.01 && !NOCROP) {
-      if (v.attract) { if (this.crop) { this.crop = null; this.resize(this.w, this.h, this.bgW, this.bgH); } }
-      else if (Math.abs(zT - Z) < 0.01 && Math.abs(cxT - this.cxS) < 1) {
-        const hw = Z * (f.sx1 - f.sx0) / 2, mg = hw * 2 * CROP_PUNCH + 24, n0 = this.cxS - hw - mg, n1 = this.cxS + hw + mg;
-        if (!this.crop || n0 < this.crop[0] || n1 > this.crop[1]) { const sl = f.aw * 0.02; this.crop = [Math.min(n0, this.crop?.[0] ?? 1e9) - sl, Math.max(n1, this.crop?.[1] ?? -1e9) + sl]; if (this.crop[1] - this.crop[0] < f.aw * 0.92) this.resize(this.w, this.h, this.bgW, this.bgH); else this.crop = null; }
-      }
+      // round 19: one canvas size from the title on (play's cabinet width at its zoom plus the shake/punch margin, resize's
+      // cropW); every view up to play's zoom fits it, so the title, Space's zoom and play only slide the window (CSS padding)
+      // and never reallocate the canvas (a setSize was ~0.3-0.6 s of Space-to-play on software GL)
+      if (this.cropW && Z > 1.01 && this.cropNeed(Z, f) > this.cropW) this.cropW = this.cropNeed(Z, f);   // (wider than foreseen: grow once)
+      if (this.cropW && this.cropW < f.aw * 0.92) { const cw = this.cropW, c0 = Math.max(f.ax, Math.min(f.ax + f.aw - cw, Math.round(this.cxS - cw / 2))); if (!this.crop || this.crop[0] !== c0 || this.crop[1] !== c0 + cw) { this.crop = [c0, c0 + cw]; const vs = this.viewSnap, cwK = this.cropW; this.resize(this.w, this.h, this.bgW, this.bgH); this.cropW = cwK; this.viewSnap = vs; } }
+      else if (this.crop) { this.crop = null; this.resize(this.w, this.h, this.bgW, this.bgH); }
     }
     // what a punch-in must keep in frame (window px): the top ball, the flippers, the balls' sides
     const K = this.keep; K.t = Z * top + this.view.oy - mT * 0.5; K.b = Z * (fb + 6) + this.view.oy; K.l = l < 1e8 ? Z * l + this.view.ox - 20 : 1e9; K.r = r > -1e8 ? Z * r + this.view.ox + 20 : -1e9;
@@ -1043,7 +1096,7 @@ export class TableView {
    *  place: the same words), so it never covers the table */
   /** the cast cut-outs fill the free room beside the cabinet (the settled view, not the punch-ins, sets their size) */
   private castFig: Cast | null = null;
-  private placeCastFigs(v: ViewState, now: number) {
+  private placeCastFigs(v: ViewState, now: number, dt = 0.016) {
     const c = this.castFig, f = this.fit; if (!c || !f) return;
     const Z = this.view.z, bb = this.cabBox, wr = this.band ? this.w : this.w - this.bgW, H = this.h;
     // the cabinet's top side edges, near end to far end, in the settled view: where each crosses the bottom of the window
@@ -1058,7 +1111,7 @@ export class TableView {
         for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (this.screenOf(x, m, 0.03).y > H) lo = m; else hi = m; } return this.screenOf(x, hi, 0.03).x; };
       x0 = Math.max(x0, cross(-0.262) - 6); x1 = Math.min(x1, cross(0.3) + 6);
     }
-    c.layout(this.w, this.h, f.ay, x0, wr - x1, x1, !!v.attract); c.update((v as unknown as { board?: unknown }).board, now);
+    c.layout(this.w, this.h, f.ay, x0, wr - x1, x1, !!v.attract); c.update((v as unknown as { board?: unknown }).board, now); c.drift(this.view.oy, dt);
   }
   private castEl: HTMLElement | null = null; private castKey = ''; private castOp = 0; private castBox = { t: 0, x: 0, y: 0, w: 0 };
   private castLine: HTMLElement | null = null; private momKey2 = ''; private momPY = 0.6;
@@ -1326,7 +1379,9 @@ export class TableView {
     // the storm comes true on the glass: its moment centres on the upper playfield, where the rain runs first
     const stOn = v.storm > 0.02; if (stOn && !this.stormWas && !this.attractNow) this.startMoment(0, 0.78, true); this.stormWas = stOn;
     this.mom.t += dt; this.nudge.t += dt; this.updateView(v, dt); this.applyView((Math.random() - 0.5) * 2 * amp, (Math.random() - 0.5) * 2 * amp);
-    this.placeCallout(v); this.placeMarkers(v); this.placePlaques(v); this.placeCast(v); this.placeCastFigs(v, now);
+    this.placeCallout(v); this.placeMarkers(v); this.placePlaques(v); this.placeCast(v);
+    // (round 19: on software GL the cast's DOM moves at 10 Hz: its layers were a fifth of a 4-core play frame (tools/playfps.mjs no_cast))
+    this.castAcc += dt; if (!this.softGL() || this.castAcc >= 0.1 || v.attract !== this.castAttract) { this.castAttract = v.attract; this.placeCastFigs(v, now, this.castAcc); this.castAcc = 0; }
     // baked tiers: lightning and the storm scale the unlit colours
     if (this.litMats.length) { const L = Lf, k = ((1 - v.storm * 0.14) * (1 - v.lightsOut * 0.25) + L * 0.28) * (1 + 0.14 * this.hk) * (1 + 0.22 * this.hitFlash * this.hitFlash); const kr = k * (1 - L * 0.3), kb = k * (1 + L * 0.5) * (1 - 0.1 * this.hk); for (const l of this.litMats) l.m.color.setRGB(l.base.r * kr, l.base.g * k, l.base.b * kb); }
     // the room: lightning flashes it blue-white, lights-out dims it
@@ -1340,7 +1395,9 @@ export class TableView {
     this.updateGuide(v, now); this.updateUpPost(v);
     // the last rung of the quality ladder on software GL: draw every other frame (the game still steps and reads input on every one)
     if (this.renderEvery > 1 && (++this.frameN % this.renderEvery) !== 0) return;
-    this.dark = v.lightsOut > 0.5; this.draw(); this.warmStep(performance.now());
+    const d0 = TEST ? performance.now() : 0, dp0 = TEST ? this.renderer.info.programs?.length ?? 0 : 0;
+    this.dark = v.lightsOut > 0.5; this.draw(); const wn = performance.now(); if (TEST && wn - d0 > 150) ((window as any).__warmT ||= []).push([Math.round(d0), Math.round(wn - d0), 'draw' + (v.attract ? ' title' : ''), (this.renderer.info.programs?.length ?? 0) - dp0]); this.warmStep(wn, v.attract);
+    if (v.attract && !this.warmQ.length && !this.studioNext && wn - this.warmAt > 400 && wn - this.prepAt > 2000) { this.prepAt = wn; this.prepStudio(); }
   }
   private draw() {
     this.draws++;
@@ -1529,16 +1586,16 @@ export class TableView {
     else if (a < 1.1) { const b = (a - 0.38) / 0.72; const hop = Math.abs(Math.sin(b * Math.PI * 2)) * 0.014 * (1 - b); hgt = hop; sq = b < 0.12 ? (1 - b / 0.12) : 0; }
     if (a >= 0.38 && a < 0.42 && mode !== 'truck') this.shakeKick = Math.max(this.shakeKick, 0.25);
     t.root.position.copy(P(s.x, s.y, hgt));
-    if (ts) { const sz = t.size * (0.62 - Math.min(0.25, hgt * 2)) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : 1); ts.position.copy(P(s.x + 0.008 + hgt * 0.2, s.y + 0.006 + hgt * 0.3, 0.0009)); ts.scale.set(sz, sz * 0.62, 1); ts.rotation.z = s.heading; (ts.material as THREE.MeshBasicMaterial).opacity = (this.tier === 'high' ? 0.35 : 0.55) * Math.max(0.25, 1 - hgt * 5); }
+    if (ts) { const sz = t.size * (0.62 - Math.min(0.25, hgt * 2)) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : COW_K); ts.position.copy(P(s.x + 0.008 + hgt * 0.2, s.y + 0.006 + hgt * 0.3, 0.0009)); ts.scale.set(sz, sz * 0.62, 1); ts.rotation.z = s.heading; (ts.material as THREE.MeshBasicMaterial).opacity = (this.tier === 'high' ? 0.35 : 0.55) * Math.max(0.25, 1 - hgt * 5); }
     t.root.rotation.y = s.heading + (a < 0.38 ? (1 - a / 0.38) * (mode === 'truck' ? 1.2 : 2.2) : 0);
-    const k = ((t.root.userData.k0 ??= t.root.scale.x) as number) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : 1); t.root.scale.set(k * (1 + sq * 0.18), k * (1 - sq * 0.3), k * (1 + sq * 0.18));
+    const k = ((t.root.userData.k0 ??= t.root.scale.x) as number) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : COW_K); t.root.scale.set(k * (1 + sq * 0.18), k * (1 - sq * 0.3), k * (1 + sq * 0.18));
     const spin = a < 2 ? (2 - a) * 9 * a : 0;    // key unwinding fast on arrival
     if (mode === 'walk') poseWalker(t, s.phase, s.gait, spin); else if (mode === 'rock') poseRocker(t, s.phase, s.gait, spin); else poseTruck(t, s.phase, now, spin);
     // each arrival has its own flourish once it lands: the cow bucks, the horse rears on its board, the truck pops a wheelie
     // (a pitch about the hind feet or rear axle, so nothing sinks into the playfield)
     if (a > 0.38 && a < 1.5) {
       const b = (a - 0.38) / 1.12, B = t.body;
-      const th = mode === 'walk' ? Math.sin(b * Math.PI * 3) * 0.32 * (1 - b) : mode === 'rock' ? Math.sin(Math.min(1, b * 1.25) * Math.PI) * 0.6 : Math.sin(Math.min(1, b * 2) * Math.PI) * 0.2;
+      const th = mode === 'walk' ? Math.sin(b * Math.PI * 3) * 0.32 * (1 - b) : mode === 'rock' ? Math.sin(Math.min(1, b * 1.25) * Math.PI) * 0.32 : Math.sin(Math.min(1, b * 2) * Math.PI) * 0.2;
       const px = mode === 'walk' ? (th > 0 ? -0.016 : 0.016) : mode === 'rock' ? -0.018 : -0.024, py = mode === 'walk' ? 0.006 : mode === 'rock' ? 0.013 : 0.0085;
       const c = Math.cos(th), sn = Math.sin(th); if (mode === 'truck') B.rotation.z = 0; B.rotation.z += th; B.position.x += px - (px * c - py * sn); B.position.y += py - (px * sn + py * c);
     } else if (t.body.position.x !== 0) { t.body.position.x = 0; if (mode === 'truck') t.body.rotation.z = 0; }
@@ -1606,7 +1663,9 @@ let _soft: boolean | null = null;
 /** plates stay inside the side walls' inner faces (table metres; the walls are at -0.235 and 0.235, the lane wall's radius 4 mm) */
 export const PLQ_EDGE = 0.231;
 /** the rocking horse's size in its stall (round 18: at full size it reared over the arch and hid the top of the table) */
-const HORSE_K = 0.55;
+const HORSE_K = 0.5;
+/** the tin cow's size on its walk (round 19: at full size, in front of the pop bumpers, it hid them; its hit circle is 4 cm across) */
+const COW_K = 0.55;
 const FXAA_FRAG = `uniform sampler2D t; uniform vec2 rs; varying vec2 u;
 vec3 T(vec2 p) { return texture2D(t, p).rgb; }
 void main() {

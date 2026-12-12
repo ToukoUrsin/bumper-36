@@ -46,10 +46,39 @@ function rims(c: HTMLCanvasElement, light: number, H: number, dpr: number) {
   rim(c, light, Math.max(1.5, 0.014 * H * dpr), 'rgba(255,200,130,0.32)'); rim(c, light, Math.max(1, 0.006 * H * dpr), 'rgba(255,222,170,0.5)'); return c;
 }
 
+/** a soft copy of a canvas (a ring of offset draws: no canvas filter needed, so every browser gets the same soft edge) */
+function soften(src: HTMLCanvasElement, r: number) {
+  const b = document.createElement('canvas'); b.width = src.width; b.height = src.height; const g = b.getContext('2d')!;
+  const n = 8; g.globalAlpha = 1 / 3; g.drawImage(src, 0, 0); g.globalAlpha = 1 / (n * 0.75);
+  for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n; g.drawImage(src, Math.cos(a) * r, Math.sin(a) * r); }
+  for (let i = 0; i < n; i++) { const a = (i + 0.5) * Math.PI * 2 / n; g.drawImage(src, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5); }
+  return b;
+}
+/** round 19 (judges: "flat painted cut-outs"): form shading read from the part's own silhouette, painted once. Edges that face
+ *  away from the table's light, and the undersides, fall into a soft core shadow, so a sleeve, a leg or a cheek reads round */
+function form(c: HTMLCanvasElement, light: number, H: number, dpr: number, k = 1) {
+  const d = Math.max(2, 0.034 * H * dpr), t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d')!;
+  g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#0c0603'; g.fillRect(0, 0, t.width, t.height);
+  g.globalCompositeOperation = 'destination-out'; g.drawImage(c, light * d, -d * 0.4);
+  const cg = c.getContext('2d')!; cg.save(); cg.setTransform(1, 0, 0, 1, 0, 0); cg.globalCompositeOperation = 'source-atop'; cg.globalAlpha = 0.5 * k; cg.drawImage(soften(t, d * 0.45), 0, 0); cg.restore();
+}
+/** a part's shadow on the part under it (the arms on the coat, the head on the collar): the part's silhouette, dark and soft,
+ *  pushed away from the light and down, kept only where the lower part is painted, and laid under the part in its own canvas */
+function castOn(part: HTMLCanvasElement, under: HTMLCanvasElement, light: number, H: number, dpr: number, a = 0.5) {
+  const t = document.createElement('canvas'); t.width = part.width; t.height = part.height; const g = t.getContext('2d')!;
+  g.drawImage(part, -light * 0.016 * H * dpr, 0.02 * H * dpr); g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(10,5,2,' + a + ')'; g.fillRect(0, 0, t.width, t.height);
+  const s = soften(t, 0.008 * H * dpr); const sg = s.getContext('2d')!; sg.globalCompositeOperation = 'destination-in'; sg.drawImage(under, 0, 0);
+  const pg = part.getContext('2d')!; pg.save(); pg.setTransform(1, 0, 0, 1, 0, 0); pg.globalCompositeOperation = 'destination-over'; pg.drawImage(s, 0, 0); pg.restore();
+}
+
 function paintBody(L: Look, H: number, dpr: number, side: number, light: number, half = false) {
-  const [c, g] = cv(FW, 1, H, dpr); const x = 0.3, b = L.bulk;
+  const [c, g] = cv(FW, half ? 1 : 1.42, H, dpr); const x = 0.3, b = L.bulk;
   if (side < 0) { g.translate(0.6, 0); g.scale(-1, 1); }
   if (!half) {
+    // round 19: whole legs and shoes (the back player's trousers used to end in the air above the window's edge)
+    const shoe = (sx: number) => { ell(g, sx + 0.012, 1.352, 0.066, 0.03, '#1a120c'); ell(g, sx + 0.03, 1.338, 0.026, 0.009, 'rgba(255,230,200,0.16)'); };
+    if (L.skirt) { g.fillStyle = L.legs; g.fillRect(x - 0.075, 0.9, 0.05, 0.43); g.fillRect(x + 0.025, 0.9, 0.05, 0.43); shoe(x - 0.05); shoe(x + 0.05); }
+    else { g.fillStyle = L.legs; g.fillRect(x - 0.12 * b, 1.0, 0.112 * b, 0.33); g.fillRect(x + 0.008, 1.0, 0.112 * b, 0.33); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x - 0.004, 1.0, 0.012, 0.33); shoe(x - 0.064 * b); shoe(x + 0.064 * b); }
     if (L.skirt) { ell(g, x - 0.05, 0.97, 0.032, 0.09, L.legs); ell(g, x + 0.05, 0.97, 0.032, 0.09, L.legs); g.fillStyle = L.coat; g.beginPath(); g.moveTo(x - 0.13, 0.58); g.lineTo(x + 0.13, 0.58); g.lineTo(x + 0.18, 0.93); g.quadraticCurveTo(x, 0.96, x - 0.18, 0.93); g.closePath(); g.fill(); }
     else { g.fillStyle = L.legs; g.fillRect(x - 0.12 * b, 0.58, 0.112 * b, 0.43); g.fillRect(x + 0.008, 0.58, 0.112 * b, 0.43); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x - 0.004, 0.6, 0.012, 0.41); }
   }
@@ -64,7 +93,7 @@ function paintBody(L: Look, H: number, dpr: number, side: number, light: number,
   if (!half && !L.skirt) { g.fillStyle = '#1e140c'; g.fillRect(x - 0.15 * b, 0.585, 0.3 * b, 0.022); g.fillStyle = '#c9a24a'; g.fillRect(x - 0.016, 0.585, 0.032, 0.022); }
   // the neck
   g.fillStyle = L.skin; g.fillRect(x - 0.028, 0.19, 0.056, 0.06); g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(x - 0.028, 0.225, 0.056, 0.02);
-  g.setTransform(H * dpr, 0, 0, H * dpr, 0, 0); shade(g, light); return rims(c, light, H, dpr);
+  g.setTransform(H * dpr, 0, 0, H * dpr, 0, 0); shade(g, light); form(c, light, H, dpr); return rims(c, light, H, dpr);
 }
 /** arms: 'script' (both hands on the script at the chest), 'gest' (round 16: the script in one hand, the other out toward the
  *  table as the line is read) or 'up' (thrown up at a stray noise) */
@@ -89,7 +118,7 @@ function paintArms(L: Look, H: number, dpr: number, side: number, light: number,
   } else {
     for (const s of [-1, 1]) { limb(g, [[x + s * 0.155 * b, 0.3], [x + s * 0.245, 0.19], [x + s * 0.225, 0.055]], sw, L.coat); hand(x + s * 0.225, 0.035, 0.03); g.strokeStyle = L.skin; g.lineWidth = 0.012; for (const a of [-0.5, -0.15, 0.2, 0.55]) { g.beginPath(); g.moveTo(x + s * 0.225, 0.03); g.lineTo(x + s * 0.225 + Math.sin(a) * 0.045, 0.03 - Math.cos(a) * 0.045); g.stroke(); } }
   }
-  g.setTransform(H * dpr, 0, 0, H * dpr, 0, 0); shade(g, light); return rims(c, light, H, dpr);
+  g.setTransform(H * dpr, 0, 0, H * dpr, 0, 0); shade(g, light); form(c, light, H, dpr, 0.9); return rims(c, light, H, dpr);
 }
 /** the head, drawn facing the table side; a turn is a CSS flip about the neck */
 function paintHead(L: Look, H: number, dpr: number, side: number, light: number) {
@@ -112,7 +141,7 @@ function paintHead(L: Look, H: number, dpr: number, side: number, light: number)
   if (L.hat === 'cap') { ell(g, x + 0.002, y - 0.058, 0.074, 0.036, hc); ell(g, x + 0.064, y - 0.05, 0.05, 0.013, hc, 0.08); g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 0.005; g.beginPath(); g.moveTo(x - 0.05, y - 0.06); g.quadraticCurveTo(x, y - 0.1, x + 0.06, y - 0.062); g.stroke(); }
   if (L.hat === 'fedora') { ell(g, x, y - 0.058, 0.11, 0.02, hc); g.fillStyle = hc; g.fillRect(x - 0.058, y - 0.125, 0.116, 0.068); g.fillStyle = '#1a120c'; g.fillRect(x - 0.058, y - 0.078, 0.116, 0.016); }
   if (L.phones) { g.strokeStyle = '#1a1410'; g.lineWidth = 0.012; g.beginPath(); g.ellipse(x - 0.004, y - 0.01, 0.072, 0.09, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); ell(g, x - 0.05, y + 0.006, 0.024, 0.03, '#1a1410'); }
-  g.setTransform(H * dpr, 0, 0, H * dpr, 0, 0); shade(g, light, 0.8); return rims(c, light, H, dpr);
+  g.setTransform(H * dpr, 0, 0, H * dpr, 0, 0); shade(g, light, 0.8); form(c, light, H, dpr, 0.7); return rims(c, light, H, dpr);
 }
 /** a 1930s ribbon microphone on a floor stand: a chrome pill with a grille in a yoke; hu: stand height in H */
 function paintMic(H: number, dpr: number, hu: number) {
@@ -139,7 +168,13 @@ function paintBooth(H: number, dpr: number, wu: number, hu: number, glass: boole
   return c;
 }
 
-interface Fig { id: string; el: HTMLElement; head: HTMLElement; side: number; mouth: HTMLElement; v: string; cv: [HTMLCanvasElement, HTMLCanvasElement][]; lit?: boolean; x: number; y: number; s: number; parent: HTMLElement }
+interface Fig { id: string; el: HTMLElement; head: HTMLElement; side: number; mouth: HTMLElement; v: string; cv: [HTMLCanvasElement, HTMLCanvasElement][]; lit?: boolean; x: number; y: number; s: number; parent: HTMLElement; base: string; k: number; dy: number; flat?: [HTMLCanvasElement, HTMLCanvasElement] }
+/** round 19, software GL ('lean'): a figure's body, head and arms as one picture per pose (script, arms up), so the compositor
+ *  blends one figure-sized layer instead of three or four (their area was twice the screen's) */
+function reflat(f: Fig) {
+  if (!f.flat) return; const [b, a, u, h] = f.cv.map(p => p[0]);
+  for (const [c, parts] of [[f.flat[0], [b, h, a]], [f.flat[1], [b, h, u]]] as [HTMLCanvasElement, HTMLCanvasElement[]][]) { const g = c.getContext('2d')!; g.clearRect(0, 0, c.width, c.height); for (const p of parts) g.drawImage(p, 0, 0); }
+}
 /** lit or dim, painted into the figure's own canvases from their masters (u8): a CSS filter on a figure is a pass the compositor
  *  runs on every frame its talking head moves, the title's worst cost on software GL. Dim: darker and a little cooler; lit: a warm sheen */
 function tone(pairs: [HTMLCanvasElement, HTMLCanvasElement][], lit: boolean, dark = 0.28) {
@@ -172,6 +207,8 @@ function paintMouth(k: string, w: number, h: number, dpr: number) {
   g.strokeStyle = 'rgba(110,40,26,.7)'; g.lineWidth = Math.max(1, dpr * 1.2); g.stroke(); return c;
 }
 function twin(m: HTMLCanvasElement): [HTMLCanvasElement, HTMLCanvasElement] { const c = document.createElement('canvas'); c.width = m.width; c.height = m.height; c.style.width = m.style.width; c.style.height = m.style.height; return [c, m]; }
+/** the play layout's figure height over the title's (measured at 1366 and 1920 soft GL, round 19) */
+const CAST_PLAY_K = 1.3;
 export class Cast {
   private root: HTMLElement; private L: HTMLElement; private R: HTMLElement; private booth: HTMLElement; private sign: HTMLElement; private signSz = 0; private signSet = 0;
   private figs: Fig[] = []; private bk: [HTMLCanvasElement, HTMLCanvasElement] | null = null; private bkLit = false; private H = 0; private dpr = 1; private key = ''; private stKey = ''; private startleT = -9; private reactT = -9; private lastWrong = -1; private lastChaos = ''; private shown = false;
@@ -191,6 +228,7 @@ export class Cast {
       const glow = document.createElement('i'); glow.className = 'glow';
       const pB = twin(paintBody(L, H, d, side, light, half)), pA = twin(paintArms(L, H, d, side, light, 'script')), pU = twin(paintArms(L, H, d, side, light, 'up')), pH = twin(paintHead(L, H, d, side, light));
       const pG = twin(paintArms(L, H, d, side, light, 'gest'));
+      for (const p of [pA, pU, pG]) castOn(p[1], pB[1], light, H, d); castOn(pH[1], pB[1], light, H, d, 0.42);
       const body = pB[0]; body.className = 'body'; const arms = pA[0]; arms.className = 'arms'; const up = pU[0]; up.className = 'up'; const gest = pG[0]; gest.className = 'gest';
       const head = document.createElement('div'); head.className = 'head'; head.append(pH[0]); const cvs = [pB, pA, pU, pH, pG]; tone(cvs, false);
       // the mouth that talks: a dark oval over the painted lips (paintHead's mouth line, 0.34 H across and 0.2 H down the head)
@@ -202,8 +240,15 @@ export class Cast {
       for (const k of ['R', 'E', 'M']) mouth.append(paintMouth(k, mw, mh, d));
       head.append(mouth);
       el.append(glow, body, head, up, arms, gest); parent.append(el);
-      const f: Fig = { id, el, head, side, mouth, v: '', cv: cvs, lit: false, x, y, s, parent }; this.figs.push(f); el.dataset.face = side > 0 ? 'r' : 'l';
-      el.style.transform = 'translate(' + (x * H).toFixed(1) + 'px,' + (y * H).toFixed(1) + 'px) scale(' + s + ')';
+      let flat: [HTMLCanvasElement, HTMLCanvasElement] | undefined;
+      if (document.documentElement.classList.contains('lean')) {
+        const mk = (k: string) => { const c = document.createElement('canvas'); c.width = pB[0].width; c.height = pB[0].height; c.style.width = pB[0].style.width; c.style.height = pB[0].style.height; c.className = 'flat ' + k; return c; };
+        flat = [mk('sc'), mk('up')]; el.insertBefore(flat[1], head); el.insertBefore(flat[0], flat[1]);
+        for (const c of [body, arms, up, gest, pH[0]]) c.style.display = 'none'; glow.style.display = 'none';
+      }
+      const base = 'translate(' + (x * H).toFixed(1) + 'px,' + (y * H).toFixed(1) + 'px) scale(' + s + ')';
+      const f: Fig = { id, el, head, side, mouth, v: '', cv: cvs, lit: false, x, y, s, parent, base, k: 0, dy: 0, flat }; this.figs.push(f); reflat(f); el.dataset.face = side > 0 ? 'r' : 'l';
+      el.style.transform = base;
       el.style.zIndex = String(Math.round(s * 10));
       return f;
     };
@@ -225,7 +270,32 @@ export class Cast {
     for (const [grp, light, mics] of [[this.L, 1, [[mic, 0.6, -0.1]]], [this.R, -1, [[mic2, 0, -0.08]]]] as [HTMLElement, number, [HTMLCanvasElement, number, number][]][]) {
       const fs = this.figs.filter(f => f.parent === grp);
       for (const pose of ['sc', 'up'] as const) { const c = Cast.shadow(fs, mics, pose, light, H, d); c.className = 'shd ' + pose; grp.prepend(c); }
+      // round 19: the floor they stand on, darkened round their feet (a soft pool across the group, its top half above the window's edge)
+      const fl = Cast.floor(H, d, grp === this.L ? 0.62 : 0.45, grp === this.L ? 0.78 : 0.6); fl.className = 'shd flr'; grp.prepend(fl);
     }
+    // round 19: depth for the drift with the camera (further back moves more with the room)
+    for (const f of this.figs) f.k = f.parent === this.booth ? 0 : Math.max(0, Math.min(0.5, (1.16 - f.s) * 1.2));
+    this.driftY = 0; this.driftBase = NaN;
+  }
+  private static floor(H: number, dpr: number, cx: number, rx: number) {
+    const X0 = cx - rx * 1.1, WU = rx * 2.2, Y0 = 0.55, HU = 0.5, r = Math.max(0.35, dpr * 0.5);
+    const c = document.createElement('canvas'); c.width = Math.max(2, Math.round(WU * H * r)); c.height = Math.max(2, Math.round(HU * H * r));
+    c.style.width = (WU * H).toFixed(1) + 'px'; c.style.height = (HU * H).toFixed(1) + 'px'; c.style.transform = 'translate(' + (X0 * H).toFixed(1) + 'px,' + (Y0 * H).toFixed(1) + 'px)';
+    const g = c.getContext('2d')!; g.scale(c.width / WU, c.height / HU);
+    const pool = (y: number, ry: number, a: number) => { g.save(); g.translate(WU / 2, y); g.scale(1, ry / rx); const rg = g.createRadialGradient(0, 0, 0, 0, 0, rx); rg.addColorStop(0, 'rgba(6,3,1,' + a + ')'); rg.addColorStop(0.55, 'rgba(6,3,1,' + (a * 0.55).toFixed(3) + ')'); rg.addColorStop(1, 'rgba(6,3,1,0)'); g.fillStyle = rg; g.fillRect(-rx, -rx, rx * 2, rx * 2); g.restore(); };
+    pool(0.3, 0.2, 0.6); pool(0.27, 0.09, 0.35);
+    return c;
+  }
+  private driftY = 0; private driftBase = NaN;
+  /** round 19 (judges: "flat cut-outs"): layered depth. When the camera follows the ball up or down the table, the room moves with
+   *  it; the players further back drift a little with the room and the nearest hardly at all, then all settle back. Transforms only,
+   *  and only when a figure moves by half a pixel */
+  drift(oy: number, dt: number) {
+    if (!this.shown || !this.H || !isFinite(oy)) return;
+    if (!isFinite(this.driftBase)) this.driftBase = oy;
+    this.driftBase += (oy - this.driftBase) * Math.min(1, dt / 1.6);
+    const d = Math.max(-0.05 * this.H, Math.min(0.05 * this.H, oy - this.driftBase));
+    for (const f of this.figs) { if (!f.k) continue; const y = Math.round(d * f.k * 2) / 2; if (y === f.dy) continue; f.dy = y; f.el.style.transform = f.base + (y ? ' translate(0px,' + y.toFixed(1) + 'px)' : ''); }
   }
   /** a group's shadow on the wall: its figures' silhouettes (body, head and the arms of the pose) and its mic, dark and blurred,
    *  offset away from the light; drawn at half the figures' resolution (it is soft anyway) */
@@ -254,7 +324,10 @@ export class Cast {
     const key = [Math.round(w), Math.round(h), Math.round(top), Math.round(sideL), Math.round(sideR), Math.round(rightEdge), on ? 1 : 0, showR ? 1 : 0].join(',');
     if (key === this.key) return; this.key = key;
     this.shown = on; this.root.style.display = on ? '' : 'none'; if (!on) return;
-    const Hp = Math.max(HL, showR ? HR : 0); if (!this.H || Hp / this.H > 1.18 || Hp / this.H < 0.85) this.build(Hp);
+    const Hp = Math.max(HL, showR ? HR : 0);
+    // (round 19: the title paints the figures at about play's size, so Space repaints none of them; a repaint is a long frame)
+    const Hb = attract ? Hp * CAST_PLAY_K : Hp; if (!this.H || Hb / this.H > 1.18 || Hb / this.H < 0.85) { const t0 = performance.now(); this.build(Hb); if ((window as any).__castB) (window as any).__castB.push([Math.round(t0), Math.round(Hb), Math.round(performance.now() - t0), attract ? 1 : 0]); }
+    else if ((window as any).__castB) (window as any).__castB.push([Math.round(performance.now()), Math.round(Hb), 0, attract ? 1 : 0, 'keep', Math.round(this.H)]);
     const kl = HL / this.H, xL = Math.max(attract ? 8 : 4, (sideL - (attract ? 1.22 : 1.12) * HL) * 0.45);
     this.L.style.transform = 'translate(' + xL.toFixed(1) + 'px,' + (h - 0.8 * HL).toFixed(1) + 'px) scale(' + kl.toFixed(4) + ')';
     // the APPLAUSE light box high on the left wall, between the band and the players' heads (lit on a clean cue)
@@ -292,7 +365,7 @@ export class Cast {
     const key = who + (st ? '!' : '') + (react ? '*' : '') + (clap ? '+' : '');
     if (key === this.stKey) return; this.stKey = key;
     this.root.classList.toggle('startle', st); this.root.classList.toggle('react', react);
-    for (const f of this.figs) { const l = f.id === who; f.el.classList.toggle('lit', l); if (l !== f.lit) { f.lit = l; tone(f.cv, l); } }
+    for (const f of this.figs) { const l = f.id === who; f.el.classList.toggle('lit', l); if (l !== f.lit) { f.lit = l; tone(f.cv, l); reflat(f); } }
     const bl = who === 'director'; this.booth.classList.toggle('lit', bl); if (this.bk && bl !== this.bkLit) { this.bkLit = bl; tone([this.bk], bl, 0.3); }
     this.sign.classList.toggle('on', !!clap);
   }
