@@ -270,14 +270,15 @@ let ftAcc = 0, ftN = 0, slowFor = 0, adaptAfter = 2.5, ups = 0, fastFor = 0, hal
 // plaques from the atlas, the listeners at 1 Hz (?lite forces it in the test build). It never goes lower: the table stays playable
 let lite = false, liteFor = 0, liteD = -1, liteT = 0;
 // look round 23 (u13: never step down visibly mid-show, never print an engine message): the picture is settled before the first ball is
-// live (the GPU time of the title's pictures is timed: a software-GL machine over LITE_MS goes LITE as the show starts), and
+// live (the title's own pictures a second are counted: a software-GL machine under LITE_DPS there goes LITE as the show starts), and
 // any later step waits for a moment with no ball live (a drain, the plunger lane), silently
 let liteWant = false;
 const safeStep = () => state !== 'play' || !ballUp;
 function goLite() { lite = true; liteWant = false; pr = 0.4; view.setPixelRatio(pr); view.setLite(true); ui.lite = true; }
-/** startShow: LITE before the first ball when the title's pictures took the GPU that long (view.drawLatency, the probe's fence) */
-const LITE_MS = Number(q.get('litems')) || 95;
-function settleBeforePlay() { const ms = view.drawLatency(); if (TEST) (window as any).__titleMs = ms; if (noAdapt || lite || !soft || ms === null) return; if (ms > LITE_MS) goLite(); }
+/** startShow: LITE before the first ball when the title drew under LITE_DPS pictures a second (it asks for one every 4th page frame:
+ *  15 on a machine with room; a 4-vCPU cloud host that plays at 20 draws 8-9 there) */
+const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
+function settleBeforePlay() { if (TEST) (window as any).__titleMs = titleDps; if (noAdapt || lite || !soft || titleDps < 0) return; if (titleDps < LITE_DPS) goLite(); }
 function adapt(dt: number) {
   if (TEST && !lite && state === 'play' && q.has('lite')) goLite();
   if (noAdapt) return;
@@ -287,6 +288,7 @@ function adapt(dt: number) {
   const avg = ftAcc / ftN; ftAcc = 0; ftN = 0;
   // (counted in pictures of the table, not page frames: half rate and the title's quarter rate draw less often than the page ticks)
   const nowT = performance.now(), dps = liteD >= 0 ? (view.draws - liteD) * 1000 / Math.max(1, nowT - liteT) : 99; liteD = view.draws; liteT = nowT;
+  if (state === 'title' && dps < 99 && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
   if (!lite && state === 'play' && dps < 15) { if ((liteFor += 0.5) >= 4) liteWant = true; } else liteFor = 0;
   if (liteWant && !lite && safeStep()) goLite();
   // half rate is a trial: kept only if it draws at least as many frames a second as full rate did (when the GL draw is

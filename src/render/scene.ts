@@ -1105,7 +1105,7 @@ export class TableView {
     let show = false;
     if (q) {
       const p = this.screenOf(q.x, q.y, 0.004), px = this.screenOf(q.x + 0.02, q.y, 0.004), py = this.screenOf(q.x, q.y + 0.02, 0.004);
-      const w = Math.hypot(px.x - p.x, px.y - p.y) / 0.02 * (this.table.circles.some(c => c.id === rid) ? 0.085 : 0.06), h = w * Math.min(1, Math.abs(py.y - p.y) / Math.max(1e-3, Math.abs(px.x - p.x)));
+      const w = Math.hypot(px.x - p.x, px.y - p.y) / 0.02 * (this.table.circles.some(c => c.id === rid) ? 0.11 : 0.085), h = w * Math.min(1, Math.abs(py.y - p.y) / Math.max(1e-3, Math.abs(px.x - p.x)));
       show = p.y > f.ay && p.y < f.ay + f.ah;
       const key = show ? p.x.toFixed(0) + ',' + p.y.toFixed(0) + ',' + (w / 2).toFixed(0) + ',' + (h / 2).toFixed(0) : 'off';
       // (round 17: the ring keeps its raster size while within 10% and is scaled the rest, as the names are: a new size is a new raster)
@@ -1448,7 +1448,7 @@ export class TableView {
     // armed temptations from the game's cue (gold = shoot, red = comes true)
     this.armed = new Set((v.cue?.armed ?? []).map(q => q.id));
     // toys
-    this.attractNow = !!v.attract && !v.demo; this.titleNow = !!v.attract; this.placeToy(this.cow, v.cow, 'walk', 'cow', now, dt); this.placeToy(this.horse, v.horse, 'rock', 'horse', now, dt); this.placeSpot(v, now); this.placeToy(this.truck, this.truckSpot(v), 'truck', 'truck', now, dt); this.placeCar(v);
+    this.attractNow = !!v.attract && !v.demo; this.placeToy(this.cow, v.cow, 'walk', 'cow', now, dt); this.placeToy(this.horse, v.horse, 'rock', 'horse', now, dt); this.placeSpot(v, now); this.placeToy(this.truck, this.truckSpot(v), 'truck', 'truck', now, dt); this.placeCar(v);
     // storm: rain on the glass, lightning on the key light
     // lightning: a short, cold flash (squared, so it falls off fast) that tints rather than whitens, so labels stay legible
     const Lf = Math.max(v.lightning * v.lightning, this.bolt());
@@ -1542,10 +1542,6 @@ export class TableView {
    *  (main builds a fresh canvas and view). One 1-px row read every few seconds is the whole cost. */
   onBroken: ((why: string) => void) | null = null; health = { probes: 0, blank: 0, lost: 0, broken: '' };
   private ready = false; private dead = false; private dark = false; private probeAt = 0; private probeSoon = 0; private blankRun = 0;
-  /** round 23 (u13: the picture settled before play): how long the GPU takes to finish one picture of the table, timed at the title
-   *  by the black-frame probe's own fence (every 0.7 s there, asynchronous); main.ts reads it at Space */
-  private lat: number[] = []; private fenceT = 0; private titleNow = false;
-  drawLatency(): number | null { if (this.lat.length < 3) return null; const s = [...this.lat].sort((a, b) => a - b); return s[s.length >> 1]; }
   private row: Uint8Array | null = null; private rowN = 0; private pbo: WebGLBuffer | null = null; private fence: WebGLSync | null = null;
   private guard() {
     const gl = this.renderer.getContext() as WebGL2RenderingContext; if (gl.isContextLost() || !('fenceSync' in gl)) return; // the lost-context timer decides
@@ -1553,12 +1549,11 @@ export class TableView {
     if (this.fence) {
       const st = gl.clientWaitSync(this.fence, 0, 0); if (st === gl.TIMEOUT_EXPIRED) return;
       gl.deleteSync(this.fence); this.fence = null; if (st === gl.WAIT_FAILED) return;
-      if (this.titleNow) { this.lat.push(performance.now() - this.fenceT); if (this.lat.length > 11) this.lat.shift(); }
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.row!, 0, this.rowN * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       this.judge(); return;
     }
     const now = performance.now(); if (this.probeSoon <= 0 && now < this.probeAt) return;
-    this.probeAt = now + (this.titleNow ? 450 : 4000); this.fenceT = now; if (this.probeSoon > 0) this.probeSoon--;
+    this.probeAt = now + 4000; if (this.probeSoon > 0) this.probeSoon--;
     if (this.dark) return;
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, x0 = Math.floor(w * 0.2), n = Math.max(1, Math.floor(w * 0.6));
     if (!this.pbo) this.pbo = gl.createBuffer();
