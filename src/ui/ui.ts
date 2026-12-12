@@ -115,6 +115,12 @@ export function buildDom(root: HTMLElement) {
 `;
 }
 
+/** round 21: what may be read while the ball is live: a red coming true (its banner, CLEAN/YOUR SHOT), the multiball, a twist, and the
+ *  page's own notices (LITE, sound on/off); never a dare, a mark, a rule or a hint */
+function isStory(text: string, kind: string): boolean {
+  if (/DARE|MARK|MAGNET|IS LIT|IS OVER|FIRE OUT/i.test(text)) return false;
+  return kind === 'chaos' || /FIRE TRUCK MULTIBALL|^LITE PICTURE|^SOUND (ON|OFF)$/i.test(text);
+}
 export class UI implements UIHooks {
   bg = $('#bg'); bannerEl = $('#banner'); bannerT = 0;
   /** the backglass painting under the HUD: repainted only when the glass changes size */
@@ -130,7 +136,7 @@ export class UI implements UIHooks {
   private numT = -1e9; private numNext: { n: string; d?: [string, string, number] } | null = null;
   private putNum(p: { n: string; d?: [string, string, number] }) {
     this.numT = performance.now(); this.numNext = null; const ne = $('#num'); if (ne.textContent !== p.n) ne.textContent = p.n;
-    if (p.d) { const d = $('#delta'); d.textContent = p.d[0]; d.className = p.d[1]; this.deltaT = p.d[2]; }
+    if (p.d) { const d = $('#delta'); const m = /^(\S+)(\s+)(.*)$/.exec(p.d[0]); if (m) { d.textContent = m[1]; const w = document.createElement('i'); w.textContent = ' ' + m[3]; d.append(w); } else d.textContent = p.d[0]; d.className = p.d[1]; this.deltaT = p.d[2]; }   // (round 21: the why is its own <i>: while the ball is live only the number shows)
   }
   enabled = true;
   /** round 20: LITE (main.ts): the listeners' number changes at most once a second */
@@ -218,10 +224,21 @@ export class UI implements UIHooks {
       this.callout(this.lastProp, title.replace('ON CUE: ', ''), 'ON THE AIR', 'ok');
       ($('#cueBar') as HTMLElement).style.transform = 'scaleX(1)'; this.lastBar = ''; this.lastSecs = ''; this.lastLow = false; this.okT = 1.5; this.flash('good');
     } else if (kind === 'chaos') this.flash('chaos');
+    if (this.isLive() && isStory(title, kind)) this.toCaption(title.includes('ON AIR') && kind === 'chaos' && sub ? sub : title, kind, false);
     const e = $('#event'); e.className = 'event ' + kind; void e.offsetWidth; e.classList.add('pop');
     $('#evT').textContent = title.includes('ON AIR') && kind === 'chaos' ? title + ' \u2014 ' + sub : title; $('#evS').textContent = title.includes('ON AIR') && kind === 'chaos' ? '' : sub;
   }
-  banner(text: string, kind: 'good' | 'bad' | 'chaos' | 'info' = 'info') { if (!this.enabled) return; const b = this.bannerEl; b.textContent = text; b.className = 'show ' + kind; void b.offsetWidth; b.classList.add('pop'); this.bannerT = 2.2; }
+  /** round 21 (u12 judges, both: too much to read while the ball moves): while a ball is live the band's event slot and the centre
+   *  banner step aside (style.css, html.ballup.apcue) and only the story's own moments (a red coming true, the multiball, a twist)
+   *  are said, for 2.5 s, in the caption row on the apron; the rest waits for the ball to be down. main.ts wires storyFlash to it */
+  storyFlash: ((text: string, kind: string) => boolean) | null = null;
+  private flT = -1e9; private flBn = false;
+  private isLive() { const c = document.documentElement.classList; return c.contains('ballup') && (c.contains('apcue') || c.contains('portrait')); }
+  private toCaption(text: string, kind: string, fromBanner: boolean) {
+    const now = performance.now(); if (now - this.flT < 600 && (this.flBn || !fromBanner)) return;   // (the event and the banner of one moment: the banner's words win)
+    if (this.storyFlash?.(text, kind)) { this.flT = now; this.flBn = fromBanner; }
+  }
+  banner(text: string, kind: 'good' | 'bad' | 'chaos' | 'info' = 'info') { if (!this.enabled) return; if (this.isLive() && isStory(text, kind)) this.toCaption(text, kind, true); const b = this.bannerEl; b.textContent = text; b.className = 'show ' + kind; void b.offsetWidth; b.classList.add('pop'); this.bannerT = 2.2; }
   score(listeners: number, delta: number, why: string) {
     if (!this.enabled) return;
     const p: { n: string; d?: [string, string, number] } = { n: listeners > 0 || this.lastScore >= 0 ? fmt(listeners) : '\u2014', d: this.numNext?.d }; this.lastScore = listeners;

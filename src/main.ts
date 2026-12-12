@@ -431,7 +431,8 @@ function placeLaunch() {
   else if (!nag && nagAnim) { nagAnim.cancel(); nagAnim = null; }
   const apOn = !!ar; if (apOn !== apMode) { apMode = apOn; document.documentElement.classList.toggle('apcue', apOn); }
   (apron ||= new ApronCue()).update(ar, wait || paused);
-  (apLine ||= new ApronLine()).update(paused ? null : apLineR, performance.now());
+  if (!apLine) { const al = apLine = new ApronLine(); ui.storyFlash = (t, k) => al.flash(t, k); }   // (look round 21: story moments are said in the caption row while the ball is live)
+  apLine.update(paused ? null : apLineR, performance.now());
   // the rehearsal skip, beside the table (the margin left of the cabinet), while there is room for it
   let sk = 'off';
   if (live && g.rehearsal && !g.skipReh && !coarse && v.backglassW > 0) {
