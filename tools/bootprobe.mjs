@@ -12,7 +12,7 @@ const errs = [], cons = []; const rows = [];
 for (let i = 0; i < +N; i++) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H } }); const page = await ctx.newPage();
   page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') cons.push(m.text()); });
-  await page.addInitScript(() => { window.__lt = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__lt.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch {} });
+  await page.addInitScript(() => { window.__lt = []; window.__castB = []; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__lt.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch {} });
   const prof = process.env.PROF && i === 0 ? await ctx.newCDPSession(page) : null;
   if (prof) { await prof.send('Profiler.enable'); await prof.send('Profiler.setSamplingInterval', { interval: 500 }); await prof.send('Profiler.start'); }
   const t0 = Date.now();
@@ -31,12 +31,13 @@ for (let i = 0; i < +N; i++) {
   if (prof) await top('boot');
   const r = await page.evaluate(() => ({ boot: window.__boot, scene: window.__sceneT, nav: performance.getEntriesByType('navigation')[0]?.loadEventEnd | 0, lt: window.__lt.slice() }));
   // Space on the title: time to state 'play' and to the next 3 drawn frames
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(+(process.env.SPW || 1500));   // (SPW: ms on the title before Space)
   if (prof) await prof.send('Profiler.start');
   await page.evaluate(() => { window.__spT = performance.now(); }); await page.keyboard.press('Space');
   const sp = await page.evaluate(() => new Promise(res => { const t = window.__spT;
     let n = 0; const f = () => { const st = window.__b36?.state; if (st === 'play' && ++n >= 3) res({ ms: Math.round(performance.now() - t), st }); else if (performance.now() - t > 30000) res({ ms: -1, st }); else requestAnimationFrame(f); }; requestAnimationFrame(f); }));
   if (prof) { await page.waitForTimeout(1500); await top('space'); }
+  console.log('SZ', JSON.stringify(await page.evaluate(() => ({ sz: window.__sz, spT: window.__spT, crop: window.__crop, wq: window.__b36?.view?.warmQ?.length, castB: window.__castB, warmT: window.__warmT, warmDone: window.__sceneT?.warmDone }))));
   const lt2 = await page.evaluate(() => window.__lt.slice());
   rows.push({ wall, ...r, space: sp, ltAfter: lt2.filter(x => x[0] > r.boot.frame2).slice(0, 12) });
   console.log('RUN', i, JSON.stringify(rows.at(-1)));

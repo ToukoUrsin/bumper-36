@@ -10,7 +10,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const R = { errors: [], console: [], m: {} };
 for (const part of PARTS.split(',')) {
-  const [sz, qx = ''] = part.split('|'); const [w, h] = sz.split('x').map(Number); const tag = sz + (qx.match(/tier=(\w+)/)?.[1] ? '-' + qx.match(/tier=(\w+)/)[1] : '') + (qx.match(/aa=(\d)/) ? '-aa' + qx.match(/aa=(\d)/)[1] : '');
+  const [sz, qx = ''] = part.split('|'); const [w, h] = sz.split('x').map(Number); const tag = sz + (qx.match(/tier=(\w+)/)?.[1] ? '-' + qx.match(/tier=(\w+)/)[1] : '') + (qx.match(/aa=(\d)/) ? '-aa' + qx.match(/aa=(\d)/)[1] : '') + (qx.match(/pr=([\d.]+)/) ? '-pr' + qx.match(/pr=([\d.]+)/)[1] : '') + (process.env.LTAG || '');
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   page.on('pageerror', e => R.errors.push(tag + ' ' + String(e))); page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') R.console.push(tag + ' ' + m.text()); });
   await page.goto('http://localhost:' + port + '/?show=ep1' + qx); await page.waitForFunction(() => window.__ready, null, { timeout: 60000 }); await sleep(1500);

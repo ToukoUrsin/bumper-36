@@ -61,7 +61,7 @@ function resize() {
   const de = document.documentElement; de.classList.toggle('portrait', portrait); de.classList.toggle('band', band); de.classList.toggle('slim', slim);
   de.style.setProperty('--bgw', (portrait ? w : bw) + 'px'); de.style.setProperty('--bgh', bh + 'px');
   de.style.setProperty('--ts', (portrait ? Math.min(bh / 300, w / 420) : band ? Math.min(bhFull / 158, w / 1300) : Math.min(h / 900, bw / 330)).toFixed(3));
-  v.backglassW = bw; view?.resize(w, h, bw, bh);
+  v.backglassW = bw; view?.resize(w, h, bw, bh, band ? Math.round(bhFull * 0.6) : bh);   // (look round 19: the play band's height, so Space resizes no canvas)
 }
 
 function attract() {
