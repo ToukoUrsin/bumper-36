@@ -278,7 +278,7 @@ export const SB_CAP = 3;
 /** 2 = must be seen (the story, stand-by balls, tilt, the dare and twist calls, the on-air switch, teaching hints, the gold run), 0 = a score notice, 1 = the rest (saves, jackpots, extra ball, combos: the ball and the counter show them too) */
 export function bnPri(text: string, kind: string): number {
   if (kind === 'chaos' || kind === 'bad') return 2;
-  if (/^(EXTRA BALL$|FREE BALL|SHOOT AGAIN|ONE MORE BALL|LAST BALL|ON THE AIR|BACK ON THE AIR|OFF THE AIR|THE CLOSING LINE|DARE MADE|DIRECTOR'S DARE|TWIST|STILL ON CUE|GOLD RUN|CRADLE|HOLD |REHEARSAL)/.test(text) || / RATTLES /.test(text)) return 2;
+  if (/^(EXTRA BALL$|MULTIBALL IS LIT|FREE BALL|SHOOT AGAIN|ONE MORE BALL|LAST BALL|ON THE AIR|BACK ON THE AIR|OFF THE AIR|THE CLOSING LINE|DARE MADE|DIRECTOR'S DARE|TWIST|STILL ON CUE|GOLD RUN|CRADLE|HOLD |REHEARSAL)/.test(text) || / RATTLES /.test(text)) return 2;
   if (/^(QUICK DRAW|BACK TO BACK|ROUND TRIP) /.test(text)) return 1;
   if (/^(BALL \d|BALL SEARCH|FOOTSTEPS|SPONSOR'S MINUTE|ON AIR BONUS|HURRY-UP|GALLOP|DARE: |SKILL SHOT|THE COWBELL STAYS LIT)/.test(text) || / \+[\d,]+$/.test(text) || / \u00b7 \d+ OF \d+$/.test(text)) return 0;
   return 1;
@@ -350,7 +350,13 @@ const MARK_SETTLE = 0.8;
 /** round 21: listeners a CLEAN SHOT pays (a red the player put on the air with a held, aimed shot and no help from the table); a clean cue pays 1,500 a step */
 const CLEAN_RED = 5000;
 /** round 22: the radius (m) of the dared red's target ring on a first show's first ball (the red's face is 0.03 m wide) */
-const DARE_ZONE = 0.07;
+const DARE_ZONE = 0.13;   // round 23: 0.13 (was 0.07): tools/dare-sweep.mjs, 24 first shows per bot and episode (judge 39/48 own in 90 s, was 36/48; flail 29/48, was 26/48)
+/** round 23: how far (m) the ring's centre sits in front of the dared red, toward the flippers (Game.ringPos) */
+const DARE_SHIFT = 0.03;
+/** round 23: the wrong sound plays alone for COVER_BEAT s before the cast covers it; the game readies the cover COVER_WAKE s ahead (Game.wrongBeat) */
+const COVER_BEAT = 0.55, COVER_WAKE = 0.2;
+/** round 23: rule cards held while a ball is live and shown when it goes down (Game.heldTick) */
+const HOLD_EV = /^(MULTIBALL IS LIT|EXTRA BALL IS LIT|CENTRE POST UP|DIRECTOR'S MARK$)/;
 /** round 20: assists fade. A first show saves each new ball FIRST_SAVE s, 12.5 s less per story on the air, never under FIRST_SAVE_MIN; a new scene adds
  *  SCENE_SAVE s, halved per story. A later show saves each new ball LATER_SAVE s (round 21; BALL_SAVE before, was 10) and each outlane kicker relights itself once a ball, LATER_RELIGHT s after it fired */
 const BALL_SAVE = 20; const LATER_SAVE = 30; const FIRST_SAVE = 45; const FIRST_SAVE_MIN = 20; const SCENE_SAVE = 20; const KICK_RELIGHT = 4; const LATER_RELIGHT = 8;
@@ -503,6 +509,12 @@ export class Game {
   // ---------------- clock helpers ----------------
   wait(s: number) { return new Promise<void>(r => this.timers.push({ at: this.gt + s, fn: r })); }
   later(s: number, fn: () => void) { this.timers.push({ at: this.gt + s, fn }); }
+  /** round 23: resolves when the audio clock reaches t (polled every 4 ms, so a slow frame does not stretch it; a suspended context waits, as the
+   *  game does on pause), or at the latest when the game clock has run the same span plus 0.25 s (no audio clock: a blocked context, the bots' stub) */
+  untilAudio(t: number) {
+    const span = Math.max(0, t - this.audio.now);
+    return Promise.race([this.wait(span + 0.25), new Promise<void>(r => { const f = () => { if (this.audio.now >= t || this.over) r(); else setTimeout(f, 4); }; f(); })]);
+  }
   /** resolves once a ball is on the playfield (not in the plunger lane, not between balls) */
   async ballReady() { while (!this.ballInPlay() && !this.over && !this.endedEarly) await this.wait(0.1); }
   propOf(id: string) { return this.props.find(p => p.id === id); }
@@ -840,7 +852,7 @@ export class Game {
     { const gw = DEFAULT_PARAMS.gravity * (this.firstShow && this.live && !this.attractMode ? this.firstGrav : 1); if (this.sim.p.gravity !== gw) this.sim.p.gravity = gw; }
     if (!this.started || this.paused) return;
     const dt = Math.min(0.05, dtReal);
-    this.gt += dt; this.evFlush();
+    this.gt += dt; this.evFlush(); this.heldTick();
     if (this.plungerHeld) this.plungerPull = Math.min(1, this.plungerPull + dt * 1.1);
     this.sim.plungerPull = this.plungerPull;
     // a short slow-motion while a cradled ball rolls down the flipper toward the shot guide's ring
@@ -1068,7 +1080,7 @@ export class Game {
   private magnetTick() {
     const m = this.magnet;
     if (m) { const b = this.sim.balls.find(x => x.id === m.id); if (!b || !b.live || this.gt - m.t0 > MAGNET_HOLD || !this.magnetProp()) { this.magnet = null; return; } const d = Math.hypot(m.tx - m.x, m.ty - m.y), s = Math.min(d, MAGNET_SLIDE * DT); if (d > 1e-6) { m.x += (m.tx - m.x) / d * s; m.y += (m.ty - m.y) / d * s; } b.x = m.x; b.y = m.y; b.vx = 0; b.vy = 0;
-      if (!m.lit && this.gt - m.t0 >= MARK_SETTLE) { m.lit = true; this.audio.chime(m.side ? 784 : 659, 0.18); this.flash.set('mark:' + (m.side ? 'R' : 'L'), 1.5); this.bn("DIRECTOR'S MARK \u00b7 " + (m.side ? 'RIGHT' : 'LEFT') + ' FLIPPER', 'chaos'); }
+      if (!m.lit && this.gt - m.t0 >= MARK_SETTLE) { m.lit = true; this.audio.chime(m.side ? 784 : 659, 0.18); this.flash.set('mark:' + (m.side ? 'R' : 'L'), 1.5); this.bn("DIRECTOR'S MARK \u00b7 " + (m.side ? 'RIGHT' : 'LEFT') + ' FLIPPER', 'info'); }
       return; }
     if (this.gt - this.magnetT < MAGNET_GAP) return; const p = this.magnetProp(); if (!p) return; const o = this.objOfProp(p); if (!o) return;
     for (const b of this.sim.balls) { if (!b.live || b.inLane || b.vy > 0) continue;
@@ -1119,7 +1131,7 @@ export class Game {
     if (this.dareProp) {
       const o = this.objOfProp(this.dareProp)!;
       if (this.flags.has(o.toy!)) { const h = [...this.redHits].reverse().find(x => x[1] === this.dareProp); this.dareOwn = !!h && h[4] === 1 && this.gt - this.guidedT > 2.5; this.storyDareLog.push([this.dareProp, +(this.dareT0 - this.airT0).toFixed(1), +(this.gt - this.dareT0).toFixed(1)]); this.dareProp = ''; this.dareDoneT = this.gt; return; }
-      if (c && !c.done && !c.st.pre && !c.st.demo && c.st.prop !== this.dareProp && !c.armed.includes(this.dareProp)) c.armed.push(this.dareProp);
+      if (c && !c.done && !c.st.pre && !c.st.demo && c.st.prop !== this.dareProp && !c.armed.includes(this.dareProp)) { c.armed.push(this.dareProp); void this.audio.load('audio/sfx/' + this.dareProp + '.mp3'); }
       if (Math.floor(this.gt * 4) % 2 === 0) this.flash.set('arrow:' + o.id, 1);
       return;
     }
@@ -1132,8 +1144,8 @@ export class Game {
     const p = order.find(q => { const o = this.objOfProp(q); return !!o && !this.flags.has(o.toy!); }); if (!p) { this.dareOn = false; return; }
     const o = this.objOfProp(p)!; this.dareProp = p; this.dareT0 = this.gt; this.dareN++;
     const what = this.redWhat(o);
-    this.bn("DIRECTOR'S DARE: " + o.label + ' \u00b7 ' + (this.helpBall ? 'FLIP THE BALL AT IT' : 'CATCH THE BALL, THEN FLIP IT AT IT') + ' TO PUT ' + what + ' ON THE AIR', 'chaos');
-    this.ev("THE DIRECTOR DARES YOU: " + o.label, (this.helpBall ? 'A flipper shot straight at the flashing red ' : 'A held ball flipped straight at the flashing red ') + o.label + ' puts ' + what.toLowerCase() + ' on the air', 'chaos');
+    this.bn("DIRECTOR'S DARE: " + o.label + ' \u00b7 ' + (this.helpBall ? 'FLIP THE BALL AT IT' : 'CATCH THE BALL, THEN FLIP IT AT IT') + ' TO PUT ' + what + ' ON THE AIR', 'info');
+    this.ev("THE DIRECTOR DARES YOU: " + o.label, (this.helpBall ? 'A flipper shot straight at the flashing red ' : 'A held ball flipped straight at the flashing red ') + o.label + ' puts ' + what.toLowerCase() + ' on the air', 'info');
     this.audio.cueCall(); this.flash.set('arrow:' + o.id, 2);
     // his own recorded words where he has them ("Now the horses."), else his talkback "Stand by."
     const cw = callWords(p, o.label);
@@ -1145,11 +1157,11 @@ export class Game {
    *  flippers no longer turn the ball toward a dare, dareBend brings that back for tools/show-sim.mjs variants). The view draws the ring (dareRing) */
   /** every red that came true on the air: [s on the air, the player's own unhelped shot, through the dare's ring] (tools) */
   ownRedLog: [number, number, number][] = [];
-  dareZone = DARE_ZONE; dareBend = false; private zoneSimT = -99; private zoneT = -99; private zoneId = ''; dareZoneHits = 0;
+  dareZone = DARE_ZONE; dareShift = DARE_SHIFT; dareBend = false; private zoneSimT = -99; private zoneT = -99; private zoneId = ''; dareZoneHits = 0;
   private dareZoneTick() {
     if (!this.helpBall || !this.live || this.closing || this.zoneSimT === this.flipSimT || this.gt - this.flipShotT > this.firstShotSecs || this.touched) return;
     const c = this.active; if (!c || c.done || !c.armed.includes(this.dareProp)) return;
-    const o = this.objOfProp(this.dareProp); const p = o && this.objPos(o.id); if (!o || !p) return;
+    const o = this.objOfProp(this.dareProp); const p = o && this.ringPos(o.id); if (!o || !p) return;
     if (!this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < this.dareZone)) return;
     this.zoneSimT = this.flipSimT; this.zoneT = this.gt; this.zoneId = o.id; this.dareZoneHits++;
     this.dareAimSimT = this.flipSimT; this.flipLast = true; this.shotClean = true; this.onObject(o.id, 'zone');
@@ -1208,7 +1220,7 @@ export class Game {
     this.rattles++; this.rung.set(info.prop, this.gt); this.flash.set('arrow:' + info.id, 2);
     void this.audio.play('audio/sfx/' + info.prop + '.mp3', 'table', { gain: 0.35, segs: [[0, 0.35]] });
     // round 15: on the air the how-to banner shows once, in an episode's first show only (a jittery-human bot saw 6-10 stray rattles a show: the tap and the blinking arrow carry it after that)
-    if (this.gt - this.rattleT > (say ? 3 : 12) && (say || (this.firstShow && this.rattleBns++ < 1))) { this.rattleT = this.gt; this.bn(say || info.label + ' RATTLES \u00b7 ' + (this.flipRed() ? 'FLIP THE BALL STRAIGHT AT IT' : 'AIM A HELD BALL AT IT') + ' TO PUT ' + this.redWhat(info) + ' ON THE AIR', 'chaos'); }
+    if (this.gt - this.rattleT > (say ? 3 : 12) && (say || (this.firstShow && this.rattleBns++ < 1))) { this.rattleT = this.gt; this.bn(say || info.label + ' RATTLES \u00b7 ' + (this.flipRed() ? 'FLIP THE BALL STRAIGHT AT IT' : 'AIM A HELD BALL AT IT') + ' TO PUT ' + this.redWhat(info) + ' ON THE AIR', 'info'); }
   }
   /** round 15: an episode's first show takes a red on any straight flipper shot (as the rehearsal cowbell does); later shows want a held ball */
   // round 20 (a judge won the first show flipping at random): a red needs one aimed shot in every show (a held ball, flipped straight at it);
@@ -1410,7 +1422,7 @@ export class Game {
 
   view(v: ViewState) {
     v.guide = this.guide; (v as unknown as { shot: { id: string; n: number } | null }).shot = this.shotN ? { id: this.shotId, n: this.shotN } : null;
-    { const o = this.dareProp && this.firstShow && this.helpBall && this.live && this.active && !this.active.done && this.active.armed.includes(this.dareProp) ? this.objOfProp(this.dareProp) : null; const p = o ? this.objPos(o.id) : null; (v as unknown as { dareRing: { id: string; x: number; y: number; r: number } | null }).dareRing = o && p ? { id: o.id, x: p[0], y: p[1], r: this.dareZone } : null; } v.upPost = this.upPostK; v.cast = this.reaction ? { who: this.reaction.who, text: this.reaction.text, age: this.gt - this.reaction.t0, len: this.reaction.len } : null;
+    { const o = this.dareProp && this.firstShow && this.helpBall && this.live && this.active && !this.active.done && this.active.armed.includes(this.dareProp) ? this.objOfProp(this.dareProp) : null; const p = o ? this.ringPos(o.id) : null; (v as unknown as { dareRing: { id: string; x: number; y: number; r: number } | null }).dareRing = o && p ? { id: o.id, x: p[0], y: p[1], r: this.dareZone } : null; } v.upPost = this.upPostK; v.cast = this.reaction ? { who: this.reaction.who, text: this.reaction.text, age: this.gt - this.reaction.t0, len: this.reaction.len } : null;
     const c = this.active; v.cue = c && !c.done && c.objId ? { id: c.objId, armed: c.armed.map(p => { const o = this.objOfProp(p)!; return { id: o.id, rung: this.isRung(p), what: this.flags.has(o.toy!) ? 'adlib' : o.toy || 'adlib' }; }), frac: Math.max(0, 1 - c.t / c.T), secs: Math.max(0, c.T - c.t), rehearsal: !!c.st.pre } : null;
     v.balls = this.sim.balls.map(b => ({ id: b.id, x: b.x, y: b.y, vx: b.vx, vy: b.vy }));
     v.flip = this.sim.flippers.map(f => f.a); v.plunger = this.plungerPull;
@@ -1431,7 +1443,20 @@ export class Game {
   private lastDelta: { n: number; why: string; t: number } | null = null; private lastOut: { kind: 'hit' | 'wrong' | 'miss'; target: string; t: number } | null = null;
   private lineNow: { who: string; text: string; kind: 'line' | 'adlib' | 'director'; words: number[]; t0: number; len: number; mute: boolean } | null = null;
   private linePrev: { who: string; text: string } | null = null; sceneTitle = '';
-  ev(title: string, sub: string, kind: 'good' | 'bad' | 'chaos' | 'info') {
+  /** round 23 (look round 21: rules and hints sent while a ball is live are never shown): the ones that matter wait for the ball to go down */
+  private heldEv: { title: string; sub: string; kind: 'good' | 'bad' | 'chaos' | 'info' }[] = []; private heldEvT = -99;
+  private heldTick() {
+    if (!this.heldEv.length) return;
+    if (this.over || this.closing || this.endedEarly) { this.heldEv = []; return; }
+    if (this.gt - this.heldEvT < 2.5 || (this.live && this.ballInPlay())) return;
+    const h = this.heldEv.shift()!;
+    // a rule that stopped being true while it waited (the siren already shot, the extra ball already won) is dropped
+    if ((h.title === 'MULTIBALL IS LIT' && (!this.mbLit || this.multiball)) || (h.title === 'EXTRA BALL IS LIT' && !this.extraLit)) return;
+    this.heldEvT = this.gt; this.ev(h.title, h.sub, h.kind, true);
+    this.bn(h.title === "DIRECTOR'S MARK" ? 'HOLD ON THE MARK \u00b7 FLIP WHEN IT LIGHTS' : h.title, 'info');
+  }
+  ev(title: string, sub: string, kind: 'good' | 'bad' | 'chaos' | 'info', now = false) {
+    if (!now && HOLD_EV.test(title) && this.live && !this.closing && this.ballInPlay()) { this.heldEv = this.heldEv.filter(h => h.title !== title); this.heldEv.push({ title, sub, kind }); return; }
     // round 18: the first show on the air keeps its event card for the story and the ball (no score notices)
     if (this.firstShow && this.live && !this.closing && /^(SKILL SHOT|FOOTSTEPS|COMBO: |OUTLANE SAVE|SPONSOR BREAK|BALL SAVE OVER|RIDE|CENTRE POST|EXTRA BALL|TWIST)/.test(title)) return;
     // round 20: one slot per message. An event that goes out on the same frame as a banner stays off the screen (the banner says it);
@@ -1502,7 +1527,7 @@ export class Game {
   private altKey(st: Step) { if (!st.alt) return null; let best: string | null = null; for (const k of Object.keys(st.alt)) if (k.split('-').every(f => this.flags.has(f)) && (!best || k.length > best.length)) best = k; return best; }
   /** every recording played this show: no ad-lib is heard twice in one show */
   usedLines = new Set<string>();
-  async say(file: string, who: string, text: string, kind: 'line' | 'adlib' | 'director' = 'line', o: { keep?: number[][]; onLead?: () => void; mute?: boolean } = {}) {
+  async say(file: string, who: string, text: string, kind: 'line' | 'adlib' | 'director' = 'line', o: { keep?: number[][]; onLead?: () => void; mute?: boolean; when?: number } = {}) {
     if (kind === 'adlib' && this.usedLines.has(file)) return;
     this.usedLines.add(file);
     // the director's cut plays only the kept words of a long speech (cut on word boundaries from the alignment)
@@ -1510,7 +1535,9 @@ export class Game {
     // a line that has not downloaded within 0.7 s is not waited for: its caption plays alone, timed like the recording; a mute line is a caption only
     // a whole line plays from its speech start (t0), the origin of its word times, so the highlighted word is the one being said
     const al = (ALIGN as any)[cap]; const from = !tr && al?.w ? al.t0 || 0 : 0;
-    const p = o.mute ? null : await this.audio.play('audio/lines/' + file + '.mp3', 'voice', { deadline: 0.7, segs: tr?.segs, offset: from }); this.voiceP = p;
+    const p = o.mute ? null : await this.audio.play('audio/lines/' + file + '.mp3', 'voice', { deadline: 0.7, segs: tr?.segs, offset: from, when: o.when }); this.voiceP = p;
+    // round 23: a cover scheduled on the audio clock (Game.wrongBeat): its caption and word times start with its sound
+    if (p && o.when != null && (p.at ?? 0) > this.audio.now + 0.005) await this.untilAudio(p.at!);
     if (kind === 'adlib' && this.coverHitAt >= 0) { if (p?.first != null) this.coverLog.push(p.first - this.coverHitAt); this.coverHitAt = -1; }
     this.ui.line(who, tr ? tr.text : text, cap, kind); this.nagShown = false; if (kind === 'adlib') this.adlibs++;
     const span = al ? al.t1 - from + 0.3 : 0;
@@ -1584,6 +1611,8 @@ export class Game {
     if (this.endedEarly || this.over) return Promise.resolve({ outcome: 'abort' });
     const info = this.objOfProp(st.prop!);
     const armed = st.demo ? [st.prop!] : this.armFor(st); this.cueN++; this.demoDrop = false;
+    // round 23 (cover-browser: a wrong sound that was not decoded yet started up to 470 ms late): every lit red's own sound is decoded while the cue is lit
+    for (const p of armed) void this.audio.load('audio/sfx/' + p + '.mp3');
     const WHAT: Record<string, string> = { cow: 'THE COW', storm: 'THE STORM', horse: 'THE HORSE' };
     const toyHint = armed.map(p => { const o = this.objOfProp(p)!; return o.label + ' \u2192 ' + (this.flags.has(o.toy!) ? 'AD-LIB' : WHAT[o.toy!] || 'AD-LIB'); });
     return new Promise<{ outcome: 'hit' | 'wrong' | 'miss' | 'abort'; prop?: string; via?: string }>(res => {
@@ -1715,10 +1744,18 @@ export class Game {
     await this.wait(0.8);
   }
   /** the cast's cover for a wrong sound: its words go up on the playfield (view().reaction) and the table ducks under it */
-  private async cover(file: string, who: string, text: string) {
+  private async cover(file: string, who: string, text: string, when?: number) {
     const al = (ALIGN as any)[file]; const len = al ? al.t1 - al.t0 + 0.8 : 1 + text.split(/\s+/).length * 0.33;
     this.reaction = { who, text, t0: this.gt, len }; this.audio.coverDuck(true);
-    try { await this.say(file, who, text, 'adlib'); } finally { this.audio.coverDuck(false); if (this.reaction?.text === text) this.reaction = null; }
+    try { await this.say(file, who, text, 'adlib', { when }); } finally { this.audio.coverDuck(false); if (this.reaction?.text === text) this.reaction = null; }
+  }
+  /** round 23 (the cover measured in Chromium with real Web Audio: 811 / 906 ms median on software GL, because the beat ran on the game clock and
+   *  so on frames): the wrong sound goes out, and the cast's cover is due COVER_BEAT s after it starts (or when a shorter sound ends), on the audio clock.
+   *  Returns that audio-clock time; the game wakes COVER_WAKE s before it and the cover line is scheduled to start on it to the sample */
+  private async wrongBeat(prop: string) {
+    const p = await this.audio.play('audio/sfx/' + prop + '.mp3', 'onair');
+    const beat = p ? (p.at ?? this.audio.now) + Math.min(p.dur, COVER_BEAT) : this.audio.now;
+    await this.untilAudio(beat - COVER_WAKE); return beat;
   }
   private async resolveCue(st: Step, r: { outcome: string; prop?: string; via?: string }) {
     const info = this.objOfProp(st.prop!);
@@ -1752,11 +1789,11 @@ export class Game {
       await this.wait(Math.min(s ? s.dur : 1, 1.6));
     } else if (r.outcome === 'wrong' && st.demo) {
       // the rehearsal demo: the cowbell goes out, the cow walks on, a cast member covers (no score; the cow is led off before air)
-      await this.audio.play('audio/sfx/' + st.prop + '.mp3', 'onair').then(p => p && this.wait(Math.min(p.dur, 0.55)));
+      const beat = await this.wrongBeat(st.prop!);
       const winfo = this.objOfProp(st.prop!); if (winfo?.toy && winfo.toy !== 'fire') this.comeTrue(winfo.toy, winfo.label); this.demoAt = this.gt;
       // round 18: the bell the player just rang is the first red on the air too (the cow is led off before the air)
       this.keepCowbell = this.demoKeep;
-      await this.cover(st.demo.file, st.demo.who, st.demo.text);
+      await this.cover(st.demo.file, st.demo.who, st.demo.text, beat);
     } else if (r.outcome === 'wrong') {
       // a wrong sound is always the player's choice now (an aimed shot at a lit red), so it breaks the run; the 'bounce' branch is kept for saved shows
       if (!st.pre && this.live && !this.closing && info) this.second = { id: info.id, st, until: this.gt + SECOND_SECS };
@@ -1765,7 +1802,7 @@ export class Game {
       // the cast covers live: an ad-lib stretch where every bumper and target pays
       if (this.live && !this.closing) { this.adlibT = this.gt + ADLIB_SECS; this.later(0.8, () => this.ev('AD-LIB', 'The cast is covering: every bumper and target pays ' + ADLIB_PAY + ' for ' + ADLIB_SECS + ' s', 'good')); }
       // the cast comes in over the tail of the wrong sound, like a real cover
-      await this.audio.play('audio/sfx/' + r.prop + '.mp3', 'onair').then(p => p && this.wait(Math.min(p.dur, 0.55)));
+      const beat = await this.wrongBeat(r.prop!);
       const toy = winfo?.toy;
       const flag = w?.flag || (toy && toy !== 'fire' ? toy : undefined);
       // the wild ending credits the stories taken on purpose: straight off a flipper, no bumper or sling on the way
@@ -1777,12 +1814,12 @@ export class Game {
       if (toy === 'fire') this.comeTrue('fire', winfo!.label, true);
       else if (flag) this.comeTrue(flag as any, winfo!.label, true);
       else { this.addListeners(-300, 'WRONG SOUND'); }
-      if (w && !this.usedLines.has('W_' + st.id + '_' + r.prop)) { await this.cover('W_' + st.id + '_' + r.prop, w.who, w.text); if (w.skip) this.skipLines += w.skip; }
+      if (w && !this.usedLines.has('W_' + st.id + '_' + r.prop)) { await this.cover('W_' + st.id + '_' + r.prop, w.who, w.text, beat); if (w.skip) this.skipLines += w.skip; }
       else {
         // a cover the cast has not used yet this show (either voice); none left: the moment passes in silence
         const g = (GENERIC as any)[r.prop!]; const first = this.sim.rng() < 0.5 ? 'JIM' : 'BESS';
         const who = g ? [first, first === 'JIM' ? 'BESS' : 'JIM'].find(k => !this.usedLines.has('G_' + r.prop + '_' + k)) : undefined;
-        if (who) await this.cover('G_' + r.prop + '_' + who, who, g[who]);
+        if (who) await this.cover('G_' + r.prop + '_' + who, who, g[who], beat);
       }
     } else {
       if (st.demo) { this.keepCowbell = true; this.bn('THE COWBELL STAYS LIT', 'info'); this.ev('THE COWBELL STAYS LIT', 'On the air it is the first red temptation: catch the ball, then flip it straight at the bell and the cow comes true', 'info'); this.status(); return; }
@@ -1956,6 +1993,11 @@ export class Game {
       if (Math.hypot(sx + u * dx - r[0], sy + u * dy - r[1]) < 0.035) return true;
     }
     return false;
+  }
+  /** round 23: the dare's ring sits dareShift m in front of the red, toward the flippers along its face's normal (a closer target for a first ball) */
+  private ringPos(id: string): [number, number] | null {
+    const t = this.sim.table.targets.find(q => q.id === id); const p = this.objPos(id); if (!p) return null;
+    return t ? [t.x + t.nx * this.dareShift, t.y + t.ny * this.dareShift] : p;
   }
   private objPos(id: string): [number, number] | null {
     const T = this.sim.table; const t = T.targets.find(q => q.id === id); if (t) return [t.x, t.y];

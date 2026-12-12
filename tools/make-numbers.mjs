@@ -21,6 +21,30 @@ const SIMS = [
   // scripted keys: sees the ball only on frames, acts 150-250 ms later, mistimed taps and holds), all in a first show
   ...['human', 'weak', 'judge'].map(b => ['tools/show-sim.mjs', '24', b, 'both']),
 ];
+// round 23 (judges: the cover figure was "simulated, stubbed audio, no baseline"): the cover measured in headless Chromium with real Web Audio
+// (tools/cover-browser.mjs; every test-out/cover-browser-<CB_PREFIX>*.json, default r23), and the judges' stranger from the screen (tools/judge-eye.mjs;
+// every test-out/judge-eye-*-<JE_PREFIX>*.json, default r23). MN_PART=browser writes only these two into numbers.json; a full run carries them over.
+const pct = (a, d = 1) => { const s = [...a].sort((x, y) => x - y); const at = p => s.length ? +s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(d) : null; return { n: s.length, med: at(0.5), p95: at(0.95), min: s.length ? s[0] : null, max: s.length ? s[s.length - 1] : null }; };
+function browserNumbers() {
+  const CBP = process.env.CB_PREFIX || 'r23', JEP = process.env.JE_PREFIX || 'r23';
+  const cbf = fs.readdirSync('test-out').filter(f => f.startsWith('cover-browser-' + CBP) && f.endsWith('.json')).sort(); const runs = cbf.map(f => J('test-out/' + f));
+  const rows = runs.flatMap(r => r.rows); const base = J('script/dead_air_baseline.json');
+  const coverBrowser = runs.length ? {
+    note: 'tools/cover-browser.mjs: headless Chromium (SwiftShader, software GL) on a 4-vCPU cloud machine, the test build (the public build plus its test hooks), real fetch, decoding and Web Audio playback, several pages at once, each playing a show of the full script (every line) at normal speed. On every lit cue the tool hits its lit red the way an aimed flip does (the game\'s own hit handler). hit = the audio clock in the same task as the hit; heard = the frame of the first sample louder than 0.02 (-34 dBFS) in the cover line\'s own output, seen by an AudioWorklet tapped onto that line\'s gain node. heardMs = heard - hit. beatMs = the designed pause: the wrong sound\'s start plus min(its length, 0.55 s), when the cover is due. overMs = heard - beat: what playback adds past the designed pause (the line\'s own lead-in included). The speaker\'s own output latency (ctx.outputLatency) is not in these and is the same for any audio.',
+    runs: runs.map((r, i) => ({ file: 'test-out/' + cbf[i], secs: r.secs, pages: r.pages, eps: r.eps || r.ep, shows: r.shows, covers: r.rows.length, hitsWithoutCover: r.hitsWithoutCover, errors: r.errors.length })),
+    ctx: runs[0].ctx, heardMs: pct(rows.map(x => x.heardMs)), beatMs: pct(rows.filter(x => x.beatMs != null).map(x => x.beatMs)), overMs: pct(rows.filter(x => x.overMs != null).map(x => x.overMs)), sfxStartMs: pct(rows.filter(x => x.sfxStartMs != null).map(x => x.sfxStartMs)),
+    byEp: Object.fromEntries([...new Set(rows.map(x => x.ep))].map(e => [e, pct(rows.filter(x => x.ep === e).map(x => x.heardMs))])),
+    baseline: { file: 'script/dead_air_baseline.json', measured: '2026-12-06, the first version of this entry (Live from Studio B)', metric: base.metric, baseline: base.baseline, n: base.n, meanMs: base.mean_baseline, medianMs: base.median_baseline, ttfbMeanMs: base.baseline_ttfb_mean, leadMeanMs: base.baseline_lead_mean },
+  } : null;
+  const jef = fs.readdirSync('test-out').filter(f => /^judge-eye-ep\d-/.test(f) && f.includes('-' + JEP) && f.endsWith('.json')).sort(); const jfs = jef.map(f => J('test-out/' + f)); const jr = jfs.flatMap(r => (r.reps || []).map(x => ({ ...x, airCap: r.airCap })));
+  const judgeEye = jr.length ? { note: 'tools/judge-eye.mjs: a first visit in Chromium (SwiftShader, 1280x720) played from screenshots of the table alone, each show stopped airCap s into the air. ownIn90 = shows where a red came true on the air from its own unhelped shot (no bent flip, no director\'s mark) inside the first 90 s on the air', files: jef, shows: jr.length, ownIn90: jr.filter(r => (r.ownRed || []).some(x => x[0] < 90 && x[1])).length, anyIn90: jr.filter(r => (r.ownRed || []).some(x => x[0] < 90)).length,
+    byEp: Object.fromEntries(['ep1', 'ep2'].map(e => { const R = jr.filter(r => r.ep === e); return [e, { shows: R.length, ownIn90: R.filter(r => (r.ownRed || []).some(x => x[0] < 90 && x[1])).length }]; })),
+    shotsPerSec: pct(jr.map(r => r.fps), 2), pageFps: pct(jr.map(r => r.rafFps)), ownAtSecs: jr.flatMap(r => (r.ownRed || []).filter(x => x[1]).map(x => x[0])).sort((a, b) => a - b), pageErrors: jfs.reduce((s, r) => s + (r.errors || []).length, 0) } : null;
+  return { coverBrowser, judgeEye };
+}
+// the credits card (src/data/proof.json) says the browser figure once there is one
+const cbProof = C => ({ n: C.heardMs.n, med: +(C.heardMs.med / 1000).toFixed(3), p95: +(C.heardMs.p95 / 1000).toFixed(3), max: +(C.heardMs.max / 1000).toFixed(3), shows: C.runs.reduce((s, r) => s + r.shows, 0), browser: true });
+if (PART === 'browser') { const nj = J('numbers.json'); const b = browserNumbers(); if (b.coverBrowser) { nj.voice.coverBrowser = b.coverBrowser; const pj = J('src/data/proof.json'); pj.voice.cover = cbProof(b.coverBrowser); fs.writeFileSync('src/data/proof.json', JSON.stringify(pj) + '\n'); } if (b.judgeEye) nj.bots.judgeEye = b.judgeEye; fs.writeFileSync('numbers.json', JSON.stringify(nj, null, 1) + '\n'); console.log(JSON.stringify({ coverBrowser: b.coverBrowser && { n: b.coverBrowser.heardMs.n, heard: b.coverBrowser.heardMs, over: b.coverBrowser.overMs }, judgeEye: b.judgeEye && { shows: b.judgeEye.shows, own: b.judgeEye.ownIn90, byEp: b.judgeEye.byEp } })); process.exit(0); }
 const SHARDS = { 1: SIMS.slice(0, 8), 2: SIMS.slice(8, 16), 3: SIMS.slice(16, 24), 4: SIMS.slice(24) };
 if (SHARDS[PART]) { await pool(SHARDS[PART].map(a => () => run('node', a)), 4); console.log('MN_PART ' + PART + ' done'); process.exit(0); }
 await run('node', ['tools/voice-proof.mjs']);
@@ -37,7 +61,8 @@ const voice = {
   cover: { ...qs(runsAll.flatMap(r => r.cover || [])), shows: runsAll.length },
   highlight: vp.highlight, lines: vp.lines, leadFromSpeechStart: vp.leadFromSpeechStart, waveformCheck: vp.waveformCheck,
 };
-fs.writeFileSync('src/data/proof.json', JSON.stringify({ voice: { cover: voice.cover, highlight: { words: vp.highlight.words, timestamps: vp.highlight.timestamps, even: vp.highlight.even }, lines: vp.lines } }) + '\n');
+const oldCB = (() => { try { return J('numbers.json').voice?.coverBrowser || null; } catch { return null; } })();
+fs.writeFileSync('src/data/proof.json', JSON.stringify({ voice: { cover: oldCB ? cbProof(oldCB) : voice.cover, highlight: { words: vp.highlight.words, timestamps: vp.highlight.timestamps, even: vp.highlight.even }, lines: vp.lines } }) + '\n');
 await run('npm', ['run', 'build']);
 // round 16: the public build ships no test hooks; its size and a scan for them come from it, then the test build (VITE_TEST=1) serves the browser tools
 const HOOKS = /__(b36|demo|crop|gpu|sceneT|perf|ready|boot|js)\b/g;
@@ -81,6 +106,6 @@ const numbers = {
   load: { mbit: load.mbit, rttMs: load.rttMs, runs: load.runs },
 };
 // (round 20: numbers.json "perf" is written by tools/perfnums.mjs; carried over here)
-try { const old = JSON.parse(fs.readFileSync('numbers.json', 'utf8')); if (old.perf) numbers.perf = old.perf; } catch {}
+try { const old = JSON.parse(fs.readFileSync('numbers.json', 'utf8')); if (old.perf) numbers.perf = old.perf; if (old.voice?.coverBrowser) numbers.voice.coverBrowser = old.voice.coverBrowser; if (old.bots?.judgeEye) numbers.bots.judgeEye = old.bots.judgeEye; } catch {}
 fs.writeFileSync('numbers.json', JSON.stringify(numbers, null, 1) + '\n');
 console.log(JSON.stringify({ build: numbers.build, tunnel: numbers.tunnelTest, stuck: [numbers.stuckScan.postDown.stuck, numbers.stuckScan.postUp.stuck] }));
