@@ -95,6 +95,7 @@ function startShow(resume?: SavedShow) {
   ui.enabled = true; ui.reset(); ui.scene('Uncle Sam\u2019s Forest Rangers \u00b7 ' + ep.title);
   game = new Game(audio, ui, ep, props, (Math.random() * 1e9) | 0);
   if (q.has('bot')) game.bot = true;
+  if (TEST && q.has('nosp')) game.setPieces = false;   // (round F: tools/perf-d.mjs A/B of the engine without the first show's set pieces)
   // round 24: the hero moment's hook for the view (look): every story that lands, with its red's table position (Game.onStoryLanded, Game.slowFor)
   game.onStoryLanded = e => { window.dispatchEvent(new CustomEvent('b36:storyLanded', { detail: e })); const k = e.toy === 'fire' ? 'truck' : e.toy; if (k === 'cow' || k === 'horse' || k === 'truck' || k === 'storm') view.castAct(k); };
   game.onFinalShot = e => { if (e.hit) view.hero(e.x, e.y); };

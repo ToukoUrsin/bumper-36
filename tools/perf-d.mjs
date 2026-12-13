@@ -9,6 +9,9 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 const rd = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 const cg = () => { const o = {}; for (const l of rd('/sys/fs/cgroup/cpu.stat').split('\n')) { const [k, v] = l.split(' '); if (k) o[k] = +v; } return o; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** round F: CPU seconds used so far by every browser process (utime + stime from /proc, 100 ticks a second): over a sample, cores = CPU s / wall s */
+const browserCpu = () => { let t = 0; for (const p of fs.readdirSync('/proc')) { if (!/^\d+$/.test(p)) continue; try { const s = fs.readFileSync('/proc/' + p + '/stat', 'utf8'); const comm = s.slice(s.indexOf('(') + 1, s.lastIndexOf(')')); if (!/chrom|headless/i.test(comm)) continue; const f = s.slice(s.lastIndexOf(')') + 2).split(' '); t += (+f[11] + +f[12]) / 100; } catch { /* gone */ } } return t; };
+const cpuOf = async (fn) => { const c0 = browserCpu(), w0 = Date.now(); const r = await fn(); r.cores = +((browserCpu() - c0) / ((Date.now() - w0) / 1000)).toFixed(2); return r; };
 fs.mkdirSync('test-out/perf-d', { recursive: true }); const all = [];
 for (const item of LIST.split(',')) {
   const [sited, qs = ''] = item.split('?'); const SITE = path.resolve(sited); const tag = (path.basename(sited) + (qs ? '-' + qs : '')).replace(/[^a-z0-9-]+/gi, '_');
@@ -19,16 +22,16 @@ for (const item of LIST.split(',')) {
   const sample = secs => page.evaluate(secs => new Promise(r => { const v = window.__b36.view; const ts = [], ra = []; let dl = v.draws, t0 = 0;
     const f = t => { t0 ||= t; ra.push(t); if (v.draws !== dl) { dl = v.draws; ts.push(t); } if (t - t0 < secs * 1000) requestAnimationFrame(f); else {
       const st = a => { const iv = a.slice(1).map((t, i) => t - a[i]).sort((x, y) => x - y); if (!iv.length) return null; const q = p => +iv[Math.min(iv.length - 1, Math.floor(p * iv.length))].toFixed(1); return { fps: +(1000 * iv.length / (a.at(-1) - a[0])).toFixed(1), meanMs: +((a.at(-1) - a[0]) / iv.length).toFixed(1), p50: q(0.5), p90: q(0.9), max: Math.round(iv.at(-1)), over100: iv.filter(x => x > 100).length, n: iv.length }; };
-      r({ table: st(ts), page: st(ra), sc: v.scStats ? { ...v.scStats } : null, scWhy: window.__scWhy || null, perf: window.__perf, balls: window.__b36.game?.sim?.balls?.length ?? 0 }); } };
+      r({ table: st(ts), page: st(ra), sc: v.scStats ? { ...v.scStats } : null, scWhy: window.__scWhy || null, perf: window.__perf, balls: window.__b36.game?.sim?.balls?.length ?? 0, flags: [...(window.__b36.game?.flags || [])], mb: !!window.__b36.game?.multiball, hold: !!v.titleHold }); } };   // (round F: what was on the table during the sample)
     requestAnimationFrame(f); }), secs);
   const R = { build: item };
   try {
-    await page.goto('http://127.0.0.1:' + port + '/?show=ep1' + (qs ? '&' + qs : '')); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 }); await sleep(7000);
-    let c0 = cg(); R.title = await sample(+SECS); let c1 = cg(); R.title.thr = +((c1.nr_throttled - c0.nr_throttled) / Math.max(1, c1.nr_periods - c0.nr_periods)).toFixed(2);
+    await page.goto('http://127.0.0.1:' + port + '/?show=ep1' + (qs ? '&' + qs : '')); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 }); await sleep(16000);   // (round F: 16 s, was 7: the held title (software GL) starts once its probe is done, about 10-15 s after ready)
+    let c0 = cg(); R.title = await cpuOf(() => sample(+SECS)); let c1 = cg(); R.title.thr = +((c1.nr_throttled - c0.nr_throttled) / Math.max(1, c1.nr_periods - c0.nr_periods)).toFixed(2);
     await page.screenshot({ path: 'test-out/perf-d/' + tag + '-title.png' });
     await page.keyboard.press('Space'); await sleep(500); await page.evaluate(() => { window.__b36.game.bot = true; window.__b36.game.skipRehearsal(); });
     await page.waitForFunction(() => document.documentElement.classList.contains('quiet'), null, { timeout: 40000 }).catch(() => {}); await sleep(2000);
-    c0 = cg(); R.play = await sample(+SECS); c1 = cg(); R.play.thr = +((c1.nr_throttled - c0.nr_throttled) / Math.max(1, c1.nr_periods - c0.nr_periods)).toFixed(2);
+    c0 = cg(); R.play = await cpuOf(() => sample(+SECS)); c1 = cg(); R.play.thr = +((c1.nr_throttled - c0.nr_throttled) / Math.max(1, c1.nr_periods - c0.nr_periods)).toFixed(2);
     await page.screenshot({ path: 'test-out/perf-d/' + tag + '-play.png' });
     // the closing and the paper: every animation frame from the sign-off to 3 s after the paper
     await page.evaluate(() => { window.__fr = []; let last = performance.now(); const v = window.__b36.view; let d = v.draws; const f = t => { const nd = v.draws !== d; d = v.draws; window.__fr.push([Math.round(t), +(t - last).toFixed(1), window.__b36.state, window.__b36.game.finale?.phase || (window.__b36.game.closing ? 'close' : ''), nd ? 1 : 0]); last = t; if (window.__fr.length < 30000) requestAnimationFrame(f); }; requestAnimationFrame(f); window.__b36.game.signOffEarly(); });
