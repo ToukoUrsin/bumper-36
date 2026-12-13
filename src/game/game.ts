@@ -359,7 +359,7 @@ const COVER_BEAT = 0.55, COVER_WAKE = 0.2;
  *  every ball (not only the first), and from CATCH_AT s on the air the director's catch: any flip that meets the ball is turned onto the dared red
  *  (the rehearsal's own cone, and sent straight at it if no path is found). A story from the ring, the mark or the catch is the player's flip but
  *  never a CLEAN SHOT (round 24, u13 j2): that takes a held ball flipped into a red with no help on */
-const CATCH_AT = 32, CATCH_HOLD = 12;
+const CATCH_AT = 16, CATCH_HOLD = 12;   // integration v2-17: 16 (was 32) so the first story lands inside 60 s of Space (rehearsal ~19 s)
 /** round 24 (quiet stretches over 5 s were a lit cue waiting in silence): after VAMP_AT s with no voice and no music on the air, the house organ vamps
  *  (the opening theme, low, looped) until the next line or the cue's end */
 const VAMP_AT = 3.5, VAMP_GAIN = 0.32;
@@ -372,6 +372,10 @@ const BALL_SAVE = 20; const LATER_SAVE = 30; const FIRST_SAVE = 45; const FIRST_
 export const LAUNCH_HOLD = 2;
 /** extra seconds on every cue clock in a player's first show of a session (the called target is hard to reach in 15 s the first time) */
 const FIRST_SHOW_EXTRA = 5;
+/** integration v2-17 (u13: "FIRST SHOW · 3 MIN" ran 4-4.5 min): an episode's first show (not EVERY LINE) is on the station clock: Space to the paper in
+ *  FIRST_SHOW_SECS game seconds. When what is left of the clock is the closing (its sign-off, the gold run and the paper), the station cuts to the closing line,
+ *  wherever the script is; the paper then counts the cues the show reached, so a cut never costs the ending */
+export const FIRST_SHOW_SECS = 174;
 /** the rehearsal ball waits for the player: the director calls for it after REH_NAG s in the lane, and it goes in by itself after REH_AUTO s */
 export const REH_NAG = 3, REH_AUTO = 6;   // round 21: were 6 and 15 (the cow within ~20 s of Space)
 export const LATER_EXTRA = 3;
@@ -539,7 +543,21 @@ export class Game {
     return Promise.race([this.wait(span + 0.25), new Promise<void>(r => { const f = () => { if (this.audio.now >= t || this.over) r(); else setTimeout(f, 4); }; f(); })]);
   }
   /** resolves once a ball is on the playfield (not in the plunger lane, not between balls) */
-  async ballReady() { while (!this.ballInPlay() && !this.over && !this.endedEarly) await this.wait(0.1); }
+  async ballReady() { while (!this.ballInPlay() && !this.over && !this.endedEarly && !this.timeCut) await this.wait(0.1); }
+  /** integration v2-17: the first show's station clock (FIRST_SHOW_SECS); startGt is the game time at Space, timeCut is set when the clock sends the show to the closing */
+  startGt = -1; timeCut = false; timeCutAt = -1;
+  /** game seconds the closing takes from its first note to the paper (as closingLine works it out) */
+  closeSecs() { const i = this.ep.steps.findIndex(s => s.id === this.closeMusicId); if (i < 0) return 30;
+    const lines = this.ep.steps.slice(i + 1).filter(s => (s.k === 'line' || (s.k === 'flagline' && this.flags.has(s.flag!))) && !s.cut && !this.skipDc(s));
+    const signLen = lines.reduce((a, s) => a + this.lineSecs(s) + 0.15, 0); return Math.min(30, Math.max(22, 4.5 + signLen + 2.5)) + 1.4 + 0.6; }
+  private clockTick() {
+    if (!this.firstShow || this.everyLine || this.attractMode || this.startGt < 0 || !this.live || this.closing || this.over || this.endedEarly || this.timeCut) return;
+    if (this.gt - this.startGt < FIRST_SHOW_SECS - this.closeSecs()) return;
+    this.timeCut = true; this.timeCutAt = this.gt - this.startGt; this.signOffStep = this.stepId; this.skipLines = 0;
+    if (this.voiceP) this.audio.fadeOut(this.voiceP as any, 0.4); this.cutLine?.();
+    if (this.active) this.endCue('abort');
+    this.ev("THAT'S OUR TIME", 'Three minutes on the station clock: straight to the closing line', 'info');
+  }
   propOf(id: string) { return this.props.find(p => p.id === id); }
   objOfProp(prop: string) { return this.props.find(p => plays(p, prop)); }
 
@@ -557,7 +575,7 @@ export class Game {
   }
   start() {
     // the first ball is the player's to plunge (the skill shot): it only goes in by itself after FIRST_IDLE s untouched
-    this.started = true; this.serve(); this.firstIdle = true; this.status(); clearShow();
+    this.started = true; this.startGt = this.gt; this.timeCut = false; this.timeCutAt = -1; this.serve(); this.firstIdle = true; this.status(); clearShow();
     this.ui.score(0, 0, '');
     void this.runShow(0);
   }
@@ -908,7 +926,8 @@ export class Game {
     if (this.plungeNag && (!this.sim.ballOnPlunger() || this.plungerHeld || !rehWait)) this.plungeNag = false;
     // cue clock
     const c = this.active;
-    if (c && !c.done && this.endedEarly) this.endCue('abort');
+    this.clockTick();
+    if (c && !c.done && (this.endedEarly || this.timeCut)) this.endCue('abort');
     if (this.ballInPlay()) this.playT += dt; else this.playT = 0;
     if (c && !c.done) {
       // round 16: the clock waits while no ball is in play and for launchHold s after one reaches the playfield
@@ -1389,7 +1408,7 @@ export class Game {
     // the dare's counters start again from zero after a reload: its progress so far is carried in its base
     if (s.dare) { const { prog, ...d } = s.dare; this.dare = { ...d, t0: this.gt + d.t0 }; if (d.id !== 'nodrain') this.dare.base = this.dareCount(d.id) - (prog || 0); } if (s.dareLog) this.dareLog = s.dareLog; if (s.twistLog) this.twistLog = s.twistLog; if (s.twistDone != null) this.twistDone = s.twistDone;
     if (s.twist) this.twist = { ...s.twist, t0: this.gt + s.twist.t0 };
-    this.airT0 = this.gt - s.air; this.serve(); this.firstIdle = true; this.raisePost(15);
+    this.airT0 = this.gt - s.air; this.startGt = this.airT0 - 20; this.serve(); this.firstIdle = true; this.raisePost(15);
     this.ui.onAir(true); this.ui.score(this.listeners, 0, ''); if (s.scene) this.ui.scene(s.scene);
     this.bn('BACK ON THE AIR', 'good'); this.ev('BACK ON THE AIR', 'The show picks up after the last cue', 'good'); this.status();
     if (!this.firstShow) this.later(6, () => { if (this.live && !this.over && !this.closing && !this.dare) this.dareStart(); });   // round 21: a resumed first show stays a first show (no show dare)
@@ -1655,7 +1674,7 @@ export class Game {
   /** stand by: the cue lights for the last seconds of the line it follows, so a quick shot lands right on the word */
   private earlyCue: { id: string; tok: number; p: Promise<{ r: { outcome: 'hit' | 'wrong' | 'miss' | 'abort'; prop?: string; via?: string }; done: boolean }> } | null = null;
   private armEarly(st: Step, tok: number) {
-    if (tok !== this.runToken || this.over || this.endedEarly || this.active || !this.live || this.rehearsal || !this.ballInPlay()) return;
+    if (tok !== this.runToken || this.over || this.endedEarly || this.timeCut || this.active || !this.live || this.rehearsal || !this.ballInPlay()) return;
     const p = this.runCue(st, CUE_LEAD).then(async r => {
       // a hit pays and sounds at once, over the tail of the line; a wrong sound interrupts the line (the cast stops and covers, live)
       if (r.outcome === 'hit' && tok === this.runToken) { await this.resolveCue(st, r); return { r, done: true }; }
@@ -1666,7 +1685,7 @@ export class Game {
   }
   private runCue(st: Step, lead = 0): Promise<{ outcome: 'hit' | 'wrong' | 'miss' | 'abort'; prop?: string; via?: string }> {
     // the last ball may drain while a line before this cue plays: the station is already cutting to the closing
-    if (this.endedEarly || this.over) return Promise.resolve({ outcome: 'abort' });
+    if (this.endedEarly || this.timeCut || this.over) return Promise.resolve({ outcome: 'abort' });
     const info = this.objOfProp(st.prop!);
     const armed = st.demo ? [st.prop!] : this.armFor(st); this.cueN++; this.demoDrop = false;
     // round 23 (cover-browser: a wrong sound that was not decoded yet started up to 470 ms late): every lit red's own sound is decoded while the cue is lit
@@ -1747,7 +1766,7 @@ export class Game {
       if (tok !== this.runToken || this.over) return;
       const st = steps[i]; this.stepIdx = i; this.stepId = st.id; const stepT0 = this.gt; const pk = st.pre ? 'rehearsal' : st.k;
       try {
-      if (this.endedEarly && st.id !== this.closeMusicId && st.id !== this.closeId) continue;
+      if ((this.endedEarly || this.timeCut) && st.id !== this.closeMusicId && st.id !== this.closeId) continue;
       if (st.pre && (this.live || this.skipReh)) continue;   // rehearsal steps never run once the show is on the air
       // nothing that needs eyes on the table starts while the ball sits in the plunger lane or is draining: cue calls and the switch to air wait for a ball in play
       const callsCue = st.k === 'cue' && !(st.flag && !this.flags.has(st.flag)) && !this.skipDc(st) && !(this.earlyCue && this.earlyCue.id === st.id);
@@ -2013,7 +2032,7 @@ export class Game {
     this.sim.flippers.forEach(f => { f.dead = true; f.pressed = false; });
     const key = ['cow', 'horse', 'storm'].filter(f => this.flags.has(f)).join('-');
     // the gallery keeps the ending the paper celebrated (great or wild); a flop unlocks the Rough Night, so every finished show finds one
-    const tin = { first: this.firstShow, both: this.both, maxDrains: this.firstShow ? drainCap(this.showCues(), this.firstAirDrains, FIRST_DRAIN_FLOOR) : drainCap(this.showCues(), this.airDrains), wrongShots: this.wrongShots, clean: this.clean, wrong: this.wrongs, missed: this.missed, endedEarly: this.endedEarly, flags: this.aimedStories, cues: this.showCues(), standby: this.standby, bestCombo: this.bestCombo, drains: this.drains };
+    const tin = { first: this.firstShow, both: this.both, maxDrains: this.firstShow ? drainCap(this.showCues(), this.firstAirDrains, FIRST_DRAIN_FLOOR) : drainCap(this.showCues(), this.airDrains), wrongShots: this.wrongShots, clean: this.clean, wrong: this.wrongs, missed: this.missed, endedEarly: this.endedEarly, flags: this.aimedStories, cues: this.timeCut ? Math.max(1, this.clean + this.wrongs + this.missed - this.both) : this.showCues(), standby: this.standby, bestCombo: this.bestCombo, drains: this.drains };
     const tier = endingTier(tin);
     const found = loadEndings(); const unlock = tier === 'flop' ? 'rough' : tier === 'good' ? null : key; if (unlock !== null && !found.includes(unlock)) { found.push(unlock); try { localStorage.setItem(SHOW.lsKey, JSON.stringify(found)); } catch { /* private mode */ } }
     await this.wait(this.finale ? 1.0 : 2.2);
