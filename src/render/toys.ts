@@ -19,6 +19,10 @@ const chromeTin = paint(0xf4f4f4, 'chrome', 1, 0.1);
 const glassTin = paint(0x2c4a5a, 'chrome', 0.9, 0.1);
 const horseBrown = paint(0x93501f, 'tin', 0.55, 0.3);
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xff3020, toneMapped: false });
+/** round G (tools/perf-sp.mjs: the toys were 45-95 thousand vertices each, about 230 thousand on the table with the set pieces out, for a 572 x 341 px
+ *  canvas on software GL): on software GL they are built with about a quarter of the facets (scene.ts calls toyDetail before making them) */
+let LOW = false; export function toyDetail(low: boolean) { LOW = low; }
+const segs = (n: number, min: number) => LOW ? Math.max(min, Math.round(n * 0.5)) : n;
 
 /** bake each child mesh's transform and merge the meshes of a group by material: one draw call per material */
 function rigid(g: THREE.Group): THREE.Group {
@@ -38,8 +42,8 @@ function rigid(g: THREE.Group): THREE.Group {
   for (const k of keep) if (k.parent !== g) g.add(k);
   return g;
 }
-const box = (w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0, r = 0) => { const m = new THREE.Mesh(r > 0 ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
-const cyl = (r0: number, r1: number, h: number, mat: THREE.Material, seg = 12) => new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat);
+const box = (w: number, h: number, d: number, mat: THREE.Material, x = 0, y = 0, z = 0, r = 0) => { const m = new THREE.Mesh(r > 0 ? new RoundedBoxGeometry(w, h, d, LOW ? 1 : 3, r) : new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
+const cyl = (r0: number, r1: number, h: number, mat: THREE.Material, seg = 12) => new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, segs(seg, 6)), mat);
 
 function windKey(s = 1): THREE.Group {
   const g = new THREE.Group();
@@ -54,20 +58,20 @@ export interface Toy { root: THREE.Group; legs: THREE.Object3D[]; key: THREE.Obj
 // rounded tin forms: pressed-tin bodies are ellipsoids and capsules with a crimped seam where the two halves meet
 const SEG = 20;
 /** an ellipsoid whose poles point along x (head to tail): the litho wraps around the barrel and runs along its length */
-const ell = (rx: number, ry: number, rz: number, mat: THREE.Material, x = 0, y = 0, z = 0) => { const g = new THREE.SphereGeometry(1, SEG, 14); g.rotateZ(Math.PI / 2); g.scale(rx, ry, rz); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); return m; };
-const ball = (r: number, mat: THREE.Material, x = 0, y = 0, z = 0, seg = 10) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.max(6, seg * 0.7 | 0)), mat); m.position.set(x, y, z); return m; };
+const ell = (rx: number, ry: number, rz: number, mat: THREE.Material, x = 0, y = 0, z = 0) => { const g = new THREE.SphereGeometry(1, segs(SEG, 8), segs(14, 6)); g.rotateZ(Math.PI / 2); g.scale(rx, ry, rz); const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); return m; };
+const ball = (r: number, mat: THREE.Material, x = 0, y = 0, z = 0, seg = 10) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, segs(seg, 5), Math.max(4, segs(seg, 5) * 0.7 | 0)), mat); m.position.set(x, y, z); return m; };
 /** the crimped seam along the spine and belly of a pressed-tin body (an ellipse ring in the xy plane) */
 const seam = (rx: number, ry: number, mat: THREE.Material, x = 0, y = 0, t = 0.0011) => {
-  const g = new THREE.TorusGeometry(1, 0.001, 5, 48), q = g.attributes.position as THREE.BufferAttribute;   // a unit ring, stretched to the ellipse
+  const g = new THREE.TorusGeometry(1, 0.001, segs(5, 3), segs(48, 10)), q = g.attributes.position as THREE.BufferAttribute;   // a unit ring, stretched to the ellipse
   for (let i = 0; i < q.count; i++) { const vx = q.getX(i), vy = q.getY(i), a = Math.atan2(vy, vx), rr = (Math.hypot(vx, vy) - 1) / 0.001 * t; q.setXYZ(i, Math.cos(a) * (rx + rr), Math.sin(a) * (ry + rr), q.getZ(i) / 0.001 * t); }
   g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.position.set(x, y, 0); return m; };
-const taper = (r0: number, r1: number, h: number, mat: THREE.Material, seg = 12) => new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat);
+const taper = (r0: number, r1: number, h: number, mat: THREE.Material, seg = 12) => new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, segs(seg, 6)), mat);
 const rivet = (mat: THREE.Material, x: number, y: number, z: number, r = 0.0011) => ball(r, mat, x, y, z, 6);
 /** a tapered tube swept along a curve in the xy plane (necks, tails, horns): radii run from the first point to the last,
  *  the ends closed with domes, zs squashes it across (a horse's neck is flat) */
 function sweep(pts: [number, number][], radii: number[], mat: THREE.Material, zs = 1, radial = 10) {
   const out: THREE.Mesh[] = []; const path = new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(x, y, 0)));
-  const T = 16, geo = new THREE.TubeGeometry(path, T, 1, radial, false), q = geo.attributes.position as THREE.BufferAttribute;
+  radial = segs(radial, 4); const T = segs(16, 8), geo = new THREE.TubeGeometry(path, T, 1, radial, false), q = geo.attributes.position as THREE.BufferAttribute;
   const rAt = (u: number) => { const f = u * (radii.length - 1), i = Math.min(radii.length - 2, Math.floor(f)), k = f - i; return radii[i] * (1 - k) + radii[i + 1] * k; };
   for (let i = 0; i <= T; i++) { const u = i / T, c = path.getPointAt(u), r = rAt(u); for (let j = 0; j <= radial; j++) { const n = i * (radial + 1) + j; q.setXYZ(n, c.x + (q.getX(n) - c.x) * r, c.y + (q.getY(n) - c.y) * r, (q.getZ(n) - c.z) * r); } }
   geo.computeVertexNormals(); out.push(new THREE.Mesh(geo, mat));
@@ -75,13 +79,13 @@ function sweep(pts: [number, number][], radii: number[], mat: THREE.Material, zs
   for (const m of out) m.scale.z = zs; return out;
 }
 /** a turned (lathed) part from a profile of [radius, height] pairs, standing on y */
-const lathe = (prof: [number, number][], mat: THREE.Material, seg = 16) => new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), seg), mat);
+const lathe = (prof: [number, number][], mat: THREE.Material, seg = 16) => new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), segs(seg, 6)), mat);
 /** a pressed-tin wheel: tyre, rolled rim, hub cap; built along y (the caller turns it onto its axle) */
 function tinWheel(r: number, w: number, tyre: THREE.Material, rim: THREE.Material, hub: THREE.Material, white = false): THREE.Group {
   const g = new THREE.Group(); g.add(taper(r, r, w, tyre, 20));
-  const t = new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, w * 0.42, 8, 24), tyre); t.rotation.x = Math.PI / 2; g.add(t);
-  if (white) for (const sd of [-1, 1]) { const ww = new THREE.Mesh(new THREE.TorusGeometry(r * 0.72, r * 0.11, 6, 24), creamTin); ww.rotation.x = Math.PI / 2; ww.position.y = sd * w * 0.5; g.add(ww); }
-  for (const sd of [-1, 1]) { const rm = new THREE.Mesh(new THREE.TorusGeometry(r * 0.5, r * 0.1, 6, 20), rim); rm.rotation.x = Math.PI / 2; rm.position.y = sd * w * 0.52; g.add(rm); const cap = ball(r * 0.34, hub, 0, sd * w * 0.5, 0, 10); cap.scale.y = 0.5; g.add(cap); }
+  const t = new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, w * 0.42, segs(8, 3), segs(24, 10)), tyre); t.rotation.x = Math.PI / 2; g.add(t);
+  if (white) for (const sd of [-1, 1]) { const ww = new THREE.Mesh(new THREE.TorusGeometry(r * 0.72, r * 0.11, segs(6, 3), segs(24, 10)), creamTin); ww.rotation.x = Math.PI / 2; ww.position.y = sd * w * 0.5; g.add(ww); }
+  for (const sd of [-1, 1]) { const rm = new THREE.Mesh(new THREE.TorusGeometry(r * 0.5, r * 0.1, segs(6, 3), segs(20, 10)), rim); rm.rotation.x = Math.PI / 2; rm.position.y = sd * w * 0.52; g.add(rm); const cap = ball(r * 0.34, hub, 0, sd * w * 0.5, 0, 10); cap.scale.y = 0.5; g.add(cap); }
   return rigid(g);
 }
 export function makeCow(): Toy {
@@ -101,7 +105,7 @@ export function makeCow(): Toy {
   }
   body.add(ell(0.0068, 0.0045, 0.0065, pinkTin, -0.005, 0.019, 0));                       // udder
   for (const [x, z] of [[-0.008, 0.0025], [-0.008, -0.0025], [-0.002, 0.0025], [-0.002, -0.0025]]) { const tt = taper(0.0009, 0.0007, 0.003, pinkTin, 6); tt.position.set(x, 0.0145, z); body.add(tt); }
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.0098, 0.0016, 6, 20), redTin); collar.rotation.y = Math.PI / 2; collar.rotation.x = 0.0; collar.position.set(0.024, 0.038, 0); collar.rotation.z = 0.35; body.add(collar);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.0098, 0.0016, segs(6, 3), segs(20, 10)), redTin); collar.rotation.y = Math.PI / 2; collar.rotation.x = 0.0; collar.position.set(0.024, 0.038, 0); collar.rotation.z = 0.35; body.add(collar);
   const bell = taper(0.0022, 0.0042, 0.0068, keyMat, 14); bell.position.set(0.027, 0.025, 0); body.add(bell); body.add(ball(0.0014, darkTin, 0.027, 0.0212, 0, 6));
   body.add(...sweep([[-0.025, 0.038], [-0.0305, 0.034], [-0.0325, 0.027], [-0.0325, 0.022]], [0.0011, 0.001, 0.0009, 0.0009], darkTin, 1, 6));
   body.add(ell(0.0028, 0.0042, 0.0028, darkTin, -0.0325, 0.0195, 0));                     // tail tuft
@@ -126,16 +130,16 @@ export function makeHorse(): Toy {
   body.add(...sweep([[0.011, 0.041], [0.018, 0.053], [0.025, 0.063], [0.03, 0.068]], [0.0082, 0.0066, 0.0054, 0.0048], horseBrown, 0.78, 12));   // an arched neck, flat across like a real one
   const head = ell(0.0118, 0.0058, 0.0052, mh, 0.034, 0.064, 0); head.rotation.z = -0.45; body.add(head);
   body.add(ball(0.0046, horseBrown, 0.0425, 0.0592, 0, 10));                                       // muzzle
-  const bridle = new THREE.Mesh(new THREE.TorusGeometry(0.0052, 0.0007, 5, 16), keyMat); bridle.rotation.y = Math.PI / 2; bridle.rotation.x = -0.45; bridle.position.set(0.039, 0.0618, 0); body.add(bridle);
+  const bridle = new THREE.Mesh(new THREE.TorusGeometry(0.0052, 0.0007, segs(5, 3), segs(16, 10)), keyMat); bridle.rotation.y = Math.PI / 2; bridle.rotation.x = -0.45; bridle.position.set(0.039, 0.0618, 0); body.add(bridle);
   for (const sd of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.0021, 0.0075, 8), horseBrown); ear.position.set(0.0285, 0.0735, sd * 0.0028); ear.rotation.x = sd * 0.2; body.add(ear);
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.0021, 0.0075, segs(8, 5)), horseBrown); ear.position.set(0.0285, 0.0735, sd * 0.0028); ear.rotation.x = sd * 0.2; body.add(ear);
     body.add(ball(0.0019, creamTin, 0.0355, 0.0685, sd * 0.0047, 8)); body.add(ball(0.0011, darkTin, 0.0368, 0.0688, sd * 0.0055, 6));
     body.add(rivet(keyMat, 0.012, 0.038, sd * 0.0086)); body.add(rivet(keyMat, -0.012, 0.038, sd * 0.0086));
   }
   for (let i = 0; i < 6; i++) body.add(ell(0.0034, 0.0026, 0.0018, darkTin, 0.0135 + i * 0.0035, 0.0565 + i * 0.0026, 0));   // mane, a row of pressed curls
   const saddle = ell(0.0085, 0.0034, 0.0098, redTin, -0.002, 0.0475, 0); body.add(saddle);
   body.add(seam(0.0086, 0.0035, keyMat, -0.002, 0.0478, 0.0006));
-  for (const sd of [-1, 1]) { const st = new THREE.Mesh(new THREE.TorusGeometry(0.0022, 0.0006, 4, 10), keyMat); st.position.set(-0.002, 0.031, sd * 0.0098); body.add(st); }
+  for (const sd of [-1, 1]) { const st = new THREE.Mesh(new THREE.TorusGeometry(0.0022, 0.0006, segs(4, 3), segs(10, 10)), keyMat); st.position.set(-0.002, 0.031, sd * 0.0098); body.add(st); }
   body.add(...sweep([[-0.021, 0.042], [-0.028, 0.042], [-0.033, 0.034], [-0.034, 0.022], [-0.031, 0.016]], [0.0017, 0.0024, 0.0031, 0.0033, 0.0022], darkTin, 0.7, 8));   // the tail: a pressed-tin plume, flaring and curling under
   rigid(body);
   const legs: THREE.Object3D[] = [];
@@ -145,7 +149,7 @@ export function makeHorse(): Toy {
   return { root, legs, key, body, extra: wheels, size: 0.128 };
 }
 /** a curved tin mudguard over a wheel (half a tube, open underneath) */
-function fender(r: number, w: number, mat: THREE.Material, x: number, y: number, z: number) { const g = new THREE.CylinderGeometry(r, r, w, 18, 1, true, -Math.PI / 2, Math.PI); const f = new THREE.Mesh(g, mat); f.rotation.x = Math.PI / 2; f.position.set(x, y, z); return f; }
+function fender(r: number, w: number, mat: THREE.Material, x: number, y: number, z: number) { const g = new THREE.CylinderGeometry(r, r, w, segs(18, 8), 1, true, -Math.PI / 2, Math.PI); const f = new THREE.Mesh(g, mat); f.rotation.x = Math.PI / 2; f.position.set(x, y, z); return f; }
 export function makeTruck(): Toy {
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
   const m = tinMat('truck');

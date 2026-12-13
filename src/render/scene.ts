@@ -21,7 +21,7 @@ import { gpuProbe } from './gpu.ts';
 import { Cast } from './cast.ts';
 import { sweep, chains, ringProf, ovalProf, wallProf, turned, type Prof } from './shapes.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { makeCar, makeCow, makeHorse, makeTruck, poseWalker, poseRocker, poseTruck, type Toy } from './toys.ts';
+import { makeCar, makeCow, makeHorse, makeTruck, poseWalker, poseRocker, poseTruck, toyDetail, type Toy } from './toys.ts';
 // look test knobs (URL): ?aa=1 FXAA-lite on mid/low, ?lod=-0.5 playfield mip bias, ?aniso=8 playfield anisotropy
 const KNOB = (() => { const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : ''); return { lod: q.has('lod') ? Number(q.get('lod')) : NaN, aniso: Number(q.get('aniso')) || 0 }; })();
 
@@ -97,6 +97,10 @@ const SHORT_NAMES: Record<string, string> = { 'MOTOR UP': 'REV', 'MOTOR STOP': '
 export const shortName = (label: string) => SHORT_NAMES[label] ?? label.split(/\s+/).pop() ?? label;
 /** round D: the static-layer cache (TableView.scDraw); ?nocache turns it off in the test build, for the A/B */
 const NOCACHE = TEST && new URLSearchParams(location.search).has('nocache');
+const SOFTRAIN = TEST && new URLSearchParams(location.search).has('fullrain');
+const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
+const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
+const NOFLAT = TEST && new URLSearchParams(location.search).has('noflat');   // (round G: the toys drawn part by part on software GL, for the A/B)
 /** round G: test-build knobs for the set-piece profile (tools/perf-sp.mjs): ?off=rain,mom,act,burst switches that part off */
 const OFF = new Set(TEST ? (new URLSearchParams(location.search).get('off') || '').split(',') : []);
 const SC_THRASH = 12, SC_STABLE = 12, SC_ZOOM = 0.06, SC_MX = 0.05, SC_MY = 0.22, SC_PROMOTE = 90, SC_SETTLE = 20;
@@ -195,7 +199,7 @@ export class TableView {
     this.build(); marks.build = performance.now() - T0;
     // the shot guide and the up-post exist from the start (hidden), so the tier's materials and the warm-up compile cover them
     this.updateGuide({ guide: { x: 0, y: 0.2, tx: 0, ty: 0.5, on: 1 } } as ViewState, 0); if (this.guideObj) this.guideObj.root.visible = false; this.updateUpPost({ upPost: 0 } as ViewState);
-    this.cow = makeCow(); this.horse = makeHorse(); this.truck = makeTruck(); this.car = makeCar();
+    toyDetail(softGLHint() && !TOYFULL); this.cow = makeCow(); this.horse = makeHorse(); this.truck = makeTruck(); this.car = makeCar();
     for (const [t, nm] of [[this.cow, 'cow'], [this.horse, 'horse'], [this.truck, 'truck'], [this.car, 'car']] as const) { t.root.name ||= nm; t.root.visible = false; this.group.add(t.root); t.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = tier === 'high'; } }); }
     const bt = new THREE.CanvasTexture(burstCanvas());
     for (let i = 0; i < 14; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bt, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })); sp.visible = false; sp.renderOrder = 8; this.group.add(sp); this.bursts.push({ sp, age: 9, dur: 0.4, size: 0.05, k: 1 }); }
@@ -394,13 +398,13 @@ export class TableView {
         '#ifdef LOW\n float s = a.a * 2.3;\n#else\n float s = a.a * 1.3 + b.a * 0.5;\n#endif\n' +
         ' vec3 c = vec3(0.80, 0.88, 1.0) * s * (0.42 + fl * 1.6) + d.rgb * d.a * (0.3 + fl * 2.0);\n' +
         // the wet playfield: a broad lamp highlight on the water film (upper left, under the key light) and slow ripples running down it
-        ' float rp = sin(vUv.y * 46.0 + sin(vUv.x * 11.0 + t * 0.9) * 2.2 + t * 2.4);\n' +
+        '#ifdef SOFT\n float rp = 0.5;\n#else\n float rp = sin(vUv.y * 46.0 + sin(vUv.x * 11.0 + t * 0.9) * 2.2 + t * 2.4);\n#endif\n' +
         // reflections ripple sideways with the water film; the key light's highlight brightens on the ripple crests
-        ' vec3 rf = texture2D(tR, vUv + vec2(sin(vUv.y * 90.0 - t * 3.0) * 0.004, 0.0)).rgb;\n' +
+        '#ifdef SOFT\n vec3 rf = texture2D(tR, vUv).rgb;\n#else\n vec3 rf = texture2D(tR, vUv + vec2(sin(vUv.y * 90.0 - t * 3.0) * 0.004, 0.0)).rgb;\n#endif\n' +
         ' c += rf * (0.75 + 0.35 * rp) * (1.0 + fl * 2.0);\n' +
         // sheeting: broad bright rivulets slanting down the glass (the streak sheet at a third of its scale) and the film catching
         // the light in diagonal bands; it is what reads as rain in a still frame
-        ' float sv = texture2D(tS, vUv * vec2(0.42, 0.3) + vec2(0.13, t * 0.5)).a;\n' +
+        '#ifdef SOFT\n float sv = a.a * 0.6;\n#else\n float sv = texture2D(tS, vUv * vec2(0.42, 0.3) + vec2(0.13, t * 0.5)).a;\n#endif\n' +
         ' float sb = smoothstep(0.62, 1.0, 0.5 + 0.5 * sin(vUv.x * 13.0 + vUv.y * 4.0 - t * 1.6 + sin(vUv.y * 7.0) * 0.8));\n' +
         ' c += vec3(0.80, 0.88, 1.0) * sh * (sv * 1.15 + sb * 0.22) * (1.0 + fl * 1.5);\n' +
         ' gl_FragColor = vec4(c * op, 1.0); }',
@@ -420,7 +424,7 @@ export class TableView {
     this.bootMark('balls');
     // ---------- balls ----------
     for (let i = 0; i < 3; i++) {
-      const bm = new THREE.Mesh(new THREE.SphereGeometry(T.ballR, 32, 20), chrome); bm.castShadow = hi; bm.visible = false; bm.scale.setScalar(1.1); g.add(bm); this.ballMeshes.push(bm); this.ballQuat.push(new THREE.Quaternion());   // (drawn a tenth over its true size: u9 judge found it small)
+      const bm = new THREE.Mesh(new THREE.SphereGeometry(T.ballR, softGLHint() ? 16 : 32, softGLHint() ? 12 : 20), chrome); bm.castShadow = hi; bm.visible = false; bm.scale.setScalar(1.1); g.add(bm); this.ballMeshes.push(bm); this.ballQuat.push(new THREE.Quaternion());   // (drawn a tenth over its true size: u9 judge found it small)
       const sm = new THREE.Mesh(new THREE.CircleGeometry(T.ballR * 1.5, 20), new THREE.MeshBasicMaterial({ map: (this as any)._haloTex, color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.NormalBlending }));
       sm.material = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false, alphaMap: blobTex() });
       sm.rotation.x = -Math.PI / 2; sm.visible = false; g.add(sm); this.shadows.push(sm);
@@ -519,7 +523,8 @@ export class TableView {
     this.bootMark('t0'); if (tier !== 'high') { this.bakedMaterials(); this.renderer.shadowMap.enabled = false; } this.bootMark('baked');
     if (tier === 'low') this.cheapMips();
     this.sheen.visible = tier !== 'low';
-    const rm = this.rain.material as THREE.ShaderMaterial; const low = tier === 'low'; if (!!rm.defines?.LOW !== low) { rm.defines = low ? { LOW: 1 } : {}; rm.needsUpdate = true; }
+    // round G: on software GL the rain is the cheap one (one streak layer, no ripple, no sheeting fetch: tools/perf-sp.mjs, the storm's rain was a quarter of its picture)
+    const rm = this.rain.material as THREE.ShaderMaterial; const softR = this.softGL() && !SOFTRAIN, low = tier === 'low' || softR; if (!!rm.defines?.LOW !== low || !!rm.defines?.SOFT !== softR) { rm.defines = { ...(low ? { LOW: 1 } : {}), ...(softR ? { SOFT: 1 } : {}) }; rm.needsUpdate = true; }
     this.resize(this.w || innerWidth, this.h || innerHeight, this.bgW, this.bgH);
     this.compileAll();
   }
@@ -1215,7 +1220,9 @@ export class TableView {
     // a comes-true arrival punches the lens in on the toy (zoom about its screen point), then eases back
     const nt = this.nudge.t, env = nt >= 0.8 ? 0 : nt < 0.12 ? Math.sin(nt / 0.12 * Math.PI / 2) : 0.5 + 0.5 * Math.cos((nt - 0.12) / 0.68 * Math.PI);
     // the story moment holds its push-in through the slow motion, then eases back (0.22 s in, held to 1.0 s, out by 1.75 s)
-    const menv = this.momEnv();
+    // round G (tools/perf-sp.mjs: on software GL every frame of the story moment's smooth push-in rebuilt the cached table or drew it whole): there the
+    // push-in is a cut, in at once and out at once, about a centre fixed when it starts (two rebuilds a moment)
+    const softCut = this.softGL() && !NOMOMSTEP, menv0 = this.momEnv(), menv = softCut ? (menv0 > 0.04 ? 1 : 0) : menv0;
     const za = REDUCED.matches ? 0 : this.nudgeAmp * env, zm = REDUCED.matches ? 0 : this.mom.amp * menv;
     let nz = 1 + Math.max(za, zm), cx = zm >= za ? this.mom.sx : this.nudge.x, cy = zm >= za ? this.mom.sy : this.nudge.y;
     if (nz > 1) {
@@ -1228,11 +1235,12 @@ export class TableView {
         nz = z; cy = Math.min(cyU, Math.max(cyL, cy)); cx = Math.min(cxU, Math.max(cxL, cx)); ok = true; break;
       }
       if (!ok) nz = 1;
+      if (softCut && zm >= za) { const fx = this.momFix; if (fx && fx.t <= this.mom.t && fx.id === this.mom.sx + ',' + this.mom.sy) { nz = fx.z; cx = fx.x; cy = fx.y; } else this.momFix = { id: this.mom.sx + ',' + this.mom.sy, t: this.mom.t, z: nz, x: cx, y: cy }; }
     }
     // (software GL's cropped canvas: the punch-ins stay inside its margin; round 23: the story moment's push-in goes as deep as on a
     // GPU, the room goes dark round the table for it and the canvas's side edges feather into that dark, so the cut cabinet never shows)
     const deep = zm >= za && zm > 0.01;
-    if (this.crop) nz = Math.min(nz, 1 + (deep ? this.mom.amp : CROP_PUNCH));
+    if (this.crop) nz = Math.min(nz, 1 + (deep && !softCut ? this.mom.amp : CROP_PUNCH));   // (round G: software GL's cut-in stays inside the crop margin: no feathered mask over the canvas, a full-canvas pass a frame there)
     const feather = !!this.crop && nz > 1 + CROP_PUNCH + 0.004 && !NOMOMCUT; if (feather !== this.featherOn) { this.featherOn = feather; this.renderer.domElement.classList.toggle('momcut', feather); }
     const Z = this.view.z * nz, ox = nz * this.view.ox + (1 - nz) * cx + dx, oy = nz * this.view.oy + (1 - nz) * cy + dy;
     this.vz = Z; this.vox = ox; this.voy = oy;
@@ -1568,7 +1576,7 @@ export class TableView {
     // the storm comes true on the glass: its moment centres on the upper playfield, where the rain runs first
     const stOn = v.storm > 0.02; if (stOn && !this.stormWas && !this.attractNow) this.startMoment(0, 0.78, true); this.stormWas = stOn;
     this.mom.t += dt; this.nudge.t += dt; this.updateView(v, dt); this.applyView((Math.random() - 0.5) * 2 * amp, (Math.random() - 0.5) * 2 * amp);
-    this.placeCallout(v); this.placeMarkers(v); this.placePlaques(v); this.placeCast(v);
+    this.placeCallout(v); this.placeMarkers(v); if (!OFF.has('plq')) this.placePlaques(v); if (!OFF.has('cast')) this.placeCast(v);
     // (round 19: on software GL the cast's DOM moves at 10 Hz: its layers were a fifth of a 4-core play frame (tools/playfps.mjs no_cast))
     this.castAcc += dt; if (!(this.softGL() || this.lite) || this.castAcc >= 0.1 || v.attract !== this.castAttract) { this.castAttract = v.attract; this.placeCastFigs(v, now, this.castAcc); this.castAcc = 0; }
     // baked tiers: lightning and the storm scale the unlit colours
@@ -1576,16 +1584,16 @@ export class TableView {
       if (scL) { this.scTintK = [kr, k, kb]; if (!this.litBase) { this.litBase = true; for (const l of this.litMats) l.m.color.setRGB(l.base.r, l.base.g, l.base.b); } } else { this.litBase = false; this.scTintK = [1, 1, 1]; for (const l of this.litMats) l.m.color.setRGB(l.base.r * kr, l.base.g * k, l.base.b * kb); } }
     // the room: lightning flashes it blue-white, lights-out dims it
     // the finale's house lights: a warm wash over the room while the closing theme swells (hook: v.finale.swell)
-    const hl = v.finale?.swell ?? 0; if (this.glRoom) (this.glRoom.material as THREE.ShaderMaterial).uniforms.warm.value = this.hk;
+    const hl = v.finale?.swell ?? 0; const scR = this.scWant(); if (this.glRoom) (this.glRoom.material as THREE.ShaderMaterial).uniforms.warm.value = scR ? 0 : this.hk; if (this.sc) (this.sc.quad.material as THREE.ShaderMaterial).uniforms.rwarm.value = scR ? this.hk : 0;   // (round G: with the cache on, the room's light goes on through the cache quad)
     // the fire alarm: the studio pulses red twice a second while the truck rolls in (steady with reduced motion)
     if (this.alarm > 0) this.alarm = Math.max(0, this.alarm - dt);
     const al = this.alarm > 0 ? (REDUCED.matches ? 0.5 : 0.5 + 0.5 * Math.cos((2.6 - this.alarm) * Math.PI * 4)) * Math.min(1, this.alarm * 1.5) : 0;
     // round 23 (u13: the hero moment): the house goes dark round the table while the story moment holds, and the ON AIR lamp blazes
     const me = v.attract ? 0 : this.momEnv(), spot = me * (REDUCED.matches ? 0.35 : 0.62);
-    const lm = me > 0.3; if (lm !== this.lampMom) { this.lampMom = lm; this.lampEl?.classList.toggle('mom', lm); document.getElementById('onair')?.classList.toggle('mom', lm); }
-    if (this.roomFx) { const key = Lf.toFixed(2) + v.lightsOut.toFixed(2) + v.storm.toFixed(1) + hl.toFixed(2) + al.toFixed(2) + spot.toFixed(2); if (key !== this.roomFxKey) { this.roomFxKey = key; const fl = Lf, dk = Math.min(0.85, v.lightsOut * 0.5 + v.storm * 0.25 + spot);
+    const lm = me > 0.3 && !OFF.has('lamp'); if (lm !== this.lampMom) { this.lampMom = lm; this.lampEl?.classList.toggle('mom', lm); document.getElementById('onair')?.classList.toggle('mom', lm); }
+    if (this.roomFx && !OFF.has('roomfx')) { const key = Lf.toFixed(2) + v.lightsOut.toFixed(2) + v.storm.toFixed(1) + hl.toFixed(2) + al.toFixed(2) + spot.toFixed(2); if (key !== this.roomFxKey) { this.roomFxKey = key; const fl = Lf, dk = Math.min(0.85, v.lightsOut * 0.5 + v.storm * 0.25 + spot);
       this.roomFx.style.background = fl > 0.02 ? 'rgba(120,160,255,' + (fl * 0.34).toFixed(3) + ')' : al > 0.01 ? (spot > 0.05 ? 'rgba(70,10,5,' + Math.max(al * 0.22, spot).toFixed(3) + ')' : 'rgba(255,46,20,' + (al * 0.22).toFixed(3) + ')') : hl > 0.02 ? 'rgba(255,190,110,' + (hl * 0.07).toFixed(3) + ')' : 'rgba(0,0,0,' + dk.toFixed(3) + ')';
-      if (this.glRoom) { const fx = (this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4; if (fl > 0.02) fx.set(120 / 255, 160 / 255, 1, fl * 0.34); else if (al > 0.01) { if (spot > 0.05) fx.set(70 / 255, 10 / 255, 5 / 255, Math.max(al * 0.22, spot)); else fx.set(1, 46 / 255, 20 / 255, al * 0.22); } else if (hl > 0.02) fx.set(1, 190 / 255, 110 / 255, hl * 0.07); else fx.set(0, 0, 0, dk); } } }
+      if (this.glRoom) { const fx = scR ? this.roomFxV : (this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4; if (scR) ((this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4).set(0, 0, 0, 0); if (fl > 0.02) fx.set(120 / 255, 160 / 255, 1, fl * 0.34); else if (al > 0.01) { if (spot > 0.05) fx.set(70 / 255, 10 / 255, 5 / 255, Math.max(al * 0.22, spot)); else fx.set(1, 46 / 255, 20 / 255, al * 0.22); } else if (hl > 0.02) fx.set(1, 190 / 255, 110 / 255, hl * 0.07); else fx.set(0, 0, 0, dk); } } }
     this.updateGuide(v, now); this.updateBeam(v, now, dt); this.updateDare(v, now); this.updateUpPost(v); this.updateSpot(me);
     // the last rung of the quality ladder on software GL: draw every other frame (the game still steps and reads input on every one)
     if (this.renderEvery > 1 && (++this.frameN % this.renderEvery) !== 0) return;
@@ -1612,7 +1620,7 @@ export class TableView {
   private sc: { rt: THREE.WebGLRenderTarget; quad: THREE.Mesh; win: number[]; w0: number; h0: number; members: Set<THREE.Object3D>; frame: number; glob: number[]; key: string } | null = null;
   private scRec = new WeakMap<THREE.Object3D, { s: number[]; at: number }>(); private scFrame = 0; private scLive: THREE.Object3D[] = []; private scStat: THREE.Object3D[] = [];
   /** test hooks: rebuilds and pictures since load */
-  scStats = { builds: 0, pics: 0, live: 0, cached: 0, why: '', direct: 0 }; private scBuildsAt: number[] = [];
+  scStats = { builds: 0, pics: 0, live: 0, cached: 0, why: '', direct: 0, whys: {} as Record<string, number>, liveN: 0, liveNames: [] as string[] }; private scBuildsAt: number[] = [];
   win = [0, 0, 0, 0]; private scTint = [0, 0]; private scTintK = [1, 1, 1]; private litBase = false;
   private scWant() { return !NOCACHE && this.tier !== 'high' && !this.composer && this.softGL(); }
   private scSig(o: THREE.Object3D, out: number[]) {
@@ -1622,7 +1630,7 @@ export class TableView {
     for (const m of arr as any[]) {
       out.push(m.version, m.opacity, m.visible ? 1 : 0, m.rotation ?? 0, m.emissiveIntensity ?? 0, m.map ? m.map.version : -1, m.map ? m.map.offset.x + m.map.offset.y * 3 : 0);
       if (m.color) out.push(m.color.r, m.color.g, m.color.b); if (m.emissive) out.push(m.emissive.r, m.emissive.g, m.emissive.b);
-      if (m.uniforms) for (const k in m.uniforms) { if (o === this.glRoom && (k === 'rect' || k === 'vw')) continue; const v = m.uniforms[k].value; if (typeof v === 'number') out.push(v); else if (v && typeof v === 'object') { if ('w' in v) out.push(v.x, v.y, v.z, v.w); else if ('z' in v) out.push(v.x, v.y, v.z); else if ('y' in v) out.push(v.x, v.y); else if ('r' in v) out.push(v.r, v.g, v.b); else if (v.isTexture) out.push(v.version); } }
+      if (m.uniforms) for (const k in m.uniforms) { if (o === this.glRoom && (k === 'rect' || k === 'vw' || k === 'fx' || k === 'warm')) continue; const v = m.uniforms[k].value; if (typeof v === 'number') out.push(v); else if (v && typeof v === 'object') { if ('w' in v) out.push(v.x, v.y, v.z, v.w); else if ('z' in v) out.push(v.x, v.y, v.z); else if ('y' in v) out.push(v.x, v.y); else if ('r' in v) out.push(v.r, v.g, v.b); else if (v.isTexture) out.push(v.version); } }
     }
     const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
     if (g) { out.push(g.drawRange.start, g.drawRange.count, g.index ? g.index.version : -1); for (const k in g.attributes) out.push((g.attributes[k] as THREE.BufferAttribute).version ?? 0); }
@@ -1672,6 +1680,7 @@ export class TableView {
     // (a cache that would be rebuilt again within a few pictures costs more than it saves: while the lights or the lens keep changing, as in
     // the finale's swell, the picture is drawn directly, and the cache waits for things to stand still)
     if (why) { const B = this.scBuildsAt; while (B.length && F - B[0] > SC_THRASH) B.shift();
+      if (TEST) this.scStats.whys[why] = (this.scStats.whys[why] || 0) + 1;
       if (why !== 'size' && B.length >= 2) { if (this.sc) this.sc.quad.visible = false; r.render(this.scene, this.camera); this.scStats.pics++; this.scStats.direct++; return; }
       B.push(F); this.scBuild(cw, ch, key, glob, stat, why); }
     const sc = this.sc!;
@@ -1683,7 +1692,7 @@ export class TableView {
     for (const m of sc.members) m.visible = false;
     sc.quad.visible = true; r.render(this.scene, this.camera); sc.quad.visible = false;
     for (const m of sc.members) m.visible = true;
-    this.scStats.pics++; this.scStats.live = live.length; this.scStats.cached = sc.members.size;
+    this.scStats.pics++; this.scStats.live = live.length; this.scStats.cached = sc.members.size; if (TEST) { this.scStats.liveN += live.length; if (F % 30 === 0) this.scStats.liveNames = live.map(o => (o.name || o.parent?.name || (o as any).type) + (o.renderOrder >= 5 ? '*' : '')).slice(0, 30); }
   }
   private scWinHist: number[] = [];
   private scSettled() { const h = this.scWinHist, w = this.win[1] - this.win[0]; h.push(w); if (h.length > 6) h.shift(); return h.length >= 6 && Math.max(...h) - Math.min(...h) < Math.abs(w) * 0.001; }
@@ -1702,9 +1711,11 @@ export class TableView {
       rt.depthTexture = new THREE.DepthTexture(W, H); rt.depthTexture.minFilter = rt.depthTexture.magFilter = THREE.NearestFilter;
       let quad = sc?.quad;
       if (!quad) {
-        const m = new THREE.ShaderMaterial({ uniforms: { tC: { value: null }, tD: { value: null }, A: { value: new THREE.Vector4(1, 0.5, 1, 0.5) }, tint: { value: new THREE.Vector3(1, 1, 1) } },
+        const m = new THREE.ShaderMaterial({ uniforms: { tC: { value: null }, tD: { value: null }, A: { value: new THREE.Vector4(1, 0.5, 1, 0.5) }, tint: { value: new THREE.Vector3(1, 1, 1) }, rfx: { value: this.roomFxV }, rwarm: { value: 0 } },
           vertexShader: 'uniform vec4 A; varying vec2 vU; void main(){ vU = vec2(A.x * position.x + A.y, A.z * position.y + A.w); gl_Position = vec4(position.xy, 0.0, 1.0); }',
-          fragmentShader: 'uniform sampler2D tC; uniform sampler2D tD; uniform vec3 tint; varying vec2 vU; void main(){ float d = texture2D(tD, vU).r; vec4 c = texture2D(tC, vU); if (d >= 1.0 && c.a < 0.004) discard; gl_FragColor = vec4(min(c.rgb * tint, vec3(c.a)), c.a); gl_FragDepth = d; }',
+          fragmentShader: 'uniform sampler2D tC; uniform sampler2D tD; uniform vec3 tint; uniform vec4 rfx; uniform float rwarm; varying vec2 vU; void main(){ float d = texture2D(tD, vU).r; vec4 c = texture2D(tC, vU); if (d >= 1.0 && c.a < 0.004) discard; vec3 o = min(c.rgb * tint, vec3(c.a));\n' +
+            // round G: the studio's own light (the lightning flash, the alarm, the story moment's dark, the finale's warmth) on the cached room's pixels (the room quad sits at depth 0.999995), so it never rebuilds the cache
+            ' if (d > 0.99995 && d < 1.0) { o = o * (1.0 + rwarm * vec3(0.26, 0.15, 0.03)) + rwarm * vec3(0.012, 0.006, 0.0); o = mix(o, rfx.rgb, rfx.a); }\n gl_FragColor = vec4(o, c.a); gl_FragDepth = d; }',
           depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, toneMapped: false, transparent: false,
           blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
         quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); quad.frustumCulled = false; quad.renderOrder = -1000; quad.visible = false; quad.name = 'scQuad'; this.scene.add(quad);
@@ -1948,7 +1959,7 @@ export class TableView {
   /** round 23: a warm pool of light on the lacquer where the story landed, while the house is dark (one additive quad) */
   private spotObj: { m: THREE.Mesh; mat: THREE.MeshBasicMaterial } | null = null;
   private updateSpot(me: number) {
-    if ((me < 0.01 || this.mom.storm) && this.spotObj) { this.spotObj.m.visible = false; return; }
+    if ((me < 0.01 || this.mom.storm || OFF.has('spot')) && this.spotObj) { this.spotObj.m.visible = false; return; } if (OFF.has('spot')) return;
     if (!this.spotObj) { const mat = new THREE.MeshBasicMaterial({ map: haloTexture(), color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, toneMapped: false, depthWrite: false });
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); m.rotation.x = -Math.PI / 2; m.renderOrder = 3; this.group.add(m); this.spotObj = { m, mat }; }
     const o = this.spotObj; o.m.visible = true; o.m.position.set(this.mom.x, 0.003, -this.mom.y); o.m.scale.setScalar(0.34); o.mat.opacity = 0.5 * me;
@@ -1980,7 +1991,45 @@ export class TableView {
   private arrT = 9; private arrX = 0; private arrY = 0; private toyWas = { cow: false, horse: false, truck: false }; private toyT = { cow: 9, horse: 9, truck: 9 }; private toyHero = { cow: false, horse: false, truck: false };
   /** toys arrive with a moment: dropped onto the glass-less playfield from above, a squash on landing, two clockwork hops,
    *  the key spinning hard as it unwinds; then they move like wind-up toys */
+  /** round G (tools/perf-sp.mjs, 1366 on SwiftShader: the toys were 20-50 more draws a picture, the set pieces' main cost there; with them hidden the cow
+   *  and the multiball ran at the plain table's rate): on software GL each toy is drawn as one mesh per material, its posed parts baked into it on the
+   *  CPU every picture (a few thousand vertices). The parts keep their poses (hidden); the truck's blinking lamp stays its own mesh */
+  private flats = new Map<THREE.Object3D, { mesh: THREE.Mesh; parts: { src: THREE.Mesh; pos: Float32Array; nor: Float32Array | null; off: number; n: number }[] }[]>();
+  private roomFxV = new THREE.Vector4(0, 0, 0, 0);
+  private fm1 = new THREE.Matrix4(); private fm2 = new THREE.Matrix4(); private momFix: { id: string; t: number; z: number; x: number; y: number } | null = null;
+  private flatToy(t: Toy, keep: THREE.Object3D[] = []) {
+    const root = t.root; if (!root.visible || NOFLAT) return; root.updateMatrixWorld(true);
+    let F = this.flats.get(root);
+    if (!F) {
+      const skip = new Set<THREE.Object3D>(); for (const k of keep) k.traverse(o => skip.add(o));
+      const by = new Map<THREE.Material, THREE.Mesh[]>();
+      root.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || m.userData.flat || skip.has(m) || Array.isArray(m.material) || !m.visible) return; const mat = m.material as THREE.Material; const a = by.get(mat); if (a) a.push(m); else by.set(mat, [m]); });
+      F = [];
+      for (const [mat, ms] of by) {
+        let total = 0; const uvs: number[] = [];
+        const parts = ms.map(src => { const g = src.geometry.index ? src.geometry.toNonIndexed() : src.geometry; const pos = (g.attributes.position.array as Float32Array).slice(); const nor = g.attributes.normal ? (g.attributes.normal.array as Float32Array).slice() : null;
+          const n = pos.length / 3; const uv = g.attributes.uv ? g.attributes.uv.array as Float32Array : null; for (let i = 0; i < n; i++) uvs.push(uv ? uv[i * 2] : 0, uv ? uv[i * 2 + 1] : 0); const p = { src, pos, nor, off: total, n }; total += n; return p; });
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(total * 3), 3).setUsage(THREE.DynamicDrawUsage));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(total * 3), 3).setUsage(THREE.DynamicDrawUsage));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(uvs), 2));
+        const mesh = new THREE.Mesh(geo, mat); mesh.userData.flat = true; mesh.frustumCulled = false; mesh.castShadow = false; root.add(mesh);
+        for (const p of parts) p.src.visible = false; F.push({ mesh, parts });
+      }
+      this.flats.set(root, F);
+    }
+    const inv = this.fm1.copy(root.matrixWorld).invert();
+    for (const f of F) {
+      const P = f.mesh.geometry.attributes.position as THREE.BufferAttribute, N = f.mesh.geometry.attributes.normal as THREE.BufferAttribute, pa = P.array as Float32Array, na = N.array as Float32Array;
+      for (const p of f.parts) { const e = this.fm2.multiplyMatrices(inv, p.src.matrixWorld).elements, s = p.pos, q = p.nor;
+        for (let i = 0, o = p.off * 3; i < p.n * 3; i += 3, o += 3) { const x = s[i], y = s[i + 1], z = s[i + 2]; pa[o] = e[0] * x + e[4] * y + e[8] * z + e[12]; pa[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pa[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+          if (q) { const a = q[i], b = q[i + 1], c = q[i + 2]; let u = e[0] * a + e[4] * b + e[8] * c, v = e[1] * a + e[5] * b + e[9] * c, w = e[2] * a + e[6] * b + e[10] * c; const l = Math.hypot(u, v, w) || 1; na[o] = u / l; na[o + 1] = v / l; na[o + 2] = w / l; } } }
+      P.needsUpdate = true; N.needsUpdate = true;
+    }
+  }
   private placeToy(t: Toy, s: ViewToy, mode: 'walk' | 'rock' | 'truck', name: 'cow' | 'horse' | 'truck', now: number, dt: number) {
+    if (OFF.has('toys')) { t.root.visible = false; return; }
+    if (OFF.has('toymat') && !t.root.userData.basic) { t.root.userData.basic = true; t.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !Array.isArray(m.material)) { const s = m.material as THREE.MeshStandardMaterial; m.material = new THREE.MeshBasicMaterial({ map: s.map ?? null, color: s.color ? s.color.clone() : new THREE.Color(1, 1, 1) }); } }); }
     t.root.visible = s.on; const ts = this.toyShadows[name === 'cow' ? 0 : name === 'horse' ? 1 : 2]; if (ts) ts.visible = s.on;
     if (s.on && !this.toyWas[name]) { this.toyT[name] = 0; this.toyHero[name] = !this.attractNow; this.burst(s.x, s.y, 0xfff0c8, t.size * (this.attractNow ? 2.4 : 1.5), 1); /* round 23: a smaller flare on the hero toy, so it reads through it */ this.shakeKick = Math.max(this.shakeKick, 0.35); if (!this.attractNow) this.startMoment(s.x, s.y); else if (this.fit && (!this.ballLow || this.finBow)) { const p = this.fitPx(s.x, s.y, 0.03, { x: 0, y: 0 }); this.nudge = { t: 0, x: this.view.z * p.x + this.view.ox, y: this.view.z * p.y + this.view.oy }; this.nudgeAmp = this.finBow ? 0.16 : 0.11; }
       // the story came true: the table flashes and a ring in the toy's colour runs out from where it landed (not on the title's parade)
@@ -2016,6 +2065,7 @@ export class TableView {
       const px = mode === 'walk' ? (th > 0 ? -0.016 : 0.016) : mode === 'rock' ? -0.018 : -0.024, py = mode === 'walk' ? 0.006 : mode === 'rock' ? 0.013 : 0.0085;
       const c = Math.cos(th), sn = Math.sin(th); if (mode === 'truck') B.rotation.z = 0; B.rotation.z += th; B.position.x += px - (px * c - py * sn); B.position.y += py - (px * sn + py * c);
     } else if (t.body.position.x !== 0) { t.body.position.x = 0; if (mode === 'truck') t.body.rotation.z = 0; }
+    if (this.softGL() || this.lite) this.flatToy(t, mode === 'truck' && t.extra ? [t.extra[0]] : []);
   }
 
   /** the on-the-mark payoff (0.6 s, never blocks play): an expanding gold ring on the playfield and a light wave through the inserts */
@@ -2030,7 +2080,7 @@ export class TableView {
     if (!this.markRing) { this.markRing = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 56), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.25, 0.55), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 })); this.markRing.rotation.x = -Math.PI / 2; this.markRing.renderOrder = 3; this.group.add(this.markRing); (this.markRing.material as THREE.MeshBasicMaterial).opacity = 0;
       // clipped to the playfield: past the rails it would float over the room's floor
       this.renderer.localClippingEnabled = true; (this.markRing.material as THREE.MeshBasicMaterial).clippingPlanes = this.markClip; return; }   // drawn once invisible: its shader is compiled before the first hit
-    if (this.markT >= 9) { this.markRing.visible = false; return; } this.markT += dt;
+    if (this.markT >= 9 || OFF.has('mark')) { this.markRing.visible = false; return; } this.markT += dt;
     const R = this.markRing, t = this.markT, on = t < 0.55; R.visible = on; if (!on) { if (t > 0.7) this.markT = 9; return; }
     const b = this.table.bounds; this.group.updateMatrixWorld();
     [[1, 0, 0, -b.x0], [-1, 0, 0, b.x1], [0, 0, -1, -b.y0], [0, 0, 1, b.y1]].forEach(([x, y, z, c], i) => this.markClip[i].set(this.tmpV.set(x, y, z), c).applyMatrix4(this.group.matrixWorld));
@@ -2055,7 +2105,7 @@ export class TableView {
   private placeSpot(v: ViewState, now: number) {
     const s = v.horse; if (!this.spot) { this.spot = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.44), new THREE.MeshBasicMaterial({ map: haloTexture(), color: new THREE.Color(1.9, 1.3, 0.62),   // over-unity warm: the stall is dark wood, a plain amber pool hardly reads
        transparent: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, opacity: 0 })); this.spot.rotation.x = -Math.PI / 2; this.spot.renderOrder = 3; this.spot.visible = false; this.group.add(this.spot); }
-    const on = s.on && !v.attract; this.spot.visible = on; if (!on) return;
+    const on = s.on && !v.attract && !OFF.has('spot'); this.spot.visible = on; if (!on) return;
     const a = this.toyT.horse, pulse = a < 7 ? 0.5 + 0.5 * Math.sin(a * 5) : 0; this.spot.position.copy(P(s.x, s.y, 0.012)); this.spot.scale.setScalar(0.65); // above the playfield by more than a 16-bit depth step at this distance
     (this.spot.material as THREE.MeshBasicMaterial).opacity = Math.min(1, a * 2) * (0.55 + 0.45 * pulse * (REDUCED.matches ? 0 : 1));
   }
