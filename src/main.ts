@@ -44,6 +44,8 @@ const SHOWS: Record<string, { ep: Episode; props: PropInfo[]; no: number }> = { 
 const SHOW_ORDER = ['ep1', 'ep2'];
 let showId = (() => { const s = q.get('show') || (() => { try { return localStorage.getItem('bumper36.show'); } catch { return null; } })(); return s && SHOWS[s] ? s : 'ep1'; })();   // round 22 (u12): a first visit opens on Episode 201, At the Pine Cone Station
 let ep = SHOWS[showId].ep; let props = SHOWS[showId].props; selectShow(ep.id);
+// round C (u14: about 1 s after load the title said The Lost Mine over black, then flipped to Pine Cone Station): the title card and the band name tonight's episode from the first paint
+{ const s = SHOWS[showId], te = document.querySelector('#title .t-ep'), sc = document.getElementById('scene'); if (te) te.innerHTML = 'Tonight: <b>Uncle Sam\u2019s Forest Rangers &mdash; ' + s.ep.title + '</b><br><span style="font-weight:400;opacity:.8">Episode ' + s.no + ', first aired ' + s.ep.aired + '</span>'; if (sc) sc.textContent = 'Uncle Sam\u2019s Forest Rangers \u00b7 ' + s.ep.title; }
 let tier = pickTier();
 let view: TableView; let game: Game; let state: 'title' | 'play' | 'paper' = 'title'; let paused = false;
 const v = { balls: [], flip: [0, 0], plunger: 0, lamps: new Map(), flash: new Map(), cueId: null, cuePulse: 0, cow: null, horse: null, truck: null, gateOpen: 0, storm: 0, lightning: 0, lightsOut: 0, shake: 0, attract: true, t: 0, backglassW: 0 } as unknown as ViewState;
@@ -90,7 +92,8 @@ function startShow(resume?: SavedShow) {
   game = new Game(audio, ui, ep, props, (Math.random() * 1e9) | 0);
   if (q.has('bot')) game.bot = true;
   // round 24: the hero moment's hook for the view (look): every story that lands, with its red's table position (Game.onStoryLanded, Game.slowFor)
-  game.onStoryLanded = e => window.dispatchEvent(new CustomEvent('b36:storyLanded', { detail: e }));
+  game.onStoryLanded = e => { window.dispatchEvent(new CustomEvent('b36:storyLanded', { detail: e })); const k = e.toy === 'fire' ? 'truck' : e.toy; if (k === 'cow' || k === 'horse' || k === 'truck' || k === 'storm') view.castAct(k); };
+  game.onFinalShot = e => { if (e.hit) view.hero(e.x, e.y); };
   game.everyLine = resume ? resume.everyLine : everyLine;
   // the rehearsal plays only in a session's first show (AGAIN and the other episode go straight to air);
   // each episode's first show of the session gets the newcomer's help (longer cue windows, longer saves, five drains), so the endings mean the same whichever episode is played first
@@ -99,34 +102,41 @@ function startShow(resume?: SavedShow) {
   // round 13 (one rule on the first play): the first show of a visit hides the skill-shot words under the launch prompt; body.first-show lets the stylesheet hide the rest
   document.body.classList.toggle('first-show', game.firstShow);
   const li = document.querySelector('#launch i') as HTMLElement | null; if (li) li.style.display = game.firstShow ? 'none' : '';
-  if (resume) game.resume(resume); else game.start(); state = 'play'; setPaused(false); resize();
+  if (resume) game.resume(resume); else game.start(); state = 'play'; setPaused(false); resize(); view.qLock = true;
   // say which cut is playing, so a player who picked EVERY LINE on the title sees it took
   if (game.everyLine) ui.event('EVERY LINE', 'The whole 1936 script tonight: about ' + (ep.id === 'ep1' ? 9 : 7) + ' minutes on the air', 'info');
   platform.track('show_start', { tier, show: showId, cut: game.everyLine ? 'every' : 'director', resume: resume ? 1 : 0 });
 }
 // the paper ignores every input for its first 2 s, so a player still holding or plunging does not throw it away
 let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000;
+// round C (u14: mouse-button flipper clicks dismissed the paper, then Space on the title started a show nobody chose): clicks on the paper do nothing
+// for its first 5 s, and a click off its buttons goes to the title only after a key or a button press on the paper
+let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5000;
+let prePapered = false;
+ui.prePaperCb = (r: Result) => { const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true; };
 ui.endedCb = (r: Result) => {
-  state = 'paper'; paperAt = performance.now();
+  state = 'paper'; paperAt = performance.now(); paperArmed = false;
+  // round C: the studio's finale glow goes out under the paper (the ON AIR blaze flickered behind it every frame)
+  document.querySelectorAll('.blaze').forEach(e => e.classList.remove('blaze')); document.getElementById('room')?.classList.remove('fin');
   const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId });
-  ui.paper(r, board);
-  document.getElementById('paper')!.classList.remove('hidden');
+  if (prePapered) { ui.paperBoard(board); const pc = document.getElementById('paperCard'); if (pc) { pc.classList.remove('slam'); void pc.offsetWidth; pc.classList.add('slam'); } } else ui.paper(r, board);
+  prePapered = false; { const pe = document.getElementById('paper')!; pe.style.opacity = ''; pe.style.pointerEvents = ''; pe.classList.remove('hidden'); }
   platform.track('show_end', { listeners: r.listeners, ending: r.ending || 'clean', show: showId });
-  const ag = document.getElementById('again') as HTMLButtonElement; ag.onclick = () => { if (paperLive()) startShow(); };
+  const ag = document.getElementById('again') as HTMLButtonElement; ag.onclick = () => { if (paperClick()) startShow(); };
   // AGAIN wakes after the 2 s lock, dimmed until then so the wait reads as deliberate
-  ag.style.opacity = '0.45'; setTimeout(() => { ag.style.opacity = ''; }, 2000);
+  ag.style.opacity = '0.45'; setTimeout(() => { ag.style.opacity = ''; }, 2000);   // (Enter works after 2 s; a click after 5 s)
   document.getElementById('pCred')!.onclick = () => openOverlay('credits');
   // the paper never traps the player: OTHER EPISODE and TITLE (Esc) sit beside AGAIN, and a click off the buttons goes to the title
   const row = document.querySelector('#paper .pbtn');
-  if (row && !document.getElementById('pOther')) { const b = document.createElement('button'); b.id = 'pOther'; b.textContent = 'OTHER EPISODE (\u2190 \u2192)'; b.onclick = () => { if (paperLive()) { toTitle(); switchShow(1); } }; const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperLive()) toTitle(); }; row.append(b, t); }
+  if (row && !document.getElementById('pOther')) { const b = document.createElement('button'); b.id = 'pOther'; b.textContent = 'OTHER EPISODE (\u2190 \u2192)'; b.onclick = () => { if (paperClick()) { toTitle(); switchShow(1); } }; const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperClick()) toTitle(); }; row.append(b, t); }
 };
 function toTitle() {
   if (state !== 'paper') return;
   document.getElementById('paper')!.classList.add('hidden'); closeOverlays();
-  state = 'title'; game?.dispose(); audio.tableOn(false); attract(); resize();
+  state = 'title'; game?.dispose(); audio.tableOn(false); attract(); resize(); view.qLock = false; document.documentElement.classList.remove('quiet'); quietOn = false;
   document.getElementById('title')!.classList.remove('hidden'); showTitle();
 }
-document.getElementById('paper')!.addEventListener('click', e => { if (paperLive() && !(e.target as HTMLElement).closest('button, a')) toTitle(); });
+document.getElementById('paper')!.addEventListener('click', e => { const onBtn = !!(e.target as HTMLElement).closest('button, a'); if (onBtn && paperClick()) paperArmed = true; if (paperClick() && paperArmed && !onBtn) toTitle(); });
 function setPaused(p: boolean) {
   paused = p; if (game) game.paused = p && state === 'play';
   document.getElementById('pause')!.classList.toggle('hidden', !(p && state === 'play'));
@@ -146,7 +156,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (c === 'Escape' && closeOverlays()) return;
   if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); return; }
-  if (state === 'paper') { if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight') { toTitle(); switchShow(c === 'ArrowLeft' ? -1 : 1); } return; }
+  if (state === 'paper') { if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight') { toTitle(); switchShow(c === 'ArrowLeft' ? -1 : 1); } return; }
   if (c === 'KeyP' || c === 'Escape') { setPaused(!paused); return; }
   if (c === 'KeyS' && game.skipRehearsal()) { ui.banner('STRAIGHT TO AIR', 'info'); return; }
   if (c === 'KeyN') { userMuted = !userMuted; audio.setMuted(userMuted); ui.banner(userMuted ? 'SOUND OFF' : 'SOUND ON', 'info'); return; }
@@ -229,7 +239,7 @@ function rebuildView(why: string) {
   try { view?.dispose(); } catch { /* old context already gone */ }
   canvas = nc; bindCanvas(nc);
   view = new TableView(canvas, buildTable(), props, tier); view.setPixelRatio(pr); resize(); if (halfRate) view.setRenderEvery(2);
-  guardView(); if (why !== 'show') recovers.push({ why, at: Math.round(performance.now()) });
+  view.qLock = state === 'play'; guardView(); if (why !== 'show') recovers.push({ why, at: Math.round(performance.now()) });
 }
 function guardView() {
   // at most 3 rebuilds a minute: a GPU that keeps failing is not helped by a rebuild loop
@@ -276,7 +286,8 @@ let lite = false, liteFor = 0, liteD = -1, liteT = 0;
 // any later step waits for a moment with no ball live (a drain, the plunger lane), silently
 let liteWant = false;
 const safeStep = () => state !== 'play' || !ballUp;
-function goLite() { lite = true; liteWant = false; pr = 0.4; view.setPixelRatio(pr); view.setLite(true); ui.lite = true; }
+// round C: LITE no longer drops the picture to pr 0.4 (u14 judges: a blur); it keeps the software floor and cuts the effects only
+function goLite() { lite = true; liteWant = false; pr = soft ? softFloor() : Math.max(0.5, pr); view.setPixelRatio(pr); view.setLite(true); ui.lite = true; }
 /** startShow: LITE before the first ball when the title drew under LITE_DPS pictures a second (it asks for one every 4th page frame:
  *  15 on a machine with room; a 4-vCPU cloud host that plays at 20 draws 8-9 there) */
 const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
@@ -291,8 +302,9 @@ function adapt(dt: number) {
   // (counted in pictures of the table, not page frames: half rate and the title's quarter rate draw less often than the page ticks)
   const nowT = performance.now(), dps = liteD >= 0 ? (view.draws - liteD) * 1000 / Math.max(1, nowT - liteT) : 99; liteD = view.draws; liteT = nowT;
   if (state === 'title' && dps < 99 && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
-  if (!lite && state === 'play' && dps < 15) { if ((liteFor += 0.5) >= 4) liteWant = true; } else liteFor = 0;
-  if (liteWant && !lite && safeStep()) goLite();
+  // round C: the quality is fixed before play (the title's own frame rate, settleBeforePlay): in a show nothing steps the picture down or up, sharper
+  // or softer, LITE included; only the half-rate trial (it draws every other frame, the picture is the same) may still run
+  const locked = state === 'play'; void liteFor; void liteWant;
   // half rate is a trial: kept only if it draws at least as many frames a second as full rate did (when the GL draw is
   // the smaller part of a frame, skipping it every other frame lowers the drawn rate)
   // (measured over the whole trial in frames actually drawn: when the page's compositing, not the GL draw, sets the pace, half rate only halves the drawn frames)
@@ -301,13 +313,14 @@ function adapt(dt: number) {
   // 41-44 frames a second against 23-26 at full, the same ~22 GL draws, and a third of the frames over 250 ms (7-10 vs 21-36): the
   // skipped draws leave the GPU thread room to raster the page's layers, which is what held the long frames)
   if (avg > 0.0195) { slowFor += 0.5; fastFor = 0; } else { slowFor = 0; if (avg < 0.0135) fastFor += 0.5; else fastFor = 0; }
-  if (slowFor >= 1.5 && safeStep()) {
+  if (slowFor >= 1.5 && locked) { slowFor = 0; if (soft && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } }
+  else if (slowFor >= 1.5 && safeStep()) {
     slowFor = 0; adaptAfter = 1.5;
     if (tier === 'high') { tier = 'mid'; view.setTier(tier); pr = Math.min(pr, PR_MAX[tier]); view.setPixelRatio(pr); }
     else if (tier === 'mid') { tier = 'low'; view.setTier(tier); pr = Math.min(Math.max(pr, PR_MIN.low), PR_MAX.low); view.setPixelRatio(pr); }   // effects go before pixels
     else if (pr > prFloor() + 0.01) { pr = Math.max(prFloor(), pr - 0.1); view.setPixelRatio(pr); }
     else if (soft && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } // only below 30 draws a second: halving never costs drawn frames
-  } else if (fastFor >= 5 && ups < 2 && !lite && safeStep() && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
+  } else if (fastFor >= 5 && ups < 2 && !lite && !locked && safeStep() && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
   if (TEST) (window as any).__perf = { avg, pr, tier, half: halfRate, deep, lite };
 }
 
@@ -406,7 +419,7 @@ function apronRect(): ApronRect | null {
   apLineR = { x: lx, y, w: rx - lx, h: hL };
   return r;
 }
-let ballUp = false; let nagAnim: Animation | null = null; let launchEl: HTMLElement | null = null; let skipEl: HTMLElement | null = null; let launchKey = ''; let skipKey = ''; let skillKey = '-';
+let ballUp = false; let quietOn = false; let nagAnim: Animation | null = null; let launchEl: HTMLElement | null = null; let skipEl: HTMLElement | null = null; let launchKey = ''; let skipKey = ''; let skillKey = '-';
 const coarse = matchMedia('(hover: none) and (pointer: coarse)').matches;
 function placeLaunch() {
   launchEl ||= document.getElementById('launch'); skipEl ||= document.getElementById('rehskip'); if (!launchEl || !skipEl || !view || !game) return;
@@ -439,6 +452,9 @@ function placeLaunch() {
   launchKey = k;
   // round 16 (look): a ball in play; the band's goal line, story chips and event sub wait for the next ball (style.css)
   const up = live && !wait; if (up !== ballUp) { ballUp = up; document.documentElement.classList.toggle('ballup', up); }
+  // round C (nothing to read while the ball is live): on the air with a ball in play the page shows no words at all, only the score
+  // reel's digits, the called prop's icon and lamps (style.css html.quiet); rules and hints wait for the ball to be down, the rehearsal and the paper
+  const qt = up && g.live && !g.rehearsal; if (qt !== quietOn) { quietOn = qt; document.documentElement.classList.toggle('quiet', qt); }
   // round 14: a rehearsal ball left in the lane: the prompt pulses until the player plunges (the director has called for it)
   const nag = !!g.plungeNag && launchKey !== 'off';
   if (nag && !nagAnim) nagAnim = launchEl.animate([{ filter: 'brightness(1)', scale: '1' }, { filter: 'brightness(1.7)', scale: '1.08' }, { filter: 'brightness(1)', scale: '1' }], { duration: 800, iterations: Infinity, easing: 'ease-in-out' });
@@ -480,7 +496,8 @@ function frame(now: number) {
   // the menu never costs the menu a frame: behind the title card software GL draws the attract table every fourth frame, and
   // behind an open panel (credits, endings) every tier all but stops it (the card and its buttons always run at full rate)
   const onTitle = !titleEl.classList.contains('hidden'), ovOpen = onTitle && !!document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)');
-  view.setRenderEvery(ovOpen ? 30 : soft ? (onTitle ? 4 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
+  // round C (u14: frames of 120-380 ms after the paper landed, a 2.9 s hitch at the hand-off): under the paper the table is not drawn
+  view.setRenderEvery(ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle ? 4 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
   view.render(v, paused ? 0 : dt);
   placeBanner(); placeLaunch(); placeBandExtras();
   const c = performance.now(); jsT.upd += b - a; jsT.ren += c - b; jsT.n++;

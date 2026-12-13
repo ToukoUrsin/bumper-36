@@ -801,3 +801,45 @@ canvas.momcut { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 5
 #cring.red i { box-shadow: 0 0 16px 2px rgba(255,70,40,.95), inset 0 0 8px rgba(255,120,90,.7); }
 /* round 23: while the marquee is lit the same moment is not said again in the centre banner or the band's event slot */
 html.mq #banner, html.mq #bg .event, html.mq #bg .cue { visibility: hidden !important; }
+
+/* ---- round C (v2-18): nothing to read while the ball is live. html.quiet (main.ts placeLaunch): on the air with a ball in play. The page
+   shows no words: the band keeps its art, an ON AIR lamp, the called prop's icon in a lit roundel, the streak lamps and the balls left; the
+   score is a mechanical reel (digits only). Rules, hints and scores in words come back when the ball is down, in the rehearsal and on the paper ---- */
+#qband { display: none; }
+html.quiet #qband { display: grid; position: absolute; inset: 0; z-index: 3; pointer-events: none; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 calc(22px * var(--ts)); }
+#qlamp { justify-self: start; width: calc(34px * var(--ts)); height: calc(34px * var(--ts)); border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff2e0 0, #ff6a48 30%, #b01c0a 64%, #3a0804 100%); box-shadow: 0 0 calc(22px * var(--ts)) rgba(255,70,40,.85), inset 0 0 0 2px rgba(255,220,170,.4); }
+#qmid { display: flex; align-items: center; gap: calc(16px * var(--ts)); grid-column: 2; }
+#qcall { width: calc(var(--bgh) - 12px); height: calc(var(--bgh) - 12px); opacity: .45; will-change: transform, opacity; }
+#qcall.live { opacity: 1; animation: qpulse .8s ease-in-out infinite alternate; }
+@keyframes qpulse { from { transform: scale(.92); opacity: .82; } to { transform: scale(1.05); opacity: 1; } }
+#qstreak { display: flex; gap: calc(7px * var(--ts)); will-change: transform; }
+#qstreak i { font: normal 700 calc(14px * var(--ts)) / 1 'Courier Prime', monospace; color: #6a5436; width: calc(32px * var(--ts)); height: calc(32px * var(--ts)); border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 40% 35%, #4a3a26, #1e140a 72%); border: 1px solid #6a5232; box-sizing: border-box; }
+#qstreak i.on { color: #1a1006; background: radial-gradient(circle at 40% 35%, #fffbe6 0, #ffd45e 40%, #c98a1a 82%); box-shadow: 0 0 calc(14px * var(--ts)) rgba(255,200,80,.9); border-color: #ffe9a0; }
+#qballs { position: absolute; right: calc(20px * var(--ts)); bottom: calc(6px * var(--ts)); display: flex; gap: calc(5px * var(--ts)); }
+#qballs i { width: calc(11px * var(--ts)); height: calc(11px * var(--ts)); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, #d8d4cc 35%, #6a6660 80%); box-shadow: 0 0 4px rgba(255,255,255,.3); }
+html.quiet #bg > :not(#bgArt):not(#qband):not(.score), html.quiet #bg .score > :not(#num) { visibility: hidden !important; }
+html.quiet.band .score { align-self: start; padding-top: calc(4px * var(--ts)); }
+html.quiet #apcue { display: none !important; }
+html.quiet #banner, html.quiet #castcap, html.quiet #apline, html.quiet #storym, html.quiet #rehskip, html.quiet #launch, html.quiet #callout .co-t, html.quiet #apcue > b,
+html.quiet #cast .sign, html.quiet #tapz, html.quiet #edgemk, html.quiet #plq > span { visibility: hidden !important; }
+html.quiet #callout { padding: 0; background: none; border: 0; box-shadow: none; }
+/* the score reel: seven cream drums that roll to each digit (transform only) */
+#num .reel { display: inline-flex; gap: .05em; padding: .05em .07em; background: #120a05; border: 1px solid rgba(226,189,107,.75); border-radius: .1em; box-shadow: inset 0 0 .18em #000, 0 0 .25em rgba(255,190,80,.25); line-height: 1; vertical-align: middle; }
+#num .reel i { display: block; width: .64em; height: 1em; overflow: hidden; border-radius: .05em; background: linear-gradient(180deg, #5a4a36 0%, #e9ddbe 20%, #fff8e6 50%, #e9ddbe 80%, #5a4a36 100%); font-style: normal; }
+#num .reel b { display: block; transition: transform .38s cubic-bezier(.3,1.45,.55,1); will-change: transform; }
+#num .reel b span { display: block; height: 1em; line-height: 1em; text-align: center; color: #1c1208; font-family: 'Courier Prime', monospace; font-weight: 700; text-shadow: none; -webkit-text-fill-color: #1c1208; background: none; }
+@media (prefers-reduced-motion: reduce) { #qcall.live { animation: none; } #num .reel b { transition: none; } }
+/* the backbox diorama (render/diorama.ts): the painted backdrops, the stages the acts run on, the lightning flash */
+#cast .dbd, #cast .dstage, #cast .dflash { position: absolute; pointer-events: none; }
+#cast .dflash { background: radial-gradient(ellipse at 50% 30%, rgba(235,240,255,.95), rgba(200,215,255,.55) 60%, rgba(160,180,255,.15)); }
+#cast .dact { will-change: transform; } #cast .dact canvas { display: block; }
+/* a tin figure's wave: arms up and down (cast.ts turnWave, bow), also on software GL where the figures are one picture a pose */
+#cast .fig.wave .up { opacity: 1 !important; translate: 0 0 !important; } #cast .fig.wave .arms, #cast .fig.wave .gest { opacity: 0 !important; animation: none !important; }
+html.lean #cast .fig.wave .flat.up { display: block !important; } html.lean #cast .fig.wave .flat.sc { display: none !important; }
+/* round C (u14: the closing line ran at 4-10 fps on software GL): there the finale's house lights are colour only: no filter over the studio,
+   no screen-blended glows, no flicker on the ON AIR lamp (each was a full-window pass the CPU composited every frame) */
+html.lean #room.fin #studio { filter: none !important; }
+html.lean #room .plamp { display: none !important; }
+html.lean #lamp.blaze::after { animation: none !important; }
+html.lean #lamp.blaze { box-shadow: 0 0 30px 8px rgba(255,80,40,.6) !important; }

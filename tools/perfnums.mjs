@@ -19,12 +19,15 @@ await page.goto('http://127.0.0.1:' + port + '/?show=ep1'); await page.waitForFu
 out.title = await sample(+SECS); console.log('step title ' + JSON.stringify(out.title));
 await page.keyboard.press('Space'); await sleep(500); out.titleMs = await page.evaluate(() => window.__titleMs ?? null); out.liteAtStart = await page.evaluate(() => !!window.__perf?.lite); console.log('step titleMs ' + out.titleMs); await page.evaluate(() => { window.__b36.game.bot = true; }); await sleep(6000);
 out.play = await sample(+SECS); console.log('step play ' + JSON.stringify(out.play));
+// round C: on the air with a ball in play (the quiet screen: no words, the backbox and the reel)
+await page.evaluate(() => window.__b36.game.skipRehearsal()); await page.waitForFunction(() => document.documentElement.classList.contains('quiet'), null, { timeout: 30000 }).catch(() => {}); await sleep(2000);
+out.air = await sample(+SECS); out.air.quiet = await page.evaluate(() => document.documentElement.classList.contains('quiet')); console.log('step air ' + JSON.stringify(out.air));
 for (let i = 0; i < 8; i++) { await page.evaluate(() => window.__b36.game.startMultiball()); await sleep(1500); if (await page.evaluate(() => (window.__b36.game?.sim?.balls?.length ?? 0) >= 2)) break; }
 out.multiball = await sample(+SECS); console.log('step multiball ' + JSON.stringify(out.multiball));
 const gl = await page.evaluate(() => { const c = document.createElement('canvas').getContext('webgl2'); const e = c?.getExtension('WEBGL_debug_renderer_info'); return e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; });
-const perf = { what: 'new pictures of the table a second (WebGL draws, timed per animation frame), as shipped (quality ladder and LITE on); p50 = median, p10 = the rate of the slowest tenth of frames', size: SIZE, cpus: os.cpus().length + ' host cores, 4 vCPU quota (drun daytona-large)', gl: String(gl).slice(0, 120), date: new Date().toISOString().slice(0, 10) };
-for (const k of ['title', 'play', 'multiball']) perf[k] = { p50: out[k].p50, p10: out[k].p10, mean: out[k].mean, page: out[k].page, pr: +(out[k].perf?.pr ?? 0).toFixed(2), lite: !!out[k].perf?.lite, half: !!out[k].perf?.half, balls: out[k].balls };
-perf.note = 'the title draws the table every fourth page frame on software GL by design (the menu itself runs at the page rate, title.page); half = the ladder draws every other frame; lite = the LITE picture';
+const perf = { what: 'new pictures of the table a second (WebGL draws, timed per animation frame), as shipped (quality chosen on the title, fixed in play); p50 = median, p10 = the rate of the slowest tenth of frames', size: SIZE, cpus: os.cpus().length + ' host cores, 4 vCPU quota (drun daytona-large)', gl: String(gl).slice(0, 120), date: new Date().toISOString().slice(0, 10) };
+for (const k of ['title', 'play', 'air', 'multiball']) if (out[k]) perf[k] = { p50: out[k].p50, p10: out[k].p10, mean: out[k].mean, page: out[k].page, pr: +(out[k].perf?.pr ?? 0).toFixed(2), lite: !!out[k].perf?.lite, half: !!out[k].perf?.half, balls: out[k].balls };
+perf.note = 'the title draws the table every fourth page frame on software GL by design (the menu itself runs at the page rate, title.page); play = the rehearsal ball 6 s after Space (as in v2-17); air = on the air with a ball in play; half = every other frame drawn; lite = the reduced-effects picture chosen on the title';
 if (fs.existsSync('numbers.json')) { const n = JSON.parse(fs.readFileSync('numbers.json', 'utf8')); n.perf = perf; fs.writeFileSync('numbers.json', JSON.stringify(n, null, 1) + '\n'); }
 console.log('PERF ' + JSON.stringify(perf)); console.log('ERRS', JSON.stringify(errs), 'CONSOLE', JSON.stringify(cons));
 await browser.close(); srv.close(); process.exit(0);

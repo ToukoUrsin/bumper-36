@@ -3,6 +3,8 @@
 // behind the control-room glass and the announcer at his own stand. The one speaking is lit; a wrong sound coming true
 // throws every arm up and turns every head to the table. No per-frame painting: state changes toggle classes.
 
+import { Diorama, type DioPanel, type ActKind } from './diorama.ts';
+const REDUCED_C = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : ({ matches: false } as MediaQueryList);
 type Hat = 'ranger' | 'cap' | 'fedora' | 'none';
 interface Look { coat: string; shirt: string; tie?: string; skin: string; hair: string; legs: string; skirt?: boolean; apron?: string; hat: Hat; hatC?: string; hair2: 'bun' | 'short' | 'slick' | 'grey' | 'wave'; bulk: number; star?: boolean; phones?: boolean; vest?: string }
 const LOOKS: Record<string, Look> = {
@@ -43,7 +45,15 @@ function rim(c: HTMLCanvasElement, light: number, wPx: number, col: string) {
 }
 /** the warm key from the table on its side: a soft band and a bright edge inside it (r148: a cool kicker on the far side read as a sticker's outline) */
 function rims(c: HTMLCanvasElement, light: number, H: number, dpr: number) {
-  rim(c, light, Math.max(1.5, 0.014 * H * dpr), 'rgba(255,200,130,0.32)'); rim(c, light, Math.max(1, 0.006 * H * dpr), 'rgba(255,222,170,0.5)'); return c;
+  rim(c, light, Math.max(1.5, 0.014 * H * dpr), 'rgba(255,200,130,0.32)'); rim(c, light, Math.max(1, 0.006 * H * dpr), 'rgba(255,222,170,0.5)'); return ink(c, Math.max(1, 0.0055 * H * dpr));
+}
+/** round C: the tin figure's printed outline: every part (coat, arms, head) carries a dark ink edge, like a lithographed tin cut-out, so the
+ *  parts read as stamped pieces laid over each other (painted once) */
+function ink(c: HTMLCanvasElement, wPx: number) {
+  const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d')!;
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.drawImage(c, Math.cos(a) * wPx, Math.sin(a) * wPx); }
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(22,14,8,0.92)'; g.fillRect(0, 0, t.width, t.height);
+  const cg = c.getContext('2d')!; cg.save(); cg.setTransform(1, 0, 0, 1, 0, 0); cg.globalCompositeOperation = 'destination-over'; cg.drawImage(t, 0, 0); cg.restore(); return c;
 }
 
 /** a soft copy of a canvas (a ring of offset draws: no canvas filter needed, so every browser gets the same soft edge) */
@@ -151,7 +161,7 @@ function paintMic(H: number, dpr: number, hu: number) {
   g.fillStyle = chrome(x - 0.03, x + 0.03); g.beginPath(); g.roundRect(x - 0.036, 0.0, 0.072, 0.13, 0.03); g.fill();
   g.strokeStyle = 'rgba(30,26,22,0.7)'; g.lineWidth = 0.003; for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(x - 0.03, 0.01 + i * 0.0095); g.lineTo(x + 0.03, 0.01 + i * 0.0095); g.stroke(); }
   g.strokeStyle = chrome(x - 0.05, x + 0.05); g.lineWidth = 0.008; g.beginPath(); g.moveTo(x - 0.045, 0.04); g.lineTo(x - 0.045, 0.12); g.lineTo(x + 0.045, 0.12); g.lineTo(x + 0.045, 0.04); g.stroke();
-  g.fillStyle = '#b3241a'; g.fillRect(x - 0.022, 0.135, 0.044, 0.022); g.fillStyle = '#f1dcae'; g.font = '0.016px Limelight'; g.textAlign = 'center'; g.fillText('B36', x, 0.151);
+  g.fillStyle = '#b3241a'; g.fillRect(x - 0.022, 0.135, 0.044, 0.022); g.fillStyle = '#f1dcae'; ell(g, x, 0.146, 0.006, 0.006, '#f1dcae');   // (round C: no lettering anywhere in the diorama)
   return c;
 }
 /** the control-room window: walnut frame, gold rule, dark glass (the director stands behind it) */
@@ -164,7 +174,7 @@ function paintBooth(H: number, dpr: number, wu: number, hu: number, glass: boole
   const gl = g.createLinearGradient(0, 0, wu, hu); gl.addColorStop(0, 'rgba(200,230,220,0.0)'); gl.addColorStop(0.42, 'rgba(200,230,220,0.0)'); gl.addColorStop(0.47, 'rgba(220,240,232,0.22)'); gl.addColorStop(0.53, 'rgba(220,240,232,0.06)'); gl.addColorStop(0.58, 'rgba(200,230,220,0.0)');
   g.fillStyle = gl; g.fillRect(f, f, wu - 2 * f, hu - 2 * f); g.fillStyle = 'rgba(40,70,64,0.18)'; g.fillRect(f, f, wu - 2 * f, hu - 2 * f);
   g.fillStyle = '#2a170c'; g.fillRect(-0.01, hu - f * 1.4, wu + 0.02, f * 1.4); g.fillStyle = '#c9a24a'; g.fillRect(0, hu - f * 1.4, wu, 0.005);
-  g.fillStyle = '#4a120c'; g.beginPath(); g.roundRect(wu * 0.08, 0.004, wu * 0.3, f * 0.82, 0.006); g.fill(); g.fillStyle = '#ff9a7a'; g.font = (f * 0.55).toFixed(4) + 'px Limelight'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('CONTROL', wu * 0.23, f * 0.45);
+  g.fillStyle = '#4a120c'; g.beginPath(); g.roundRect(wu * 0.08, 0.004, wu * 0.3, f * 0.82, 0.006); g.fill(); for (let i = 0; i < 3; i++) ell(g, wu * (0.14 + i * 0.09), f * 0.42, f * 0.16, f * 0.16, i === 1 ? '#ff6a48' : '#ffb07a');   // (round C: the booth's lamp row, no lettering)
   return c;
 }
 
@@ -211,13 +221,14 @@ function twin(m: HTMLCanvasElement): [HTMLCanvasElement, HTMLCanvasElement] { co
 const CAST_PLAY_K = 1.3;
 export class Cast {
   private root: HTMLElement; private L: HTMLElement; private R: HTMLElement; private booth: HTMLElement; private sign: HTMLElement; private signSz = 0; private signSet = 0;
+  private dio: Diorama;
   private figs: Fig[] = []; private bk: [HTMLCanvasElement, HTMLCanvasElement] | null = null; private bkLit = false; private H = 0; private dpr = 1; private key = ''; private stKey = ''; private startleT = -9; private reactT = -9; private lastWrong = -1; private lastChaos = ''; private shown = false;
   constructor(parent: HTMLElement) {
     const r = this.root = document.createElement('div'); r.id = 'cast'; r.setAttribute('aria-hidden', 'true');
     this.L = document.createElement('div'); this.L.className = 'cg L'; this.R = document.createElement('div'); this.R.className = 'cg R';
     this.booth = document.createElement('div'); this.booth.className = 'booth'; this.R.append(this.booth);
     this.sign = document.createElement('div'); this.sign.className = 'sign'; this.sign.innerHTML = '<b>APPLAUSE</b>';
-    r.append(this.sign, this.L, this.R); parent.append(r);
+    r.append(this.sign, this.L, this.R); this.dio = new Diorama(r, this.sign); parent.append(r);
   }
   private build(H: number) {
     this.H = H; this.dpr = Math.min(2, window.devicePixelRatio || 1); const d = this.dpr;
@@ -318,7 +329,7 @@ export class Cast {
     // the groups stand at the bottom of the window, cut at the hips (group y 0.8 H on the window's bottom edge)
     // (in play, round 15: they are the show: the group's box to its painted edge (Jerry's shoulder at 1.12 H) plus 4 px, and the
     // announcer up to a fifth taller than the group, both still clear of the playfield's walls)
-    const avail = h - top, kw = attract ? 1.24 : 1.13, mg = attract ? 14 : 4;
+    const avail = h - top, kw = attract ? 1.24 : 1.13, mg = attract ? 14 : 4; let boothBot = -1, annTop = h;
     const HL = Math.min(avail * 0.78, (sideL - mg) / kw, 900); const HR = Math.min(HL * (attract ? 1.05 : 1.2), avail * 0.78, (sideR - 14) / 0.8, 900);
     const on = HL >= 130 && avail > 300; const showR = on && HR >= 130 && !attract;
     const key = [Math.round(w), Math.round(h), Math.round(top), Math.round(sideL), Math.round(sideR), Math.round(rightEdge), on ? 1 : 0, showR ? 1 : 0].join(',');
@@ -346,7 +357,46 @@ export class Cast {
       // (a tall window over a big announcer shrinks the window, it never drops it on his head)
       const bY = (top + avail * 0.05 - y0) / kr; const sb = Math.min(1, (-bY - 0.06 * this.H) / (0.62 * this.H)); const fits = sb >= 0.55;
       Object.assign(this.booth.style, { display: fits ? '' : 'none', transformOrigin: '0 0', transform: 'translate(' + (-0.1 * this.H).toFixed(1) + 'px,' + bY.toFixed(1) + 'px) scale(' + sb.toFixed(4) + ')' });
+      boothBot = fits ? top + avail * 0.05 + kr * 0.62 * this.H * sb : -1; annTop = y0;
     }
+    // round C: the panels beside the table are the backbox diorama: a painted backdrop behind each group, and a stage above the
+    // players' heads (under the APPLAUSE box) and between the booth and the announcer, where the acts run
+    const stage = (x0: number, x1: number, y0: number, y1: number) => y1 - y0 >= 50 && x1 - x0 >= 100 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+    const pL: DioPanel = { panel: { x: 0, y: top, w: sideL + 2, h: avail }, stage: stage(10, sideL - 10, sOn ? sTop + sh + 8 : top + avail * 0.08, headTop - 6) };
+    const pR: DioPanel | null = showR ? { panel: { x: rightEdge - 2, y: top, w: w - rightEdge + 2, h: avail }, stage: stage(rightEdge + 10, w - 10, boothBot > 0 ? boothBot + 8 : top + avail * 0.08, annTop - 6) } : null;
+    this.dio.layout([pL, pR], document.documentElement.classList.contains('softgl'));
+  }
+  /** round C: a story came true: the backbox acts it out (the cow trots across, the horse rears, the truck rolls, the storm breaks)
+   *  and every tin figure jumps with it, on the frame the table's push-in starts */
+  private toyWas: Record<string, boolean> = {};
+  private finWas = '';
+  toys(v: { cow?: { on: boolean }; horse?: { on: boolean }; truck?: { on: boolean }; storm?: number; finale?: { phase: string } | null }) {
+    // the final picture: the whole tin company bows on the backbox
+    const fp = v.finale?.phase || ''; if (fp === 'out' && this.finWas !== 'out' && this.shown) this.bow(); this.finWas = fp;
+    const now: Record<ActKind, boolean> = { cow: !!v.cow?.on, horse: !!v.horse?.on, truck: !!v.truck?.on, storm: (v.storm ?? 0) > 0.02 };
+    for (const k of Object.keys(now) as ActKind[]) { if (now[k] && this.toyWas[k] === false && this.shown) this.act(k); this.toyWas[k] = now[k]; }
+  }
+  private actT: Record<string, number> = {};
+  act(k: ActKind) {
+    const t = performance.now(); if (t - (this.actT[k] ?? -1e9) < 3500) return; this.actT[k] = t;   // (the story's hook and the toy's arrival both ask for it: one act)
+    this.dio.act(k); if (REDUCED_C.matches || document.documentElement.classList.contains('lean')) return;   // (software GL: the arms go up, no jump: each moving figure is a CPU composite there)
+    for (const f of this.figs) f.el.animate([{ transform: f.base }, { transform: f.base + ' translate(0px,-5%)' }, { transform: f.base }], { duration: 320, iterations: 3, delay: 120 + (f.x * 90 | 0), easing: 'ease-out' });
+  }
+  get acts() { return this.dio.acts; }
+  /** the curtain call: every figure bows from the hips twice, then waves */
+  bow() {
+    this.dio.acts.push(['bow', Math.round(performance.now()), 1]); if (REDUCED_C.matches) return; const H = this.H;
+    for (const f of this.figs) { const pv = (0.3 * H).toFixed(1) + 'px,' + (0.9 * H).toFixed(1) + 'px', nv = '-' + (0.3 * H).toFixed(1) + 'px,-' + (0.9 * H).toFixed(1) + 'px';
+      f.el.animate([{ transform: f.base }, { transform: f.base + ' translate(' + pv + ') rotate(' + (f.side > 0 ? 14 : -14) + 'deg) translate(' + nv + ')', offset: 0.3 }, { transform: f.base, offset: 0.5 }, { transform: f.base + ' translate(' + pv + ') rotate(' + (f.side > 0 ? 14 : -14) + 'deg) translate(' + nv + ')', offset: 0.8 }, { transform: f.base }], { duration: 1800, easing: 'ease-in-out', delay: 200 });
+      let n = 0; const tick = () => { f.el.classList.toggle('wave', n % 2 === 0); if (++n < 8) setTimeout(tick, 220); else f.el.classList.remove('wave'); }; setTimeout(tick, 2100); }
+  }
+  /** round C: a new speaker turns on their pivot (a quick flat spin, like a tin figure on a slot) and waves (arms up and down) */
+  private lastWho = ''; private spokeT: Record<string, number> = {};
+  private turnWave(f: Fig, now: number) {
+    if (REDUCED_C.matches) return; const p = (0.3 * this.H).toFixed(1);
+    f.el.animate([{ transform: f.base }, { transform: f.base + ' translate(' + p + 'px,0px) scaleX(0.08) translate(-' + p + 'px,0px)', offset: 0.5 }, { transform: f.base }], { duration: 300, easing: 'ease-in-out' });
+    if (now - (this.spokeT[f.id] ?? -99) < 8) return;
+    let n = 0; const tick = () => { f.el.classList.toggle('wave', n % 2 === 0); if (++n < 6) setTimeout(tick, 200); else f.el.classList.remove('wave'); }; setTimeout(tick, 300);
   }
   /** per frame: who is lit, and whether a stray noise just threw the arms up (class changes only) */
   /** round 23 (u13: the hero moment): the view's story moment cheers the cast, whatever the event said (the storm, a toy, a twist) */
@@ -362,6 +412,7 @@ export class Cast {
     if (!ev || ev.kind !== 'chaos') this.lastChaos = '';
     const st = now - this.startleT < 1.9, react = now - this.reactT < 2.2;
     // the speaker's mouth takes each word's syllables in turn (the words' start times from the voice's alignment)
+    if (who !== this.lastWho) { const f = who ? this.figs.find(x => x.id === who) : null; if (f) { this.turnWave(f, now); } if (this.lastWho) this.spokeT[this.lastWho] = now; this.lastWho = who; }
     const vz = who ? Cast.viseme(ln) : '';
     for (const f of this.figs) { const o = f.id === who ? vz : react && now - this.reactT > 0.08 ? 'A' : ''; if (o !== f.v) { f.v = o; Cast.mouth(f); } }
     const clap = (res && res.kind === 'hit' && res.age < 2.4) || (ev && ev.kind === 'good' && ev.age < 2.4);
