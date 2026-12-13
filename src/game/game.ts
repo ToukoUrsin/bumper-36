@@ -367,7 +367,7 @@ const CATCH_AT = 16, CATCH_HOLD = 12;
  *  is cut to the air at REH_MAX s on the station clock (the S key's skip) */
 const MARK_KICK = 3, REH_MAX = 20;   // round C: a played rehearsal of 20 s at most (was 30), then the show goes to air by itself
 /** round C: the director's final shot at the close: "Stand by." ... "Now.", one target lit, FINAL_WAIT s to hit it */
-const FINAL_WAIT = 7, FINAL_SECS = 10, CLOSE_MIN = 16;   // integration v2-17: 16 (was 32) so the first story lands inside 60 s of Space (rehearsal ~19 s)
+const FINAL_WAIT = 8, FINAL_SECS = 11, CLOSE_MIN = 16;   // integration v2-17: 16 (was 32) so the first story lands inside 60 s of Space (rehearsal ~19 s)
 /** round 24 (quiet stretches over 5 s were a lit cue waiting in silence): after VAMP_AT s with no voice and no music on the air, the house organ vamps
  *  (the opening theme, low, looped) until the next line or the cue's end */
 const VAMP_AT = 3.5, VAMP_GAIN = 0.32;
@@ -1245,7 +1245,7 @@ export class Game {
   private onObject(id: string, via = '') {
     const info = this.propOf(id); if (!info) return;
     if (via !== 'zone' && id === this.zoneId && this.gt - this.zoneT < 2) return;   // the ball that went through the dare's ring reaches the red itself a moment later
-    if (this.wizard) { if (this.finale?.lit === id) this.finaleHit(id); else this.audio.chime(880 + this.sim.rng() * 600, 0.25); return; }
+    if (this.wizard) { if (this.finale?.lit === id) this.finaleHit(id); else { this.audio.chime(880 + this.sim.rng() * 600, 0.25); if (this.finalOn && this.finalLog) (this.finalLog.other ||= []).push(id); } return; }
     if (this.live && !this.closing) {
       this.objHits[id] = (this.objHits[id] || 0) + 1; this.twistObject(id);
       // the Lost Mine dare: a knock, then the door opening within 10 s
@@ -1261,8 +1261,9 @@ export class Game {
       // round 20: the player's flip must be the last touch (a stray ball rattles it and the banner says how)
       if (c.st.demo) { if (plays(info, c.st.prop!)) { if (this.flipLast || this.gt - this.demoSendT < DEMO_SEND) { this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); } else this.rattle(info, info.label + ' RATTLES \u00b7 FLIP THE BALL STRAIGHT AT IT TO RING IT'); } return; }
       if (plays(info, c.st.prop!)) { if (!c.st.pre) this.cleanLog.push([+(this.gt - this.flipShotT).toFixed(2), this.bounced ? 1 : 0, +this.flipSpd.toFixed(2)]);
-        // round C: a direct hit: straight off a flipper inside 2.2 s, no bumper, sling or toy on the way (aimed, not a ricochet)
-        this.cueDirect = !c.st.pre && this.live && this.gt - this.flipShotT < 2.2 && !this.bounced && via !== 'zone';
+        // round C: a direct hit: a held ball flipped straight into the call inside 2.2 s, no bumper, sling or toy on the way (aimed, not a ricochet)
+        // (an aimed shot: the ball caught on a raised flipper and flipped from there, as a CLEAN SHOT is aimed; a flail never holds a ball)
+        this.cueDirect = !c.st.pre && this.live && this.gt - this.flipShotT < 2.2 && !this.bounced && this.flipSlow && via !== 'zone';
         if (this.cueDirect) { this.audio.directHit(); }
         this.endCue('hit', undefined, via); return; }
       // only the armed temptations (lit red, named on the cue card) can come true, and only on purpose: one aimed shot puts it on the air.
@@ -2042,7 +2043,7 @@ export class Game {
    *  "Now." (from his own take), and the player has FINAL_WAIT s for one shot at it. A hit sends its real sound out, slows the table and
    *  pushes the lens in on it (onFinalShot); hit or not, the flippers go dead, the picture pulls back to the whole table, the tin cast takes
    *  its bow on the backbox and the announcer's closing line plays over it. The show never ends on a drain. */
-  finalOn = false; finalDone = false; finalLog: { id: string; hit: boolean; at: number } | null = null;
+  finalOn = false; finalDone = false; finalLog: { id: string; hit: boolean; at: number; balls?: number; other?: string[]; inPlay?: number } | null = null;
   onFinalShot?: (e: { id: string; x: number; y: number; hit: boolean }) => void;
   private finalSeg(f: string, text: string, from: RegExp, n: number): [number, number] | null {
     const al = (ALIGN as any)[f]; const w = al?.w as number[][] | undefined; const words = text.split(/\s+/); const i = words.findIndex(x => from.test(x));
@@ -2052,10 +2053,13 @@ export class Game {
     const f = this.finale; if (!f || this.over) return; const tok = this.runToken;
     // the shot: the show's first gold call (the sound the player met first) on its own target
     const c0 = this.ep.steps.find(s => s.k === 'cue' && !s.pre && !s.demo && !!s.prop && s.prop !== 'all' && !!this.objOfProp(s.prop) && !this.objOfProp(s.prop)!.toy && this.objOfProp(s.prop)!.id.startsWith('t_'));
-    const info = (c0 ? this.objOfProp(c0.prop!) : null) || this.props.find(p => p.id.startsWith('t_') && !p.toy); if (!info) return;
+    // (the gold target the director called most tonight: the sound the player has been shooting; none yet, the show's first gold call)
+    const calls: Record<string, number> = {}; for (const [sid] of this.cueLog) { const s = this.ep.steps.find(x => x.id === sid); const o = s?.prop ? this.objOfProp(s.prop) : null; if (o && o.id.startsWith('t_') && !o.toy) calls[o.id] = (calls[o.id] || 0) + 1; }
+    const mostId = Object.entries(calls).sort((a, b) => b[1] - a[1])[0]?.[0]; const most = mostId ? this.propOf(mostId) : undefined;
+    const info = most || (c0 ? this.objOfProp(c0.prop!) : null) || this.props.find(p => p.id.startsWith('t_') && !p.toy); if (!info) return;
     if (!this.sim.balls.length) { this.serve(); this.autoLaunch(0.4); }
-    this.wizard = true; this.saveUntil = this.gt + FINAL_WAIT + 6; f.phase = 'run'; f.lit = null; this.finalOn = true;
-    const t0 = this.gt; this.finalLog = { id: info.id, hit: false, at: +(this.showClock()).toFixed(1) };
+    this.wizard = true; this.wizardEnd = this.gt + FINAL_WAIT + 4; this.saveUntil = this.gt + FINAL_WAIT + 6; f.phase = 'run'; f.lit = null; this.finalOn = true;   // (wizardEnd: the closing's own end has passed; without it the shot would not count)
+    const t0 = this.gt; this.finalLog = { id: info.id, hit: false, at: +(this.showClock()).toFixed(1), balls: this.sim.balls.length, inPlay: 0 };
     const sb = this.dirWords(/Stand by/i, /^Stand$/, 2);
     if (sb) void this.audio.play('audio/lines/' + sb.f + '.mp3', 'voice', { gain: 0.9, segs: [sb.seg] });
     this.ui.line('DIRECTOR', 'Stand by.', '', 'director');
@@ -2065,7 +2069,7 @@ export class Game {
     const nw = this.finalSeg('KRL2', 'Now the horses.', /^Now$/, 1);
     if (nw && f.lit) void this.audio.play('audio/lines/KRL2.mp3', 'voice', { gain: 1, segs: [nw] });
     if (f.lit) this.ui.line('DIRECTOR', 'Now.', '', 'director');
-    while (tok === this.runToken && !this.over && f.lit === info.id && this.gt - t0 < FINAL_WAIT + 1.3) { this.ui.cueTick(1 - (this.gt - t0) / (FINAL_WAIT + 1.3), Math.max(0, t0 + FINAL_WAIT + 1.3 - this.gt), null); await this.wait(0.05); }
+    while (tok === this.runToken && !this.over && f.lit === info.id && this.gt - t0 < FINAL_WAIT + 1.3) { if (this.ballInPlay() && this.finalLog) this.finalLog.inPlay! += 0.05; this.ui.cueTick(1 - (this.gt - t0) / (FINAL_WAIT + 1.3), Math.max(0, t0 + FINAL_WAIT + 1.3 - this.gt), null); await this.wait(0.05); }
     this.finalOn = false; const hit = !!this.finalLog?.hit; f.lit = null; this.ui.cue(null);
     if (hit) await this.wait(1.2);
     // the final picture: the flippers go dead, the lens pulls back to the whole table, the cast bows, the closing line plays

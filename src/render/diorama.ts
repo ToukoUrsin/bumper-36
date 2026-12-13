@@ -172,6 +172,8 @@ export class Diorama {
   /** the act for a story that just came true (the table's push-in starts on the same frame) */
   act(kind: ActKind) {
     const slot = this.stageFor(kind); this.acts.push([kind, Math.round(performance.now()), slot ? 1 : 0]);
+    // (software GL composites every animated layer on the CPU: there the act keeps its main move and its lamp, not the wheels' spin or the bob)
+    const lean = document.documentElement.classList.contains('lean');
     if (kind === 'storm') this.storm();
     if (!slot) return; const [st, R] = slot; const k = this.k, rm = REDUCED.matches;
     const old = st.querySelector('.dact.' + kind); old?.remove();
@@ -191,11 +193,11 @@ export class Diorama {
         f1.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, iterations: 16, direction: 'alternate', easing: 'steps(1, end)' }); }
     } else if (kind === 'truck') {
       const H = Math.min(R.h * 0.62, R.w * 0.36); const W = H * 2; const body = paintTruck(H, k); const inner = div('in'); inner.style.cssText += ';position:relative;width:' + W + 'px;height:' + H + 'px'; inner.append(body);
-      const D = H * 0.36; for (const wx of [0.36, 1.6]) { const wh = paintWheel(D, k); abs(wh, wx * H - D / 2, 0.72 * H - D / 2); inner.append(wh); if (!rm) wh.animate([{ rotate: '0deg' }, { rotate: '360deg' }], { duration: 420, iterations: 9 }); }
+      const D = H * 0.36; for (const wx of [0.36, 1.6]) { const wh = paintWheel(D, k); abs(wh, wx * H - D / 2, 0.72 * H - D / 2); inner.append(wh); if (!rm && !lean) wh.animate([{ rotate: '0deg' }, { rotate: '360deg' }], { duration: 420, iterations: 9 }); }
       const L = H * 0.5; const lamp = paintLamp(L, k); abs(lamp, 1.62 * H - L / 2, 0.2 * H - L / 2); inner.append(lamp); lamp.animate([{ opacity: 1 }, { opacity: 0.1 }], { duration: 220, iterations: 16, direction: 'alternate', easing: 'steps(1, end)' });
       wrap.append(inner);
       done(wrap.animate([{ transform: 'translateX(' + (-W * 0.5) + 'px)' }, { transform: 'translateX(' + (R.w * 0.5 - W * 0.5) + 'px)', offset: 0.4 }, { transform: 'translateX(' + (R.w * 0.5 - W * 0.4) + 'px)', offset: 0.6 }, { transform: 'translateX(' + R.w + 'px)' }], { duration: rm ? 2200 : 3500, easing: 'ease-in-out' }));
-      if (!rm) inner.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-3%)' }, { transform: 'translateY(0)' }], { duration: 180, iterations: 18 });
+      if (!rm && !lean) inner.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-3%)' }, { transform: 'translateY(0)' }], { duration: 180, iterations: 18 });
     }
   }
   private storm() {

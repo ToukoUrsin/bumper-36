@@ -379,7 +379,7 @@ export class Cast {
   private actT: Record<string, number> = {};
   act(k: ActKind) {
     const t = performance.now(); if (t - (this.actT[k] ?? -1e9) < 3500) return; this.actT[k] = t;   // (the story's hook and the toy's arrival both ask for it: one act)
-    this.dio.act(k); if (REDUCED_C.matches) return;
+    this.dio.act(k); if (REDUCED_C.matches || document.documentElement.classList.contains('lean')) return;   // (software GL: the arms go up, no jump: each moving figure is a CPU composite there)
     for (const f of this.figs) f.el.animate([{ transform: f.base }, { transform: f.base + ' translate(0px,-5%)' }, { transform: f.base }], { duration: 320, iterations: 3, delay: 120 + (f.x * 90 | 0), easing: 'ease-out' });
   }
   get acts() { return this.dio.acts; }
