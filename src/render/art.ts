@@ -47,7 +47,7 @@ export function paintPlayfield(T: Table, props: PropInfo[], H = 2048, noText = f
   g.fillStyle = '#05080a'; g.beginPath(); g.moveTo(mx - s(0.11), ty(0.885)); g.lineTo(mx - s(0.11), my); g.quadraticCurveTo(mx, my - s(0.07), mx + s(0.11), my); g.lineTo(mx + s(0.11), ty(0.885)); g.closePath(); g.fill();
   g.strokeStyle = '#6b4424'; g.lineWidth = s(0.012); g.beginPath(); g.moveTo(mx - s(0.118), ty(0.875)); g.lineTo(mx - s(0.118), ty(1.0)); g.moveTo(mx + s(0.118), ty(0.875)); g.lineTo(mx + s(0.118), ty(1.0)); g.moveTo(mx - s(0.135), ty(1.0)); g.lineTo(mx + s(0.135), ty(1.0)); g.stroke();
   g.strokeStyle = '#3a2412'; g.lineWidth = 3; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(mx - s(0.135) + i * s(0.054), ty(1.0) - 4); g.lineTo(mx - s(0.135) + i * s(0.054), ty(1.0) + 4); g.stroke(); }
-  g.fillStyle = GOLD; g.font = `${Math.round(s(0.019))}px Limelight`; g.textAlign = 'center'; g.fillText(arch, mx, ty(1.012));
+  g.fillStyle = GOLD; g.font = `${Math.round(s(0.019))}px Limelight`; g.textAlign = 'center'; g.fillText(arch ? '\u2605  \u2605  \u2605' : '', mx, ty(1.012));   // (round C: no lettering on the table: three gold stars on the arch)
   g.restore();
   // the western scene under the lacquer (round 18): a dusk sky, a deco sun with cut bands, three rows of buttes with sun
   // on their rims, a painted desert floor and a wagon trail winding up to the horizon, all in flat graded poster colour
@@ -178,12 +178,12 @@ export function paintPlayfield(T: Table, props: PropInfo[], H = 2048, noText = f
   // bumper halos
   for (const cc of T.circles) if (cc.kind === 'bumper') { const rg = g.createRadialGradient(tx(cc.x), ty(cc.y), s(cc.r * 0.8), tx(cc.x), ty(cc.y), s(cc.r * 2.0)); rg.addColorStop(0, 'rgba(216,178,90,0.5)'); rg.addColorStop(1, 'rgba(216,178,90,0)'); g.fillStyle = rg; g.beginPath(); g.arc(tx(cc.x), ty(cc.y), s(cc.r * 2.0), 0, Math.PI * 2); g.fill(); }
   // orbit and gallop lane lettering
-  g.save(); g.translate(tx(-0.214), ty(0.70)); g.rotate(-Math.PI / 2); g.font = `${Math.round(s(0.011))}px Limelight`; g.fillStyle = 'rgba(216,178,90,0.9)'; g.fillText('SPONSOR ORBIT', 0, 0); g.restore();
-  g.save(); g.translate(tx(0.214), ty(0.66)); g.rotate(-Math.PI / 2); g.font = `${Math.round(s(0.011))}px Limelight`; g.fillStyle = 'rgba(216,178,90,0.9)'; g.fillText('GALLOP LANE', 0, 0); g.restore();
+  // (round C: the lanes carry chevrons, no lettering)
+  for (const [lx, ly] of [[-0.214, 0.70], [0.214, 0.66]] as const) { g.save(); g.translate(tx(lx), ty(ly)); g.strokeStyle = 'rgba(216,178,90,0.85)'; g.lineWidth = s(0.0025); for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(-s(0.006), s(0.012) - k * s(0.012)); g.lineTo(0, s(0.006) - k * s(0.012)); g.lineTo(s(0.006), s(0.012) - k * s(0.012)); g.stroke(); } g.restore(); }
   // shooter lane: planked wood
   g.fillStyle = '#2a1a10'; g.fillRect(tx(0.235), 0, s(0.037), H);
   for (let y = 0; y < H; y += s(0.06)) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(tx(0.235), y, s(0.037), 2); }
-  g.font = `${Math.round(s(0.012))}px Limelight`; g.fillStyle = 'rgba(216,178,90,0.8)'; g.save(); g.translate(tx(0.2535), ty(0.38)); g.rotate(-Math.PI / 2); g.fillText('SHOOT  FOR  AIR', 0, 0); g.restore();
+  // (round C: no lettering in the shooter lane)
   // baked warm pools from the studio lamp and a darker rim
   for (const [lx, ly, lr, a] of [[0, 0.72, 0.42, 0.20], [0, 0.30, 0.3, 0.12]] as const) { const lg = g.createRadialGradient(tx(lx), ty(ly), 0, tx(lx), ty(ly), s(lr)); lg.addColorStop(0, 'rgba(255,196,120,' + a + ')'); lg.addColorStop(1, 'rgba(255,196,120,0)'); g.globalCompositeOperation = 'lighter'; g.fillStyle = lg; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
   const vg = g.createLinearGradient(0, 0, W, 0); vg.addColorStop(0, 'rgba(0,0,0,0.5)'); vg.addColorStop(0.1, 'rgba(0,0,0,0)'); vg.addColorStop(0.9, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.5)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
@@ -213,19 +213,20 @@ export function paintApron(w = 1024, h = 300): HTMLCanvasElement {
     const cw = w * 0.2, ch = h * 0.58, y = h * 0.21;
     g.save(); g.shadowColor = 'rgba(40,25,10,0.45)'; g.shadowBlur = 6; g.shadowOffsetY = 3; g.fillStyle = '#fbf5e4'; g.fillRect(x, y, cw, ch); g.restore();
     g.strokeStyle = 'rgba(120,90,50,0.6)'; g.lineWidth = 1; g.strokeRect(x + 5, y + 5, cw - 10, ch - 10);
-    g.fillStyle = RED; g.font = '19px Limelight'; g.textAlign = 'center'; g.fillText(title, x + cw / 2, y + 24);
-    g.fillStyle = '#2b2118'; g.font = '13px "Courier Prime"'; lines.forEach((l, i) => g.fillText(l, x + cw / 2, y + 50 + i * 19));
+    // (round C: no words on the table while the ball is live: the cards read as typed lines from the player's seat)
+    g.fillStyle = RED; g.fillRect(x + cw * 0.25, y + 16, cw * 0.5, 7); void title;
+    g.fillStyle = 'rgba(43,33,24,0.55)'; lines.forEach((l, i) => g.fillRect(x + cw / 2 - l.length * 3.2, y + 44 + i * 19, l.length * 6.4, 4));
     for (const [px, py] of [[x, y], [x + cw, y], [x, y + ch], [x + cw, y + ch]]) { g.fillStyle = '#b08a3c'; g.beginPath(); g.moveTo(px, py); g.lineTo(px + (px > x ? -14 : 14), py); g.lineTo(px, py + (py > y ? -14 : 14)); g.closePath(); g.fill(); }
   };
   card(w * 0.055, 'HOW TO PLAY', ['SHOOT THE LIT SOUND', 'WRONG ONE COMES TRUE', '3 CLEAN CUES', 'LIGHT MULTIBALL', '5 BALLS A SHOW']);
   card(w * 0.745, 'TONIGHT', ['LIVE FROM STUDIO B', 'WESTERN RADIO', 'THEATRE', 'FRIDAY 1936', 'STAY TUNED']);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   // the title: gold keyline, red face, dark drop
-  let tfs = 86; g.font = tfs + 'px Limelight'; while (tfs > 50 && g.measureText("BUMPER '36").width > w * 0.45) { tfs -= 2; g.font = tfs + 'px Limelight'; } g.lineJoin = 'round';
-  g.fillStyle = 'rgba(60,20,10,0.45)'; g.fillText("BUMPER '36", w / 2 + 3, h * 0.43 + 4);
-  g.strokeStyle = GOLD; g.lineWidth = 7; g.strokeText("BUMPER '36", w / 2, h * 0.43);
-  const tg = g.createLinearGradient(0, h * 0.3, 0, h * 0.56); tg.addColorStop(0, '#d8442a'); tg.addColorStop(1, '#9a2414'); g.fillStyle = tg; g.fillText("BUMPER '36", w / 2, h * 0.43);
-  g.fillStyle = '#3b2d1d'; g.font = '24px "Poiret One"'; g.fillText('LIVE  \u00b7  WESTERN  RADIO  THEATRE  \u00b7  1936', w / 2, h * 0.7);
+  // (round C: the apron's title is the year alone, '36, in the logo's face: no words on the table)
+  const TT = "'36"; let tfs = 110; g.font = tfs + 'px Limelight'; g.lineJoin = 'round';
+  g.fillStyle = 'rgba(60,20,10,0.45)'; g.fillText(TT, w / 2 + 3, h * 0.45 + 4);
+  g.strokeStyle = GOLD; g.lineWidth = 7; g.strokeText(TT, w / 2, h * 0.45);
+  const tg = g.createLinearGradient(0, h * 0.3, 0, h * 0.6); tg.addColorStop(0, '#d8442a'); tg.addColorStop(1, '#9a2414'); g.fillStyle = tg; g.fillText(TT, w / 2, h * 0.45);
   g.strokeStyle = 'rgba(184,50,31,0.7)'; g.lineWidth = 2; for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(w / 2 + sd * 70, h * 0.8); g.lineTo(w / 2 + sd * 190, h * 0.8); g.stroke(); g.fillStyle = RED; g.beginPath(); g.arc(w / 2 + sd * 200, h * 0.8, 4, 0, Math.PI * 2); g.fill(); }
   g.fillStyle = GOLD; g.font = '22px Limelight'; g.fillText('\u2605', w / 2, h * 0.8);
   // screws, wear and enamel grain
@@ -278,7 +279,7 @@ export function paintBumperCap(text: string, prop = ''): HTMLCanvasElement {
   g.strokeStyle = '#7d2c1c'; g.lineWidth = 10; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke();
   for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; g.strokeStyle = 'rgba(125,44,28,0.35)'; g.lineWidth = 3; g.beginPath(); g.moveTo(128 + Math.cos(a) * 70, 128 + Math.sin(a) * 70); g.lineTo(128 + Math.cos(a) * 104, 128 + Math.sin(a) * 104); g.stroke(); }
   g.fillStyle = '#7d2c1c'; g.textAlign = 'center'; g.textBaseline = 'middle'; let fs = 46; g.font = fs + 'px Limelight'; while (g.measureText(text).width > 150 && fs > 20) { fs -= 2; g.font = fs + 'px Limelight'; }
-  if (prop) { drawIcon(g, prop, 128, 96, 86, '#7d2c1c'); g.fillText(text, 128, 172); } else g.fillText(text, 128, 132);
+  if (prop) drawIcon(g, prop, 128, 124, 120, '#7d2c1c'); else g.fillText(text, 128, 132);   // (round C: the cap carries the prop's icon alone)
   return c;
 }
 
@@ -324,8 +325,8 @@ export function paintTin(kind: 'cow' | 'horse' | 'truck' | 'cowhead' | 'horsehea
   } else {
     g.fillStyle = '#c42a1f'; g.fillRect(0, 0, W, H);
     g.fillStyle = GOLD; g.fillRect(0, 16, W, 5); g.fillRect(0, 107, W, 5);
-    g.font = '34px Limelight'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffe9a8'; g.fillText('FIRE  DEPT', W / 2, 58);
-    g.fillStyle = '#f1e6c8'; g.font = '18px Limelight'; g.fillText('No. 36', W / 2, 88);
+    g.font = '40px Limelight'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffe9a8'; g.fillText('36', W / 2, 62);   // (round C: the number only, no lettering)
+    g.strokeStyle = '#f1e6c8'; g.lineWidth = 3; for (const sd of [-1, 1]) { g.beginPath(); g.moveTo(W / 2 + sd * 34, 62); g.lineTo(W / 2 + sd * 110, 62); g.stroke(); }
   }
   // tin seams and printed rivets
   g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2; g.strokeRect(2, 2, W - 4, H - 4);
@@ -499,8 +500,8 @@ export function paintBackboxArt(w: number, h: number): HTMLCanvasElement {
   g.save(); g.translate(w / 2, h * 1.05); for (let i = 0; i < 30; i++) { g.rotate(Math.PI / 30); g.fillStyle = i % 2 ? 'rgba(255,190,90,0.18)' : 'rgba(255,230,180,0.05)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-h * 0.05, -h * 1.6); g.lineTo(h * 0.05, -h * 1.6); g.closePath(); g.fill(); } g.restore();
   g.strokeStyle = GOLD; g.lineWidth = Math.max(1, h * 0.025); g.strokeRect(h * 0.04, h * 0.04, w - h * 0.08, h - h * 0.08);
   g.textAlign = 'center'; g.textBaseline = 'middle'; let fs = h * 0.34; g.font = fs + 'px Limelight'; while (g.measureText("BUMPER '36").width > w * 0.84 && fs > 6) { fs -= 1; g.font = fs + 'px Limelight'; }
-  g.shadowColor = 'rgba(255,160,60,0.9)'; g.shadowBlur = h * 0.08; g.fillStyle = '#ffd98a'; g.fillText("BUMPER '36", w / 2, h * 0.42);
-  g.shadowBlur = 0; g.fillStyle = '#ff6a48'; g.font = Math.round(fs * 0.34) + 'px Limelight'; g.fillText('LIVE  ·  ON  THE  AIR', w / 2, h * 0.74);
+  g.shadowColor = 'rgba(255,160,60,0.9)'; g.shadowBlur = h * 0.08; g.fillStyle = '#ffd98a'; g.font = Math.round(fs * 1.4) + 'px Limelight'; g.fillText("'36", w / 2, h * 0.5);   // (round C: no lettering)
+  g.shadowBlur = 0;
   return c;
 }
 

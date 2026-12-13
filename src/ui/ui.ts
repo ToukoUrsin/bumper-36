@@ -85,6 +85,7 @@ export function buildDom(root: HTMLElement) {
   <section class="line" id="line"><canvas class="pt" id="whoPt" width="96" height="96" aria-hidden="true"></canvas><div class="hist" id="hist"></div><div class="who" id="who">&nbsp;</div><div class="text" id="text">&nbsp;</div><div id="storym" aria-hidden="true"><b></b><small></small></div></section>
   <section class="event" id="event"><div class="ev-t" id="evT"></div><div class="ev-s" id="evS"></div></section>
   <footer class="stat" id="stat"></footer>
+  <div id="qband" aria-hidden="true"><i id="qlamp"></i><div id="qmid"><canvas id="qcall" width="160" height="160"></canvas><span id="qstreak">${[1, 2, 3, 4, 5].map(n => '<i data-n="' + n + '">\u00d7' + n + '</i>').join('')}</span></div><span id="qballs"></span></div>
   <div class="keys">${KEYS_HTML}</div>
 </aside>
 <div id="title" class="ov">
@@ -135,8 +136,40 @@ export class UI implements UIHooks {
   // round 17 (soft GL stalls are the page's layers re-rastered): the listeners and their delta change at most twice a second
   private numT = -1e9; private numNext: { n: string; d?: [string, string, number] } | null = null;
   private putNum(p: { n: string; d?: [string, string, number] }) {
-    this.numT = performance.now(); this.numNext = null; const ne = $('#num'); if (ne.textContent !== p.n) ne.textContent = p.n;
+    this.numT = performance.now(); this.numNext = null; this.setReel(p.n);
     if (p.d) { const d = $('#delta'); const m = /^(\S+)(\s+)(.*)$/.exec(p.d[0]); if (m) { d.textContent = m[1]; const w = document.createElement('i'); w.textContent = ' ' + m[3]; d.append(w); } else d.textContent = p.d[0]; d.className = p.d[1]; this.deltaT = p.d[2]; }   // (round 21: the why is its own <i>: while the ball is live only the number shows)
+  }
+  /** round C: the listeners on a mechanical score reel: seven drums that roll to each digit (transform only), no words */
+  private reel: HTMLElement[] = []; private reelN = '';
+  private setReel(n: string) {
+    const ne = $('#num'); if (!ne) return;
+    if (!this.reel.length || !ne.querySelector('.reel')) { this.reel = []; ne.textContent = ''; const r = document.createElement('span'); r.className = 'reel';
+      for (let i = 0; i < 7; i++) { const dr = document.createElement('i'), s = document.createElement('b'); s.innerHTML = ['\u00a0', 0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(x => '<span>' + x + '</span>').join(''); dr.append(s); r.append(dr); this.reel.push(s); } ne.append(r); this.reelN = ''; }
+    const d = n.replace(/\D/g, '').slice(-7); if (d === this.reelN) return; this.reelN = d; const pad = d.padStart(7, ' ');
+    for (let i = 0; i < 7; i++) { const ch = pad[i], k = ch === ' ' ? 0 : +ch + 1, tf = 'translateY(' + (-k) + 'em)'; if (this.reel[i].style.transform !== tf) this.reel[i].style.transform = tf; }
+  }
+  /** round C: the streak lamps (x1 to x5, the clean run) and the balls left, as lamps in the band; a direct hit on the call flashes them */
+  private qKey = '';
+  private qStatus(combo: number, left: number) {
+    const k = combo + '|' + left; if (k === this.qKey) return; this.qKey = k;
+    document.querySelectorAll('#qstreak i').forEach(e => e.classList.toggle('on', +((e as HTMLElement).dataset.n || 9) <= combo));
+    const qb = document.getElementById('qballs'); if (qb) qb.innerHTML = '<i class="on"></i>'.repeat(Math.max(0, Math.min(8, left)));
+  }
+  skill(kind: string, n: number) {
+    const st = document.getElementById('qstreak'); if (!st || typeof st.animate !== 'function') return;
+    st.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.22)', opacity: 1, offset: 0.25 }, { transform: 'scale(1)', opacity: 1 }], { duration: 520, easing: 'ease-out' });
+    const lamp = st.querySelector('i[data-n="' + Math.max(1, Math.min(5, n)) + '"]') as HTMLElement | null;
+    lamp?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: 420, iterations: kind === 'direct' ? 3 : 1 });
+  }
+  private callKey = '-';
+  private qCall(prop: string, live: boolean) {
+    const cv = document.getElementById('qcall') as HTMLCanvasElement | null; if (!cv) return; const key = prop + (live ? '+' : '');
+    if (key === this.callKey) return; this.callKey = key; const g = cv.getContext('2d')!; const S = cv.width, r = S / 2;
+    g.clearRect(0, 0, S, S);
+    const rg = g.createRadialGradient(r * 0.8, r * 0.7, r * 0.1, r, r, r); if (prop && prop !== 'all') { rg.addColorStop(0, '#fffaf0'); rg.addColorStop(0.7, '#f6ead0'); rg.addColorStop(1, '#c99a4a'); } else { rg.addColorStop(0, '#3a2a18'); rg.addColorStop(1, '#140c06'); }
+    g.fillStyle = rg; g.beginPath(); g.arc(r, r, r - 6, 0, Math.PI * 2); g.fill(); g.lineWidth = 6; g.strokeStyle = live ? '#ffd45e' : '#6a5232'; g.stroke();
+    if (prop && prop !== 'all') drawIcon(g, prop, r, r, S * 0.62, '#3a1d0e');
+    cv.classList.toggle('live', live && !!prop && prop !== 'all');
   }
   enabled = true;
   /** round 20: LITE (main.ts): the listeners' number changes at most once a second */
@@ -182,7 +215,7 @@ export class UI implements UIHooks {
     if (!this.enabled) return;
     const el = $('#cue');
     if (!c && this.okT > 0) return; if (c) { this.okT = 0; this.lastProp = c.prop; }
-    this.cueIcon(c ? c.prop : ''); this.callout(c ? c.prop : '', c ? c.objLabel : '', c ? (c.demo ? 'THE WRONG ONE \u00b7 SHOOT IT' : c.rehearsal ? 'PRACTICE \u00b7 SHOOT IT' : c.hurry ? 'HURRY-UP \u00b7 SHOOT IT' : 'SHOOT IT') : '', c ? 'live' + (c.rehearsal ? ' reh' : '') : '');
+    this.cueIcon(c ? c.prop : ''); this.qCall(c ? c.prop : '', !!c); this.callout(c ? c.prop : '', c ? c.objLabel : '', c ? (c.demo ? 'THE WRONG ONE \u00b7 SHOOT IT' : c.rehearsal ? 'PRACTICE \u00b7 SHOOT IT' : c.hurry ? 'HURRY-UP \u00b7 SHOOT IT' : 'SHOOT IT') : '', c ? 'live' + (c.rehearsal ? ' reh' : '') : '');
     if (!c) { el.className = 'cue idle'; $('#cueProp').textContent = 'STAND BY'; $('#cueLabel').textContent = "Wait for the director's call"; $('#cueSecs').textContent = ''; $('#cueHint').textContent = ''; $('#cueSub').textContent = ''; ($('#cueBar') as HTMLElement).style.transform = 'scaleX(0)'; return; }
     el.className = 'cue live' + (c.rehearsal ? ' reh' : '') + (c.hurry ? ' hurry' : '') + (c.pencil ? ' pencil' : '');
     $('#cueProp').textContent = c.objLabel;
@@ -279,6 +312,7 @@ export class UI implements UIHooks {
     const [mode, ...hints] = s.mode.split(' \u00b7 ');   // the mode on its own line; a hint after a dot is its own unbroken item
     const html = '<span class="mode">' + esc(mode) + '</span>' + hints.map(h => '<span class="mhint">' + esc(h) + '</span>').join('') + '<span class="cnt"><span>BALL <b>' + s.ball + '</b>/' + s.balls + '</span><span class="cln">CLEAN \u00d7<b>' + s.combo + '</b></span><span>STORY <b>' + s.story + '</b></span>' + f('cow', 'COW') + f('storm', 'STORM') + f('horse', 'HORSE') + (s.save ? '<span class="save">BALL SAVE</span>' : '') + (s.tiltWarn ? '<span class="tilt">TILT ' + '\u25cf'.repeat(s.tiltWarn) + '</span>' : '') + '</span>' + (s.plunger ? '<span class="plg">' + (COARSE ? 'HOLD BOTTOM RIGHT, LET GO' : 'HOLD SPACE, LET GO') + '</span>' : '');
     if (html !== this.lastStat) { this.lastStat = html; $('#stat').innerHTML = html; }
+    this.qStatus(s.combo, s.balls - s.ball + 1);
   }
   onAir(on: boolean) { $('#onair').classList.toggle('lit', on); $('#lamp').classList.toggle('lit', on); }
   scene(title: string) { if (this.enabled) { $('#scene').textContent = title; this.renderHist(); } }
@@ -302,7 +336,7 @@ export class UI implements UIHooks {
     z.classList.remove('on'); void z.offsetWidth; z.classList.add('on');
   }
   reset() {
-    ($('#cue') as HTMLElement).style.visibility = ''; this.lastScore = -1; this.numNext = null; this.okT = 0; $('#num').textContent = '\u2014'; $('#scene').textContent = "Uncle Sam's Forest Rangers \u00b7 The Lost Mine";
+    ($('#cue') as HTMLElement).style.visibility = ''; this.lastScore = -1; this.numNext = null; this.okT = 0; this.reel = []; this.setReel(''); this.qKey = ''; this.callKey = '-'; this.qCall('', false); $('#scene').textContent = "Uncle Sam's Forest Rangers \u00b7 The Lost Mine";
     this.tapZones();
     $('#text').innerHTML = '&nbsp;'; $('#who').innerHTML = '&nbsp;'; this.hist = []; this.cur = null; this.renderHist(); $('#evT').textContent = ''; $('#evS').textContent = ''; $('#event').className = 'event'; this.cue(null); this.onAir(false);
   }
@@ -322,7 +356,7 @@ export class UI implements UIHooks {
     <div><b>${r.wrong - (r.both || 0)}</b> wrong ${pl(r.wrong - (r.both || 0), 'sound')} on the air${r.both ? ' &middot; <b>' + r.both + '</b> wrong ' + pl(r.both, 'sound') + ' the cast saved' : ''}</div>
     <div><b>${r.missed}</b> ${pl(r.missed, 'cue')} missed &middot; <b>${r.drains ?? 0}</b> ${pl(r.drains ?? 0, 'drain')}${r.standby ? ' &middot; <b>' + r.standby + '</b> stand-by' : ''}</div>
     <div><b>${r.story}</b> ${pl(r.story, 'thing')} came true${r.came?.length ? ': ' + esc(r.came.join(', ')) : ''}${r.cleanReds ? ' &middot; <b>' + r.cleanReds + '</b> clean ' + pl(r.cleanReds, 'shot') : ''}</div>
-    <div>best clean run <b>\u00d7${r.bestCombo}</b> &middot; <b>${r.adlibs}</b> ${pl(r.adlibs, 'ad-lib')}${r.combos ? ' &middot; <b>' + r.combos + '</b> ' + pl(r.combos, 'combo') : ''}${r.skill ? ' &middot; <b>' + r.skill + '</b> skill ' + pl(r.skill, 'shot') : ''}</div>${r.finale?.steps ? '<div>gold run at the close <b>' + r.finale.hits + '</b> of ' + r.finale.steps + '</div>' : ''}${r.dare ? '<div>director\'s dare <b>' + (r.dare.made ? 'MADE' : 'missed') + '</b> &middot; ' + esc(r.dare.short || r.dare.text) + '</div>' : ''}${r.twist ? '<div>twist <b>' + esc(r.twist.name) + '</b> &middot; ' + (r.twist.pts ? '+' + fmt(r.twist.pts) : 'not paid') + '</div>' : ''}
+    <div>best clean run <b>\u00d7${r.bestCombo}</b> &middot; <b>${r.adlibs}</b> ${pl(r.adlibs, 'ad-lib')}${r.combos ? ' &middot; <b>' + r.combos + '</b> ' + pl(r.combos, 'combo') : ''}${r.skill ? ' &middot; <b>' + r.skill + '</b> skill ' + pl(r.skill, 'shot') : ''}</div>${r.finale?.steps ? '<div>gold run at the close <b>' + r.finale.hits + '</b> of ' + r.finale.steps + '</div>' : ''}${r.finale && r.finale.final != null ? '<div>the director\'s final shot <b>' + (r.finale.final ? 'ON THE MARK' : 'missed') + '</b>' + (r.direct ? ' &middot; <b>' + r.direct + '</b> direct ' + pl(r.direct, 'hit') + ' on the call (double pay)' : '') + '</div>' : ''}${r.dare ? '<div>director\'s dare <b>' + (r.dare.made ? 'MADE' : 'missed') + '</b> &middot; ' + esc(r.dare.short || r.dare.text) + '</div>' : ''}${r.twist ? '<div>twist <b>' + esc(r.twist.name) + '</b> &middot; ' + (r.twist.pts ? '+' + fmt(r.twist.pts) : 'not paid') + '</div>' : ''}
   </div>
 </div>
 <div class="ending">${r.tier === 'good' ? (r.weak ? 'A SHAKY SHOW \u00b7 ' + esc(r.weak.toUpperCase()) + ' \u00b7 ' : 'A GOOD SHOW \u00b7 ') + (r.tease ? esc(r.tease.toUpperCase()) + ' AND ENDING ' + n + ' OF ' + ENDING_ORDER.length + ' IS YOURS' + (r.how ? ' (' + esc(r.how) + ')' : '') : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ' STAYS LOCKED: ' + esc((r.why || '') + (r.how ? ' (' + r.how + ')' : ''))) : r.tier === 'flop' ? 'ENDING ' + ENDING_ORDER.length + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(ENDINGS.rough.name) + '</b> \u00b7 ENDING ' + n + ' STAYS LOCKED: ' + (r.why ? esc(r.why + (r.how ? ' (' + r.how + ')' : '')) : !(r.clean + r.wrong) || (r.clean + r.wrong) < 0.5 * (r.clean + r.wrong + r.missed) ? 'answer half the cues' : r.standby ? 'it needs a show with no stand-by ball' : 'it needs three clean cues in a row') : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>'}</div>

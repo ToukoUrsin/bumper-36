@@ -173,6 +173,9 @@ export class AudioEngine {
   nudge() { this.nz(0.08, 160, 0.7, 0.7, 'lowpass'); }
   /** the morning paper lands: a low thump and a slap of paper */
   thud() { this.tone(90, 40, 0.35, 1.0, 'sine', 'onair'); this.nz(0.09, 1800, 0.6, 0.7, 'bandpass', 'onair'); this.nz(0.2, 500, 0.5, 0.5, 'lowpass', 'onair'); }
+  /** round C: a direct hit on the called target (straight off a flipper, nothing on the way): a bright four-note bell run over a rising
+   *  sweep and the score reel's clack, distinct from the ON CUE chime so a player hears that aiming paid more (code-made, no file) */
+  directHit() { this.click(0.5, 3400, 0.006); this.tone(330, 990, 0.2, 0.2, 'triangle'); [1568, 2093, 2637, 3136].forEach((f, i) => { this.tone(f, f * 1.003, 0.26, 0.12, 'square', 'table', 0.04 + i * 0.06); this.tone(f * 2, f * 2, 0.4, 0.06, 'sine', 'table', 0.04 + i * 0.06); }); for (let i = 0; i < 4; i++) this.nz(0.012, 1800, 2, 0.3, 'bandpass'); }
   jackpot() { [523, 659, 784, 1046, 1318].forEach((f, i) => this.chime(f, 0.32, i * 0.07)); }
   roll(speed: number, live: boolean) {
     const g = live ? Math.min(0.55, speed * 0.16) : 0; this.rollGain.gain.setTargetAtTime(g, this.now, 0.05);

@@ -447,14 +447,15 @@ export class TableView {
     for (const t of T.targets) { const info = this.props.find(p => p.id === t.id); specs.push({ key: 'arrow:' + t.id, shape: 'arrow', text: '', color: info?.toy ? red : amber }); places.push({ key: 'arrow:' + t.id, x: t.x + t.nx * 0.045, y: t.y + t.ny * 0.045, ang: Math.atan2(-t.ny, -t.nx), w: 0.022, h: 0.03 }); }
     for (const l of T.topLanes) { specs.push({ key: 'lane:' + l.id, shape: 'letter', text: l.id.slice(4), color: white }); places.push({ key: 'lane:' + l.id, x: l.x, y: 0.872, ang: Math.PI / 2, w: 0.018, h: 0.018 }); }
     [2, 3, 4, 5].forEach((m, i) => { specs.push({ key: 'combo:' + m, shape: 'round', text: m + '\u00d7', color: jade }); places.push({ key: 'combo:' + m, x: -0.045 + i * 0.03, y: 0.235, ang: Math.PI / 2, w: 0.02, h: 0.02 }); });
-    const toys: [string, string, string][] = [['cow', 'COW', white], ['storm', 'RAIN', blue], ['horse', 'HORSE', amber], ['fire', 'FIRE', red]];
+    // round C (no words on screen while the ball is live): the printed inserts are lamps and symbols, no lettering
+    const toys: [string, string, string][] = [['cow', '', white], ['storm', '', blue], ['horse', '', amber], ['fire', '', red]];
     toys.forEach(([k, txt, col], i) => { specs.push({ key: 'toy:' + k, shape: 'star', text: txt, color: col }); places.push({ key: 'toy:' + k, x: -0.072 + i * 0.048, y: 0.31, ang: Math.PI / 2, w: 0.03, h: 0.03 }); });
-    specs.push({ key: 'shoot', shape: 'oval', text: 'SHOOT AGAIN', color: red }); places.push({ key: 'shoot', x: 0, y: 0.125, ang: Math.PI / 2, w: 0.04, h: 0.024 });
-    specs.push({ key: 'xball', shape: 'oval', text: 'EXTRA BALL', color: amber }); places.push({ key: 'xball', x: 0, y: 0.19, ang: Math.PI / 2, w: 0.036, h: 0.022 });
+    specs.push({ key: 'shoot', shape: 'oval', text: '', color: red }); places.push({ key: 'shoot', x: 0, y: 0.125, ang: Math.PI / 2, w: 0.04, h: 0.024 });
+    specs.push({ key: 'xball', shape: 'oval', text: '+1', color: amber }); places.push({ key: 'xball', x: 0, y: 0.19, ang: Math.PI / 2, w: 0.036, h: 0.022 });
     specs.push({ key: 'orbit', shape: 'arrow', text: '', color: jade }); places.push({ key: 'orbit', x: -0.17, y: 0.585, ang: Math.atan2(0.05, -0.04), w: 0.022, h: 0.03 });
     specs.push({ key: 'gallop', shape: 'arrow', text: '', color: amber }); places.push({ key: 'gallop', x: 0.168, y: 0.535, ang: Math.atan2(0.06, 0.04), w: 0.022, h: 0.03 });
-    for (const sd of [-1, 1]) { const k = 'kick:' + (sd < 0 ? 'L' : 'R'); specs.push({ key: k, shape: 'oval', text: 'SAVE', color: jade }); places.push({ key: k, x: sd * 0.212, y: 0.235, ang: Math.PI / 2, w: 0.026, h: 0.016 }); }
-    specs.push({ key: 'onair', shape: 'oval', text: 'ON AIR', color: red }); places.push({ key: 'onair', x: 0, y: 0.455, ang: Math.PI / 2, w: 0.04, h: 0.024 });
+    for (const sd of [-1, 1]) { const k = 'kick:' + (sd < 0 ? 'L' : 'R'); specs.push({ key: k, shape: 'oval', text: '', color: jade }); places.push({ key: k, x: sd * 0.212, y: 0.235, ang: Math.PI / 2, w: 0.026, h: 0.016 }); }
+    specs.push({ key: 'onair', shape: 'oval', text: '', color: red }); places.push({ key: 'onair', x: 0, y: 0.455, ang: Math.PI / 2, w: 0.04, h: 0.024 });
     // FOOTSTEPS: two star rollovers and a walk of 8 footprints from one to the other (dipping under the label row, over the stars), each lit by every second step of the
     // game's 16 (lamps roll:L/R, step:2,4..16): fewer, bigger prints, wide enough across the table's tilt to read as feet at 1280
     for (const r of T.rollovers ?? []) { const k = 'roll:' + r.id.slice(4); specs.push({ key: k, shape: 'star', text: '', color: white }); places.push({ key: k, x: r.x, y: r.y, ang: Math.PI / 2, w: 0.034, h: 0.034 }); }
@@ -1025,6 +1026,8 @@ export class TableView {
     if (air && !this.namesWasAir && this.namesShows === 1 && !this.namesAired) { this.namesAired = true; this.namesUntil = nowS + NAMES_SECS; }
     this.namesWasAttract = v.attract; this.namesWasAir = air;
     if (!v.attract && nowS >= this.namesUntil) for (const q of PQs) if (!q.cls) q.bare = q.quiet = true;
+    // round C (nothing to read while the ball is live): on the air with a ball in play every plate is its disc and icon only; the call is the lamp, the voice and the icon
+    if (!v.attract && document.documentElement.classList.contains('quiet')) for (const q of PQs) q.bare = q.quiet = true;
     const clash = (q: PQ) => oob(q) || PQs.some(o => o !== q && !o.bare && near(q, o)) || discs.some(d => d !== q.d && hit(q, d));
     for (let it = 0; it < 12; it++) { let ch = false;
       for (const q of PQs) if (!q.quiet && q.fs > q.min && clash(q)) { q.fs = Math.max(q.min, q.fs - 0.5); box(q); ch = true; }
@@ -1203,7 +1206,7 @@ export class TableView {
       x0 = Math.max(x0, cross(-0.262) - 6); x1 = Math.min(x1, cross(0.3) + 6);
     }
     // (round 23: through the story moment the cast keep their places: the push-in would squeeze their columns to nothing)
-    if (v.attract || this.momEnv() <= 0) c.layout(this.w, this.h, f.ay, x0, wr - x1, x1, !!v.attract); c.update((v as unknown as { board?: unknown }).board, now); c.drift(this.view.oy, dt);
+    if (v.attract || this.momEnv() <= 0) c.layout(this.w, this.h, f.ay, x0, wr - x1, x1, !!v.attract); c.update((v as unknown as { board?: unknown }).board, now); c.toys(v); c.drift(this.view.oy, dt); if (TEST) (window as any).__acts = c.acts;
   }
   private castEl: HTMLElement | null = null; private castKey = ''; private castOp = 0; private castBox = { t: 0, x: 0, y: 0, w: 0 };
   private castLine: HTMLElement | null = null; private momKey2 = ''; private momPY = 0.6;
@@ -1509,7 +1512,10 @@ export class TableView {
   private smooth = false; private smoothAuto = false; private dAt = 0; private dEma = 0; private dOk = 0; private dOff = 0;
   /** the smoother costs about a quarter of a 4-core software frame (A/B: 13 vs 10 fps), so it is a rung of its own: on while
    *  the table draws more than 22 frames a second (round 22, was 25) for 4 s, never in LITE, off for good after it pushes frames past 50 ms twice */
+  /** round C: the picture is settled before play (main.ts): with a show on, the edge smoother never switches on or off mid-show */
+  qLock = false;
   private smoothRung() {
+    if (this.qLock) return;
     const t = performance.now(), d = this.dAt ? Math.min(250, t - this.dAt) : 40; this.dAt = t;
     this.dEma = this.dEma ? this.dEma * 0.9 + d * 0.1 : d;
     if (!this.smooth) { this.dOk = this.dEma < 1000 / 22 && !this.lite ? this.dOk + d : 0; if (this.dOk > 4000 && this.dOff < 2 && !document.documentElement.classList.contains('ballup')) {   // (round 23: switched on only with no ball live)
@@ -1670,6 +1676,8 @@ export class TableView {
   /** and the rain sheeting down the glass: full through the moment, then half of it for as long as the storm is on */
   private sheet(storm: number) { const m = this.mom; const k = m.storm ? (m.t < 2.4 ? 1 : Math.max(0, 1 - (m.t - 2.4) / 1.6)) : 0; return Math.max(k, 0.5 * storm); }
   get timeScale() { const t = this.mom.t; if (t >= 1.15) return 1; if (t < 0.1) return 1 - 0.72 * (t / 0.1); if (t < 0.8) return 0.28; const u = (t - 0.8) / 0.35; return 0.28 + 0.72 * u * u * (3 - 2 * u); }
+  /** round C: the director's final shot: the lens pushes in on the target the player hit (main.ts, Game.onFinalShot) */
+  hero(x: number, y: number) { this.startMoment(x, y); }
   private startMoment(x: number, y: number, storm = false) {
     if (!this.fit) return; const p = this.fitPx(x, y, 0.03, { x: 0, y: 0 });
     this.mom = { t: 0, x, y, sx: this.view.z * p.x + this.view.ox, sy: this.view.z * p.y + this.view.oy, amp: this.finBow ? 0.5 : this.ballLow ? 0.3 : 0.45, storm };   // (round 23, u13: the push-in a judge retells; applyView keeps the balls in frame)
