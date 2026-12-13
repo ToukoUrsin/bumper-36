@@ -10,7 +10,7 @@ export interface DioPanel { panel: DioRect; stage: DioRect | null }
 const REDUCED = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : ({ matches: false } as MediaQueryList);
 function cnv(w: number, h: number, k: number, opaque = false): [HTMLCanvasElement, Ctx] {
   const c = document.createElement('canvas'); c.width = Math.max(2, Math.round(w * k)); c.height = Math.max(2, Math.round(h * k));
-  c.style.width = w.toFixed(1) + 'px'; c.style.height = h.toFixed(1) + 'px'; const g = (opaque ? c.getContext('2d', { alpha: false }) : c.getContext('2d'))!; g.scale(k, k); g.lineJoin = 'round'; g.lineCap = 'round'; return [c, g];
+  c.style.width = w.toFixed(1) + 'px'; c.style.height = h.toFixed(1) + 'px'; const g = (opaque ? c.getContext('2d', { alpha: false, willReadFrequently: true }) : c.getContext('2d', { willReadFrequently: true }))!; g.scale(k, k); g.lineJoin = 'round'; g.lineCap = 'round'; return [c, g];
 }
 function ell(g: Ctx, x: number, y: number, rx: number, ry: number, fill: string, rot = 0) { g.fillStyle = fill; g.beginPath(); g.ellipse(x, y, Math.max(1e-4, rx), Math.max(1e-4, ry), rot, 0, Math.PI * 2); g.fill(); }
 const INK = '#160e08';

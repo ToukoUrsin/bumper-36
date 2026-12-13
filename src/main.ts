@@ -84,6 +84,7 @@ const firstVisit = () => showsPlayed === 0 && !loadEndings().length;
 function startShow(resume?: SavedShow) {
   if (state === 'play') return;
   settleBeforePlay();   // (look round 23: the picture is settled before the first ball)
+  audio.stopAll();   // round D: nothing the title queued plays on into the show
   audio.resume(); audio.tableOn(true);
   game?.dispose();
   document.getElementById('title')!.classList.add('hidden'); document.getElementById('paper')!.classList.add('hidden');
@@ -113,23 +114,31 @@ let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000;
 // for its first 5 s, and a click off its buttons goes to the title only after a key or a button press on the paper
 let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5000;
 let prePapered = false;
-ui.prePaperCb = (r: Result) => { const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true; };
+ui.prePaperCb = (r: Result) => { const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); paperButtons(); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true;
+  // round D (tools/paper-trace.mjs: the whole card rasterised in one 0.3 s task on software GL): the unseen card is painted a block a frame
+  if (soft) { const card = document.getElementById('paperCard'); const kids = card ? Array.from(card.children) as HTMLElement[] : []; for (const k of kids) k.style.visibility = 'hidden'; let i = 0;
+    const step = () => { if (i < kids.length && state !== 'title') { kids[i++].style.visibility = ''; requestAnimationFrame(step); } }; paperReveal = () => { for (const k of kids) k.style.visibility = ''; i = kids.length; }; requestAnimationFrame(step); } };
+let paperReveal: (() => void) | null = null;
 ui.endedCb = (r: Result) => {
   state = 'paper'; paperAt = performance.now(); paperArmed = false;
   // round C: the studio's finale glow goes out under the paper (the ON AIR blaze flickered behind it every frame)
   document.querySelectorAll('.blaze').forEach(e => e.classList.remove('blaze')); document.getElementById('room')?.classList.remove('fin');
   const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId });
-  if (prePapered) { ui.paperBoard(board); const pc = document.getElementById('paperCard'); if (pc) { pc.classList.remove('slam'); void pc.offsetWidth; pc.classList.add('slam'); } } else ui.paper(r, board);
-  prePapered = false; { const pe = document.getElementById('paper')!; pe.style.opacity = ''; pe.style.pointerEvents = ''; pe.classList.remove('hidden'); }
+  if (prePapered) { ui.paperBoard(board); const pc = document.getElementById('paperCard'); if (pc && !soft) { pc.classList.remove('slam'); void pc.offsetWidth; pc.classList.add('slam'); } } else ui.paper(r, board);
+  paperReveal?.(); paperReveal = null; prePapered = false; { const pe = document.getElementById('paper')!; pe.style.opacity = ''; pe.style.pointerEvents = ''; pe.classList.remove('hidden'); }
   platform.track('show_end', { listeners: r.listeners, ending: r.ending || 'clean', show: showId });
   const ag = document.getElementById('again') as HTMLButtonElement; ag.onclick = () => { if (paperClick()) startShow(); };
   // AGAIN wakes after the 2 s lock, dimmed until then so the wait reads as deliberate
   ag.style.opacity = '0.45'; setTimeout(() => { ag.style.opacity = ''; }, 2000);   // (Enter works after 2 s; a click after 5 s)
   document.getElementById('pCred')!.onclick = () => openOverlay('credits');
   // the paper never traps the player: OTHER EPISODE and TITLE (Esc) sit beside AGAIN, and a click off the buttons goes to the title
+  paperButtons();
+};
+/** the paper's OTHER EPISODE and TITLE buttons (round D: made with the pre-painted paper, so the hand-off changes nothing in the card but its opacity) */
+function paperButtons() {
   const row = document.querySelector('#paper .pbtn');
   if (row && !document.getElementById('pOther')) { const b = document.createElement('button'); b.id = 'pOther'; b.textContent = 'OTHER EPISODE (\u2190 \u2192)'; b.onclick = () => { if (paperClick()) { toTitle(); switchShow(1); } }; const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperClick()) toTitle(); }; row.append(b, t); }
-};
+}
 function toTitle() {
   if (state !== 'paper') return;
   document.getElementById('paper')!.classList.add('hidden'); closeOverlays();
@@ -291,6 +300,7 @@ function goLite() { lite = true; liteWant = false; pr = soft ? softFloor() : Mat
 /** startShow: LITE before the first ball when the title drew under LITE_DPS pictures a second (it asks for one every 4th page frame:
  *  15 on a machine with room; a 4-vCPU cloud host that plays at 20 draws 8-9 there) */
 const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
+const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0;
 function settleBeforePlay() { if (TEST) (window as any).__titleMs = titleDps; if (noAdapt || lite || !soft || titleDps < 0) return; if (titleDps < LITE_DPS) goLite(); }
 function adapt(dt: number) {
   if (TEST && !lite && state === 'play' && q.has('lite')) goLite();
@@ -302,6 +312,9 @@ function adapt(dt: number) {
   // (counted in pictures of the table, not page frames: half rate and the title's quarter rate draw less often than the page ticks)
   const nowT = performance.now(), dps = liteD >= 0 ? (view.draws - liteD) * 1000 / Math.max(1, nowT - liteT) : 99; liteD = view.draws; liteT = nowT;
   if (state === 'title' && dps < 99 && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
+  // round D: the probe that sets software GL's pixel ratio, on the title (never in a show): a title that draws under SOFT_PR_DPS pictures a second
+  // after 3 s steps the picture to SOFT_PR_LOW once (a 4-vCPU cloud host: 22-25 at 0.507 -> about a fifth faster in play)
+  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3 && titleDps < SOFT_PR_DPS) { prStepped = true; pr = Math.min(pr, SOFT_PR_LOW); view.setPixelRatio(pr); titleDps = -1; } }
   // round C: the quality is fixed before play (the title's own frame rate, settleBeforePlay): in a show nothing steps the picture down or up, sharper
   // or softer, LITE included; only the half-rate trial (it draws every other frame, the picture is the same) may still run
   const locked = state === 'play'; void liteFor; void liteWant;
@@ -321,7 +334,7 @@ function adapt(dt: number) {
     else if (pr > prFloor() + 0.01) { pr = Math.max(prFloor(), pr - 0.1); view.setPixelRatio(pr); }
     else if (soft && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } // only below 30 draws a second: halving never costs drawn frames
   } else if (fastFor >= 5 && ups < 2 && !lite && !locked && safeStep() && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
-  if (TEST) (window as any).__perf = { avg, pr, tier, half: halfRate, deep, lite };
+  if (TEST) (window as any).__perf = { avg, pr, tier, half: halfRate, deep, lite, prStepped, titleDps: +titleDps.toFixed(1) };
 }
 
 // ---------------- loop ----------------
@@ -373,7 +386,7 @@ function placeBanner() {
 }
 /** round 10 on the top backglass: the skill-shot strength meter takes the idle call row while a ball waits in the plunger lane
  *  (a named combo shows once, as the banner plate in the left panel) */
-let bSkill: HTMLElement | null = null; let bSkillKey = '-'; let sceneFitKey = ''; let evFitKey = ''; let rpBand: ReplayBand | null = null;
+let bSkill: HTMLElement | null = null; let bSkillKey = '-'; let sceneFitKey = ''; let evFitKey = ''; let txFitKey = ''; let rpBand: ReplayBand | null = null;
 function placeBandExtras() {
   const band = document.documentElement.classList.contains('band'), b = v.board, cue = cueCard ||= document.getElementById('cue'); if (!cue) return;
   if (!bSkill) { bSkill = document.createElement('div'); bSkill.id = 'bskill'; bSkill.setAttribute('aria-hidden', 'true'); bSkill.innerHTML = '<span class="l">SKILL<br>SHOT</span><span class="m"><u></u>' + ['A', 'I', 'R'].map(k => '<em data-k="' + k + '" style="left:' + (SKILL_BANDS[k][0] * 100).toFixed(1) + '%;width:' + ((SKILL_BANDS[k][1] - SKILL_BANDS[k][0]) * 100).toFixed(1) + '%">' + k + '</em>').join('') + '</span><span class="h">LET GO ON<br>THE GOLD LETTER</span>'; cue.appendChild(bSkill); }
@@ -387,6 +400,9 @@ function placeBandExtras() {
     const fit = (lines: number) => { evS.style.setProperty('-webkit-line-clamp', String(lines)); evS.style.fontSize = ''; let fs = parseFloat(getComputedStyle(evS).fontSize);
       while (evS.scrollHeight > evS.clientHeight + 1 && fs > (lines > 2 ? 11 : 12)) { fs -= 0.5; evS.style.fontSize = fs + 'px'; } return evS.scrollHeight <= evS.clientHeight + 1; };
     if (!fit(2)) fit(3); } }
+  // round D (u15: captions cut off with an ellipsis): the line's current sentence group always shows whole; its type steps down (to 62%) until it fits the clamp
+  const tx = document.getElementById('text'); if (tx && band) { const cs = tx.querySelector('.sent.cur'); const k = (cs?.textContent || '') + '|' + innerWidth + 'x' + innerHeight + '|' + ['band', 'slim', 'apcue', 'rpdr'].map(c => document.documentElement.classList.contains(c) ? 1 : 0).join(''); if (k !== txFitKey) { txFitKey = k; tx.style.fontSize = '';
+    if (tx.scrollHeight > tx.clientHeight + 1) { const f0 = parseFloat(getComputedStyle(tx).fontSize); let fs = f0; while (tx.scrollHeight > tx.clientHeight + 1 && fs > f0 * 0.62) { fs -= Math.max(0.5, f0 * 0.04); tx.style.fontSize = fs.toFixed(1) + 'px'; } } } }
   // the scene line never ends in an ellipsis: a long one ("UNCLE SAM'S FOREST RANGERS · THE LOST MINE") steps its type down to fit
   const scEl = document.getElementById('scene'); if (scEl) { const k = (band ? 1 : 0) + '|' + scEl.textContent + '|' + innerWidth + 'x' + innerHeight + '|' + (document.getElementById('title')?.classList.contains('hidden') ? 0 : 1); if (k !== sceneFitKey) { sceneFitKey = k; scEl.style.fontSize = ''; if (band && scEl.scrollWidth > scEl.clientWidth + 1) { const cs = getComputedStyle(scEl), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), fs = parseFloat(cs.fontSize); const f = fs * (scEl.clientWidth - pad) / Math.max(1, scEl.scrollWidth - pad) * 0.97, t = scEl.textContent || '', cut = t.indexOf(' \u00b7 ');
           // far too long for the column: the series name goes (the episode title is the part that changes), then it fits
@@ -483,7 +499,12 @@ function attractDemo(dt: number) {
   v.demo = !!out; v.demoHi = out?.hi ?? null;
   if (out) { (v as unknown as { board: unknown }).board = out.board; v.cast = out.cast; }
 }
+// round D: software GL paces the page (tools/trace-d.mjs: on a 4-vCPU host the rasteriser threads used the whole CPU quota and the container stalled
+// for the rest of each 100 ms period, the 67-100 ms frames). The game, the DOM and the table move together at most SOFT_HZ times a second; the
+// animation frames between them do nothing, so the compositor has nothing to redraw. The sim catches up in the next one (inputs land at once)
+const SOFT_HZ = Number(q.get('hz')) || 40; let paceAcc = 1, paceLast = 0;
 function frame(now: number) {
+  if (soft && SOFT_HZ < 59) { paceAcc = Math.min(2, paceAcc + Math.min(0.1, Math.max(0, now - paceLast) / 1000) * SOFT_HZ); paceLast = now; if (paceAcc < 1) { requestAnimationFrame(frame); return; } paceAcc -= 1; }
   // round 22 (u12: a first show took 5 min on software GL): the game's clock keeps wall time down to 4 frames a second (it was capped at 0.1 s a
   // frame, so under 10 fps the show ran slow); the picture's own step stays capped at 0.1 s
   const raw = Math.max(0, (now - last) / 1000), gdt = Math.min(0.25, raw), dt = Math.min(0.1, raw); last = now;
@@ -497,7 +518,7 @@ function frame(now: number) {
   // behind an open panel (credits, endings) every tier all but stops it (the card and its buttons always run at full rate)
   const onTitle = !titleEl.classList.contains('hidden'), ovOpen = onTitle && !!document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)');
   // round C (u14: frames of 120-380 ms after the paper landed, a 2.9 s hitch at the hand-off): under the paper the table is not drawn
-  view.setRenderEvery(ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle ? 4 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
+  view.setRenderEvery(ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
   view.render(v, paused ? 0 : dt);
   placeBanner(); placeLaunch(); placeBandExtras();
   const c = performance.now(); jsT.upd += b - a; jsT.ren += c - b; jsT.n++;
