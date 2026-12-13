@@ -90,7 +90,7 @@ const NOGLP = TEST && new URLSearchParams(location.search).has('noglp');
 const NOMOMCUT = TEST && new URLSearchParams(location.search).has('nomomcut');
 /** round D: the static-layer cache (TableView.scDraw); ?nocache turns it off in the test build, for the A/B */
 const NOCACHE = TEST && new URLSearchParams(location.search).has('nocache');
-const SC_STABLE = 12, SC_ZOOM = 0.06, SC_MX = 0.05, SC_MY = 0.22, SC_PROMOTE = 90, SC_SETTLE = 20;
+const SC_THRASH = 12, SC_STABLE = 12, SC_ZOOM = 0.06, SC_MX = 0.05, SC_MY = 0.22, SC_PROMOTE = 90, SC_SETTLE = 20;
 const RDPR = Math.min(2, window.devicePixelRatio || 1);
 function rasterFit(o: { el: HTMLCanvasElement; m?: HTMLCanvasElement; n?: number }, cssW: number, aspect: number) {
   const m = o.m!; const want = Math.max(16, Math.min(m.width, Math.ceil(cssW * RDPR / 8) * 8));
@@ -1469,7 +1469,9 @@ export class TableView {
     const fin = v.finale; this.finK += ((fin ? 1 : 0) - this.finK) * Math.min(1, dt * (fin ? 1.4 : 0.7)); this.finBow = !!fin && fin.phase === 'bow';
     const hk = this.hk = this.finK * (0.7 + 0.3 * (fin?.swell ?? 0));
     this.hitFlash = Math.max(0, this.hitFlash - dt * 4); const hf = this.hitFlash * this.hitFlash;
-    this.key.intensity *= (1 + 0.3 * hk) * (1 + 0.5 * hf); this.hemi.intensity *= (1 + 0.25 * hk) * (1 + 0.3 * hf);
+    // (round D: with the static-layer cache on, the hit flash and the finale's warmth tint the cached picture (scDraw) instead of the lights, so they never force a redraw of it)
+    const scT = this.scWant(), hkL = scT ? 0 : hk, hfL = scT ? 0 : hf; this.scTint = scT ? [hk, hf] : [0, 0];
+    this.key.intensity *= (1 + 0.3 * hkL) * (1 + 0.5 * hfL); this.hemi.intensity *= (1 + 0.25 * hkL) * (1 + 0.3 * hfL);
     if (fin?.lit && fin.lit !== this.finLit) { const q = this.objXY(fin.lit, 0.012); if (q) { this.burst(q.x, q.y, 0xffd060, 0.17, 1, 0.03); this.shakeKick = Math.max(this.shakeKick, 0.12); } }
     if (fin?.phase === 'out' && this.finPhase !== 'out') { for (const c of T.circles) if (c.kind === 'bumper') this.burst(c.x, c.y, 0xffe8a0, 0.2, 1, 0.05); this.shakeKick = Math.max(this.shakeKick, 0.3); }
     this.finLit = fin?.lit ?? null; this.finPhase = fin?.phase ?? '';
@@ -1483,7 +1485,7 @@ export class TableView {
     // (round 19: on software GL the cast's DOM moves at 10 Hz: its layers were a fifth of a 4-core play frame (tools/playfps.mjs no_cast))
     this.castAcc += dt; if (!(this.softGL() || this.lite) || this.castAcc >= 0.1 || v.attract !== this.castAttract) { this.castAttract = v.attract; this.placeCastFigs(v, now, this.castAcc); this.castAcc = 0; }
     // baked tiers: lightning and the storm scale the unlit colours
-    if (this.litMats.length) { const L = Lf, k = ((1 - v.storm * 0.14) * (1 - v.lightsOut * 0.25) + L * 0.28) * (1 + 0.14 * this.hk) * (1 + 0.22 * this.hitFlash * this.hitFlash); const kr = k * (1 - L * 0.3), kb = k * (1 + L * 0.5) * (1 - 0.1 * this.hk); for (const l of this.litMats) l.m.color.setRGB(l.base.r * kr, l.base.g * k, l.base.b * kb); }
+    if (this.litMats.length) { const L = Lf, k = ((1 - v.storm * 0.14) * (1 - v.lightsOut * 0.25) + L * 0.28) * (1 + 0.14 * hkL) * (1 + 0.22 * hfL); const kr = k * (1 - L * 0.3), kb = k * (1 + L * 0.5) * (1 - 0.1 * hkL); for (const l of this.litMats) l.m.color.setRGB(l.base.r * kr, l.base.g * k, l.base.b * kb); }
     // the room: lightning flashes it blue-white, lights-out dims it
     // the finale's house lights: a warm wash over the room while the closing theme swells (hook: v.finale.swell)
     const hl = v.finale?.swell ?? 0; if (this.glRoom) (this.glRoom.material as THREE.ShaderMaterial).uniforms.warm.value = this.hk;
@@ -1522,8 +1524,8 @@ export class TableView {
   private sc: { rt: THREE.WebGLRenderTarget; quad: THREE.Mesh; win: number[]; w0: number; h0: number; members: Set<THREE.Object3D>; frame: number; glob: number[]; key: string } | null = null;
   private scRec = new WeakMap<THREE.Object3D, { s: number[]; at: number }>(); private scFrame = 0; private scLive: THREE.Object3D[] = []; private scStat: THREE.Object3D[] = [];
   /** test hooks: rebuilds and pictures since load */
-  scStats = { builds: 0, pics: 0, live: 0, cached: 0, why: '' };
-  win = [0, 0, 0, 0];
+  scStats = { builds: 0, pics: 0, live: 0, cached: 0, why: '', direct: 0 }; private scBuildsAt: number[] = [];
+  win = [0, 0, 0, 0]; private scTint = [0, 0];
   private scWant() { return !NOCACHE && this.tier !== 'high' && !this.composer && this.softGL(); }
   private scSig(o: THREE.Object3D, out: number[]) {
     out.length = 0; const e = o.matrixWorld.elements; for (let i = 0; i < 16; i++) out.push(e[i]);
@@ -1579,12 +1581,17 @@ export class TableView {
       // a picture that is a little zoomed against the cache is resampled: once the camera settles there, it is drawn sharp again
       if (!why && Math.abs(wz - 1) > 0.004 && F - sc0.frame > SC_SETTLE && this.scSettled()) why = 'sharpen';
     }
-    if (why) this.scBuild(cw, ch, key, glob, stat, why);
+    // (a cache that would be rebuilt again within a few pictures costs more than it saves: while the lights or the lens keep changing, as in
+    // the finale's swell, the picture is drawn directly, and the cache waits for things to stand still)
+    if (why) { const B = this.scBuildsAt; while (B.length && F - B[0] > SC_THRASH) B.shift();
+      if (why !== 'size' && B.length >= 2) { if (this.sc) this.sc.quad.visible = false; r.render(this.scene, this.camera); this.scStats.pics++; this.scStats.direct++; return; }
+      B.push(F); this.scBuild(cw, ch, key, glob, stat, why); }
     const sc = this.sc!;
     // the picture: the cached layer as one quad (colour and depth), then everything live
     const [l, rr, t, b] = this.win, c = sc.win;
     const u = (sc.quad.material as THREE.ShaderMaterial).uniforms.A.value as THREE.Vector4;
     u.set((rr - l) / 2 / (c[1] - c[0]), ((l + rr) / 2 - c[0]) / (c[1] - c[0]), (t - b) / 2 / (c[2] - c[3]), ((t + b) / 2 - c[3]) / (c[2] - c[3]));
+    { const [hk, hf] = this.scTint; ((sc.quad.material as THREE.ShaderMaterial).uniforms.tint.value as THREE.Vector3).set(1 + 0.26 * hk + 0.3 * hf, 1 + 0.17 * hk + 0.3 * hf, 1 + 0.04 * hk + 0.28 * hf); }
     for (const m of sc.members) m.visible = false;
     sc.quad.visible = true; r.render(this.scene, this.camera); sc.quad.visible = false;
     for (const m of sc.members) m.visible = true;
@@ -1607,9 +1614,9 @@ export class TableView {
       rt.depthTexture = new THREE.DepthTexture(W, H); rt.depthTexture.minFilter = rt.depthTexture.magFilter = THREE.NearestFilter;
       let quad = sc?.quad;
       if (!quad) {
-        const m = new THREE.ShaderMaterial({ uniforms: { tC: { value: null }, tD: { value: null }, A: { value: new THREE.Vector4(1, 0.5, 1, 0.5) } },
+        const m = new THREE.ShaderMaterial({ uniforms: { tC: { value: null }, tD: { value: null }, A: { value: new THREE.Vector4(1, 0.5, 1, 0.5) }, tint: { value: new THREE.Vector3(1, 1, 1) } },
           vertexShader: 'uniform vec4 A; varying vec2 vU; void main(){ vU = vec2(A.x * position.x + A.y, A.z * position.y + A.w); gl_Position = vec4(position.xy, 0.0, 1.0); }',
-          fragmentShader: 'uniform sampler2D tC; uniform sampler2D tD; varying vec2 vU; void main(){ float d = texture2D(tD, vU).r; vec4 c = texture2D(tC, vU); if (d >= 1.0 && c.a < 0.004) discard; gl_FragColor = c; gl_FragDepth = d; }',
+          fragmentShader: 'uniform sampler2D tC; uniform sampler2D tD; uniform vec3 tint; varying vec2 vU; void main(){ float d = texture2D(tD, vU).r; vec4 c = texture2D(tC, vU); if (d >= 1.0 && c.a < 0.004) discard; gl_FragColor = vec4(min(c.rgb * tint, vec3(c.a)), c.a); gl_FragDepth = d; }',
           depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, toneMapped: false, transparent: false,
           blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
         quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); quad.frustumCulled = false; quad.renderOrder = -1000; quad.visible = false; quad.name = 'scQuad'; this.scene.add(quad);

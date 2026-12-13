@@ -843,3 +843,8 @@ html.lean #room.fin #studio { filter: none !important; }
 html.lean #room .plamp { display: none !important; }
 html.lean #lamp.blaze::after { animation: none !important; }
 html.lean #lamp.blaze { box-shadow: 0 0 30px 8px rgba(255,80,40,.6) !important; }
+
+/* ---- round D: software GL draws the page through the same CPU rasteriser as the table (tools/scdbg.mjs: on the title the plaques'
+   opacity transitions and the infinite pulses re-rastered or re-composited the page every frame, 4.0 of 4 vCPU; paused: 0.4). On software
+   GL nothing in the page fades or pulses forever: state changes are instant, and a looping animation plays once */
+html.softgl *, html.softgl *::before, html.softgl *::after { transition: none !important; animation-iteration-count: 1 !important; }
