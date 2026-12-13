@@ -541,7 +541,7 @@ function attractDemo(dt: number) {
 // round D: software GL paces the page (tools/trace-d.mjs: on a 4-vCPU host the rasteriser threads used the whole CPU quota and the container stalled
 // for the rest of each 100 ms period, the 67-100 ms frames). The game, the DOM and the table move together at most SOFT_HZ times a second; the
 // animation frames between them do nothing, so the compositor has nothing to redraw. The sim catches up in the next one (inputs land at once)
-const SOFT_HZ = Number(q.get('hz')) || 40; let paceAcc = 1, paceLast = 0;
+const SOFT_HZ = Number(q.get('hz')) || 40; let paceAcc = 1, paceLast = 0; const NO_BALLS: unknown[] = [], NO_FLIP: number[] = [];
 function frame(now: number) {
   if (soft && SOFT_HZ < 59) { paceAcc = Math.min(2, paceAcc + Math.min(0.1, Math.max(0, now - paceLast) / 1000) * SOFT_HZ); paceLast = now; if (paceAcc < 1) { requestAnimationFrame(frame); return; } paceAcc -= 1; }
   // round 22 (u12: a first show took 5 min on software GL): the game's clock keeps wall time down to 4 frames a second (it was capped at 0.1 s a
@@ -553,6 +553,9 @@ function frame(now: number) {
   const b = performance.now();
   game.view(v); v.cuePulse = 0.5 + 0.5 * Math.sin(now / 1000 * 7);
   attractDemo(dt);
+  // round E (u16: the title drew 3-11 fps on a judge's software-GL laptop stand-in): software GL holds the title's table still, only its lamps (the
+  // inserts' light show) animating over the cached layer: no ball and no flipper flaps; the cast, the captions and the story's toy still play (?livetitle: the old way)
+  if (soft && state === 'title' && game.attractMode && !q.has('livetitle')) { (v as unknown as { balls: unknown[] }).balls = NO_BALLS; v.flip = NO_FLIP; }
   // the menu never costs the menu a frame: behind the title card software GL draws the attract table every fourth frame, and
   // behind an open panel (credits, endings) every tier all but stops it (the card and its buttons always run at full rate)
   const onTitle = !titleEl.classList.contains('hidden'), ovOpen = onTitle && !!document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)');

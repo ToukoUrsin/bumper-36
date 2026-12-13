@@ -1389,8 +1389,10 @@ export class TableView {
   screenOf(x: number, y: number, z: number) { const p = this.fitPx(x, y, z, { x: 0, y: 0 }); return { x: this.vz * p.x + this.vox, y: this.vz * p.y + this.voy }; }
 
   /** draw one frame */
+  /** round E: software GL's still title (main.ts empties the balls on the title): animated parts stay in the cached layer, toys stand once landed */
+  private still = false;
   render(v: ViewState, dt: number) {
-    const T = this.table;
+    const T = this.table; this.still = !!v.attract && this.softGL() && v.balls.length === 0;
     if (this.fit) { const f = this.fit; this.ballLow = v.balls.some(b => b && this.screenOf(b.x, b.y, 0).y > f.ay + f.ah * 2 / 3); }
     // flippers and plunger
     T.flippers.forEach((f, i) => { this.flippers[i].rotation.y = v.flip[i] ?? f.rest; });
@@ -1604,7 +1606,7 @@ export class TableView {
       if (!o.visible) return;
       if ((o as any).isMesh || (o as any).isSprite || (o as any).isPoints || (o as any).isLine) {
         if (sc0 && o === sc0.quad) { /* the cache's own quad */ }
-        else if (o.renderOrder >= 5 || o.userData.scLive) live.push(o);   // (round E: parts that light up on every hit or cue stay live, scLive: each change of a cached part cost two rebuilds)
+        else if (o.renderOrder >= 5 || (o.userData.scLive && !this.still)) live.push(o);   // (round E: parts that light up on every hit or cue stay live, scLive: each change of a cached part cost two rebuilds)
         else {
           let rec = this.scRec.get(o); const s = this.scTmp; this.scSig(o, s);
           if (!rec) { rec = { s: s.slice(), at: F }; this.scRec.set(o, rec); }
@@ -1946,6 +1948,8 @@ export class TableView {
       if (!this.attractNow) { this.arrT = 0; this.arrX = s.x; this.arrY = s.y + 0.08; this.markT = 0; this.markX = s.x; this.markY = s.y; this.markCol.setHex(TOY_RING[name]).multiplyScalar(1.5); this.burst(s.x, s.y, 0xffffff, t.size * 0.9, 1, 0.05); this.hitFlash = Math.max(this.hitFlash, 0.85); } }
     if (s.on && !this.toyWas[name] && name === 'truck') this.alarm = 2.6;
     this.toyWas[name] = s.on; if (!s.on) return;
+    // (round E: software GL's still title: the story's toy lands, then stands where it landed, so it joins the cached layer)
+    if (this.still && this.toyT[name] > 1.6) return;
     const a0 = this.toyT[name], a = this.toyT[name] += dt;
     // the fire truck rolls in under its beacon: red and white flashes on the table, two a second (limited flashes)
     if (mode === 'truck' && a < 2.6 && Math.floor(a * 2) !== Math.floor(a0 * 2)) this.burst(s.x + 0.03, s.y + 0.02, Math.floor(a * 2) % 2 ? 0xffffff : 0xff3018, 0.14, 1, 0.04);
