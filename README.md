@@ -22,7 +22,7 @@
 <!-- /numbers -->
 
 <!-- perf: numbers.json "perf", measured by tools/perfnums.mjs, written here by tools/make-docs.mjs -->
-On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws 18.2 pictures a second on average in play (median 20, 10 for the slowest tenth), 18.1 on the air with a ball in play (median 30, slowest tenth 10) and 10.6 in multiball (median 12). The picture is chosen on the title (a machine whose title already draws slowly gets fewer effects) and never changes during a show.
+On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws 14.2 pictures a second on average in play (median 59.5, 5.5 for the slowest tenth), 15.4 on the air with a ball in play (median 15, slowest tenth 10) and 16.2 in multiball (median 15). The picture is chosen on the title (a machine whose title already draws slowly gets fewer effects) and never changes during a show.
 <!-- /perf -->
 
 The full rules, the controls and both rule sheets are in [docs/rules.md](docs/rules.md); every measured number is in [docs/numbers.md](docs/numbers.md) (from [numbers.json](numbers.json), written by `tools/make-numbers.mjs`).

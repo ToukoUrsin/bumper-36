@@ -14182,16 +14182,16 @@
  "perf": {
   "what": "new pictures of the table a second (WebGL draws, timed per animation frame), as shipped (quality chosen on the title, fixed in play); p50 = median, p10 = the rate of the slowest tenth of frames",
   "size": "1366x768",
-  "cpus": "48 host cores, 4 vCPU quota (drun daytona-large)",
+  "cpus": "64 host cores, 4 vCPU quota (drun daytona-large)",
   "gl": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
   "date": "2026-12-13",
   "title": {
-   "p50": 8.6,
-   "p10": 3.5,
-   "mean": 5.1,
+   "p50": 10,
+   "p10": 4.6,
+   "mean": 5.8,
    "page": {
     "p50": 59.9,
-    "p10": 10
+    "p10": 15
    },
    "pr": 0.51,
    "lite": false,
@@ -14199,12 +14199,12 @@
    "balls": 1
   },
   "play": {
-   "p50": 20,
-   "p10": 10,
-   "mean": 18.2,
+   "p50": 59.5,
+   "p10": 5.5,
+   "mean": 14.2,
    "page": {
-    "p50": 20,
-    "p10": 10
+    "p50": 59.9,
+    "p10": 5.5
    },
    "pr": 0.51,
    "lite": false,
@@ -14212,11 +14212,11 @@
    "balls": 1
   },
   "air": {
-   "p50": 30,
+   "p50": 15,
    "p10": 10,
-   "mean": 18.1,
+   "mean": 15.4,
    "page": {
-    "p50": 30,
+    "p50": 15,
     "p10": 10
    },
    "pr": 0.51,
@@ -14225,12 +14225,12 @@
    "balls": 1
   },
   "multiball": {
-   "p50": 12,
-   "p10": 5,
-   "mean": 10.6,
+   "p50": 15,
+   "p10": 10,
+   "mean": 16.2,
    "page": {
-    "p50": 12,
-    "p10": 5
+    "p50": 15,
+    "p10": 10
    },
    "pr": 0.51,
    "lite": false,
