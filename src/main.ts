@@ -489,8 +489,8 @@ function apronRect(): ApronRect | null {
   // the line on the air gets one row above it, in the dead space under the flipper tips and the centre post (table y 0.096,
   // only a draining ball passes there); short of room the card steps down for it, never below a 30 px card
   const dr = view.screenOf(0, 0.096, 0).y + 1, hL1 = Math.round(Math.max(13, Math.min(24, innerHeight * 0.02)) * 1.42);
-  // (round H: up to two lines tall where the card below keeps 75% of its height, never under 30 px; between one and two lines' height it is one line in bigger type)
-  const cardMin = Math.max(30, Math.round(Math.min(bot - top, 110) * 0.75)), hL = Math.max(hL1, Math.min(hL1 * 2, Math.round(bot - cardMin - 3 - dr)));
+  // (round H: up to two lines tall where the card below keeps 65% of the height it has beside a one-line row, never under 30 px; between one and two lines' height it is one line in bigger type)
+  const cardMin = Math.max(30, Math.round(Math.min(bot - Math.max(top, dr + 3 + hL1), 110) * 0.65)), hL = Math.max(hL1, Math.min(hL1 * 2, Math.round(bot - cardMin - 3 - dr)));
   let y = top - 3 - hL;
   if (y < dr) { const push = dr - y; if (bot - top - push < 30) return r; y = dr; r.y += push; r.h = Math.min(bot - r.y, 110); }
   // between the table's left wall and the plunger lane's inner wall: never over the ball waiting in the lane

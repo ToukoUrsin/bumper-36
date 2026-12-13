@@ -240,7 +240,7 @@ export function lockedHow(r: TierIn): string {
   if (sw > 3) return sw + ' red shots; 3 at most';
   if (sb) return sb + ' stand-by; none allowed';
   // round C (u14: 'best run ×2, ×4 needed; or 3 of 4 answered (2 so far)' read as jargon): one plain sentence, in the lamps the player saw
-  if (bc < 4) return 'light four streak lamps, or ' + (r.first ? 'answer ' + need70 + ' of the ' + n + ' cues; you answered ' + ans : 'hit ' + need70 + ' of the ' + n + ' cues on the mark; you hit ' + r.clean);
+  if (bc < 4) return 'light four streak lamps, or ' + (r.first ? 'answer ' + need70 + ' of the ' + n + ' cues; you answered ' + ans : 'hit ' + need70 + ' of the ' + n + ' cues on the mark; you hit ' + (r.clean - (r.both || 0)));
   if (r.clean < cleanMin(r)) return mark + '; ' + cleanMin(r) + ' needed';
   return r.first ? ans + ' of ' + n + ' answered; ' + need70 + ' needed' : mark + '; ' + need70 + ' needed';
 }
@@ -264,7 +264,7 @@ export function lockedTease(r: TierIn): string {
   if (sw > 3) return (sw - 3 === 1 ? 'one red shot' : num(sw - 3) + ' red shots') + ' fewer';
   if (sb) return 'no stand-by ball';
   if (bc < 4) return 'three clean cues in a row';
-  if (r.clean < cleanMin(r)) return more(cleanMin(r) - r.clean, 'cue') + ' on the mark';
+  if (r.clean < cleanMin(r)) return more(cleanMin(r) - (r.clean - (r.both || 0)), 'cue') + ' on the mark';
   return r.first ? more(need70 - ans, 'cue') + ' answered' : more(need70 - (r.clean - b), 'cue') + ' on the mark';
 }
 /** the paper's own sentence on what went wrong, with the show's numbers (the same order as lockedWhy, so it names the reason the ending stays locked) */
@@ -279,7 +279,7 @@ export function flopLine(r: TierIn): string {
   if (shotWrongs(r) > 3) return pl(shotWrongs(r), 'wrong sound') + ' shot straight onto the air.';
   if (sb) return 'The sound man ran out of balls.';
   if ((r.bestCombo ?? 5) < 4) return 'Never three clean cues in a row.';
-  return 'Only ' + r.clean + ' of ' + pl(r.cues || n, 'cue') + ' on the mark.';
+  return 'Only ' + (r.clean - (r.both || 0)) + ' of ' + pl(r.cues || n, 'cue') + ' on the mark.';
 }
 /** round 16: the banner queue (Game.bn): at least BN_GAP s between banners, and score notices only while fewer than BN_BUDGET showed in the last 10 s */
 export const BN_GAP = 1.5, BN_BUDGET = 3;

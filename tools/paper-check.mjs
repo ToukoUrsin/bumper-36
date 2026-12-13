@@ -104,7 +104,7 @@ const WHY = [
   [/a wild show takes (four|three) red ones|keep wrong shots to three/, (L) => L.wrongShots > 3],
   [/no stand-by ball/, (L) => L.standby > 0],
   [/three clean cues in a row/, (L) => L.bestCombo < 4],
-  [/(four|five) cues on the mark/, (L, r, g, m) => L.clean < (m[1] === 'four' ? 4 : 5)],
+  [/(three|four|five) cues on the mark/, (L, r, g, m) => L.clean < ({ three: 3, four: 4, five: 5 })[m[1]]],
   [/most of the cues on the mark/, (L, r, g) => L.clean * 2 <= g.showCues()],
 ];
 
