@@ -134,6 +134,8 @@ let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000;
 // round C (u14: mouse-button flipper clicks dismissed the paper, then Space on the title started a show nobody chose): clicks on the paper do nothing
 // for its first 5 s, and a click off its buttons goes to the title only after a key or a button press on the paper
 let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5000;
+// round G (u18: a plunger press right after the show skipped the paper): a key still held down from play never acts on the paper; it must be let go and pressed again
+const keysDown = new Set<string>(); let paperHeld = new Set<string>();
 let prePapered = false;
 ui.prePaperCb = (r: Result) => { const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); paperButtons(); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true;
   // round D (tools/paper-trace.mjs: the whole card rasterised in one 0.3 s task on software GL): the unseen card is painted a block a frame
@@ -141,7 +143,7 @@ ui.prePaperCb = (r: Result) => { const pe = document.getElementById('paper')!; u
     const step = () => { if (i < kids.length && state !== 'title') { kids[i++].style.visibility = ''; requestAnimationFrame(step); } }; paperReveal = () => { for (const k of kids) k.style.visibility = ''; i = kids.length; }; requestAnimationFrame(step); } };
 let paperReveal: (() => void) | null = null;
 ui.endedCb = (r: Result) => {
-  state = 'paper'; paperAt = performance.now(); paperArmed = false;
+  state = 'paper'; paperAt = performance.now(); paperArmed = false; paperHeld = new Set(keysDown);
   // round C: the studio's finale glow goes out under the paper (the ON AIR blaze flickered behind it every frame)
   document.querySelectorAll('.blaze').forEach(e => e.classList.remove('blaze')); document.getElementById('room')?.classList.remove('fin');
   ui.boardLabel = 'EPISODE ' + SHOWS[showId].no; const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId });
@@ -194,12 +196,12 @@ let userMuted = false;
 // ---------------- input ----------------
 const LEFT = new Set(['KeyZ', 'ShiftLeft', 'ArrowLeft']); const RIGHT = new Set(['Slash', 'ShiftRight', 'ArrowRight', 'NumpadDivide']);
 addEventListener('keydown', e => {
-  const c = e.code;
+  const c = e.code; const wasDown = keysDown.has(c); keysDown.add(c);
   if (LEFT.has(c) || RIGHT.has(c) || c === 'Space' || c === 'ArrowUp' || c === 'ArrowDown') e.preventDefault();
   if (e.repeat) return;
   if (c === 'Escape' && closeOverlays()) return;
   if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); return; }
-  if (state === 'paper') { if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (offerOther()) playOther(); else startShow(); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
+  if (state === 'paper') { if (wasDown || paperHeld.has(c)) return; if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (offerOther()) playOther(); else startShow(); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
   if (c === 'KeyP' || c === 'Escape') { setPaused(!paused); return; }
   if (c === 'KeyS' && game.skipRehearsal()) { ui.banner('STRAIGHT TO AIR', 'info'); return; }
   if (c === 'KeyN') { userMuted = !userMuted; audio.setMuted(userMuted); ui.banner(userMuted ? 'SOUND OFF' : 'SOUND ON', 'info'); return; }
@@ -212,11 +214,13 @@ addEventListener('keydown', e => {
   else if (c === 'ArrowUp' || c === 'KeyB') game.nudge(0);
 });
 addEventListener('keyup', e => {
+  keysDown.delete(e.code); paperHeld.delete(e.code);
   if (state !== 'play') return; const c = e.code;
   if (LEFT.has(c)) game.flipper(0, false);
   else if (RIGHT.has(c)) game.flipper(1, false);
   else if (c === 'Space' || c === 'Enter' || c === 'ArrowDown') game.plunger(false);
 });
+addEventListener('blur', () => { keysDown.clear(); });
 addEventListener('blur', () => { if (state === 'play' && !paused) setPaused(true); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play' && !paused) setPaused(true); });
 document.getElementById('bg')!.addEventListener('contextmenu', e => e.preventDefault());
@@ -535,6 +539,23 @@ function placeLaunch() {
   }
   if (sk !== skipKey) { skipKey = sk; const s = skipEl.style; if (sk === 'off') s.display = 'none'; else { const [w, top] = sk.split(',').map(Number); Object.assign(s, { display: 'block', left: '10px', top: top + 'px', width: w + 'px', fontSize: Math.max(13, Math.min(20, w * 0.085)) + 'px' }); } }
 }
+/** round G (u18: teach the catch): the HOLD lamp over the flipper the ball came to (Game.holdLamp): HOLD + its key, then LET GO, then FLIP. Big in the
+ *  rehearsal, small on the air (a first show, while a dared red waits) */
+let holdEl: HTMLElement | null = null, hlKey = '-';
+function placeHold() {
+  holdEl ||= document.getElementById('holdlamp'); if (!holdEl || !view) return;
+  const L = state === 'play' && game && !paused ? game.holdLamp() : null;
+  if (!L) { if (hlKey !== 'off') { hlKey = 'off'; holdEl.style.display = 'none'; } return; }
+  const reh = game.rehearsal && !game.live, a = view.screenOf(L.side ? 0.055 : -0.055, 0.215, 0.02), e0 = view.screenOf(-0.1, 0.2, 0.02), e1 = view.screenOf(0.1, 0.2, 0.02);
+  const fs = reh ? Math.max(22, Math.min(46, (e1.x - e0.x) / 5)) : 18;
+  const k = [L.side, L.phase, reh ? 1 : 0, Math.round(a.x), Math.round(a.y), Math.round(fs)].join(',');
+  if (k === hlKey) return; hlKey = k;
+  const key = coarse ? (L.side ? 'RIGHT' : 'LEFT') : (L.side ? '/' : 'Z');
+  const word = L.phase === 'hold' ? 'HOLD' : L.phase === 'held' ? 'LET GO' : 'FLIP';
+  const sub = L.phase === 'hold' ? 'HOLD THE FLIPPER UP: THE BALL STAYS' : L.phase === 'held' ? 'THEN FLIP AS IT CROSSES THE GOLD RING' : 'AT THE GOLD RING';
+  holdEl.innerHTML = '<b>' + word + '</b><kbd>' + key + '</kbd><i>' + sub + '</i>'; holdEl.className = L.phase + (reh ? '' : ' small');
+  const s = holdEl.style; s.display = 'block'; s.left = a.x.toFixed(0) + 'px'; s.top = a.y.toFixed(0) + 'px'; s.fontSize = fs.toFixed(0) + 'px';
+}
 /** round E: the first show's clock dial in the band (Game.clockFrac), redrawn at most twice a second and only when its step changes (120 steps) */
 let clockEl: HTMLElement | null = null, clockKey = '', clockAt = 0;
 function placeClock(now: number) {
@@ -591,7 +612,7 @@ function frame(now: number) {
   const held = hold && now > holdBurst && now - holdPic < HOLD_TICK * 1000; if (hold && !held) holdPic = now;
   view.setRenderEvery(held ? 1e9 : ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
   view.render(v, paused ? 0 : dt);
-  placeBanner(); placeLaunch(); placeBandExtras(); placeClock(now);
+  placeBanner(); placeLaunch(); placeHold(); placeBandExtras(); placeClock(now);
   const c = performance.now(); jsT.upd += b - a; jsT.ren += c - b; jsT.n++;
   if (jsT.n >= 60) { if (TEST) (window as any).__js = { upd: +(jsT.upd / jsT.n).toFixed(2), ren: +(jsT.ren / jsT.n).toFixed(2) }; jsT.upd = jsT.ren = jsT.n = 0; }
   ui.tick(gdt); adapt(dt);

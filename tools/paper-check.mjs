@@ -143,6 +143,11 @@ export function checkPaper(r, log, cueLog, g) {
   if (r.how) { const h = r.how; const c = (re, v, name) => { const m = re.exec(h); if (m && +m[1] !== v) bad.push('how ' + name + ': paper ' + m[1] + ', log ' + v); };
     c(/(?:^|; )(\d+)(?: of \d+)? on the mark/, L.clean - L.both, 'on the mark'); c(/(\d+) drains?;/, L.drains, 'drains'); c(/(\d+) stand-by/, L.standby, 'stand-by'); c(/best run \u00d7(\d+)/, L.bestCombo, 'best run'); c(/(\d+) red shots/, L.wrongShots, 'red shots'); }
   if (r.tier === 'flop' && !/^answer half|dead air/.test(r.why || '')) bad.push('a rough night for a show that only missed: ' + r.why);
+  // round G (u18: "A WEAK SHOW" under a celebrating headline; "A GOOD SHOW" with 0 cues on the mark): the verdict follows the cues on the mark and the player's own payoffs
+  if (r.tier === 'good' && r.verdict === 'good' && L.clean - L.both === 0) bad.push('A GOOD SHOW with no cue on the mark');
+  if ((r.flail || r.verdict === 'weak') && r.ending) bad.push('a weak show under a story headline (' + r.ending + ')');
+  if (r.flail && L.story > 0) bad.push('never takes aim, yet ' + L.story + ' came true');
+  if (r.own) { const nm = { 'THE COW': 'cow', 'THE STORM': 'storm', 'THE HORSE': 'horse' }; for (const o of r.own) if (o === 'THE FIRE TRUCK' ? !L.fire : !L.toys.has(nm[o])) bad.push('YOUR SHOT: ' + o + ' never came true on the air'); }
   if (r.why) { const w = WHY.find(([re]) => re.test(r.why || '')); if (!w) bad.push('why: no rule for "' + r.why + '"'); else if (!w[1](L, r, g, w[0].exec(r.why))) bad.push('why "' + r.why + '" is not what held it back'); }
   return { bad, text: P };
 }

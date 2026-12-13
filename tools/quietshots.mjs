@@ -1,3 +1,5 @@
+// round G (u18): the rule is now "one word on the table while the ball is live": the called target's name cut to one word (#plq span.qk) and the
+// first show's HOLD lamp by the flipper (#holdlamp: HOLD / LET GO / FLIP and the key) are the only letters allowed; anything else fails, and so does a qk name of more than one word.
 // round C (v2-18): proves "nothing to read while the ball is live". While html.quiet is set (on the air, a ball in play) every visible text
 // node on the page is checked: any letter at all fails (the score reel's digits and the streak lamps' x2..x5 pass). Also fires each story
 // (cow, horse, storm, fire truck) and a rule while live, shoots the backbox acting it out, plays to the director's final shot and the paper.
@@ -10,19 +12,20 @@ const srv = http.createServer((req, res) => { const u = decodeURIComponent(req.u
 await new Promise(r => srv.listen(0, r)); const port = srv.address().port;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const R = { errors: [], console: [], sizes: {} }; const Q = { samples: 0, quiet: 0, bad: 0, worst: null };
+const R = { errors: [], console: [], sizes: {} }; const Q = { samples: 0, quiet: 0, bad: 0, label: 0, lamp: 0, labels: {}, worst: null };
 async function words(page) {
   return page.evaluate(() => {
     const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false;
       let op = 1; for (let x = e; x && x.nodeType === 1; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden') return false; op *= +cs.opacity; } return op > 0.1; };
-    const out = []; const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let n; (n = tw.nextNode());) { const t = (n.textContent || '').trim(); if (!/[A-Za-z]/.test(t)) continue; const e = n.parentElement; if (!e || e.closest('script,style') || !vis(e)) continue; out.push((e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + (e.className || '')) + ': ' + t.slice(0, 40)); }
+    const out = [], label = [], lamp = []; const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = tw.nextNode());) { const t = (n.textContent || '').trim(); if (!/[A-Za-z]/.test(t)) continue; const e = n.parentElement; if (!e || e.closest('script,style') || !vis(e)) continue;
+      if (e.matches('#plq > span.qk') && /^[A-Z]+$/.test(t)) { label.push(t); continue; } if (e.closest('#holdlamp')) { lamp.push(t); continue; } out.push((e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + (e.className || '')) + ': ' + t.slice(0, 40)); }
     const cl = document.documentElement.classList; const reel = document.querySelectorAll('#num .reel i').length;
-    return { quiet: cl.contains('quiet'), up: cl.contains('ballup'), live: !!window.__b36.game?.live, words: out, reel };
+    return { quiet: cl.contains('quiet'), up: cl.contains('ballup'), live: !!window.__b36.game?.live, words: out, label, lamp, reel };
   });
 }
 async function sample(page, tag, secs, every = 250) { const t0 = Date.now(); let n = 0; while (Date.now() - t0 < secs * 1000) { const w = await words(page); Q.samples++; n++;
-    if (w.quiet) { Q.quiet++; if (w.words.length) { Q.bad++; if (!Q.worst || w.words.length > Q.worst.words.length) { Q.worst = { tag, ...w }; await page.screenshot({ path: OUT + '/bad-' + tag + '.png' }); } } }
+    if (w.quiet) { Q.quiet++; if (w.label.length) { Q.label++; for (const l of w.label) Q.labels[l] = (Q.labels[l] || 0) + 1; } if (w.lamp.length) Q.lamp++; if (w.words.length) { Q.bad++; if (!Q.worst || w.words.length > Q.worst.words.length) { Q.worst = { tag, ...w }; await page.screenshot({ path: OUT + '/bad-' + tag + '.png' }); } } }
     await sleep(every); } return n; }
 const waitQuiet = (page, ms = 30000) => page.waitForFunction(() => document.documentElement.classList.contains('quiet'), null, { timeout: ms }).then(() => true).catch(() => false);
 for (const [w, h] of PARTS.split(',').map(s => s.split('x').map(Number))) {
@@ -35,7 +38,8 @@ for (const [w, h] of PARTS.split(',').map(s => s.split('x').map(Number))) {
   await page.waitForFunction(() => window.__b36.game?.started, null, { timeout: 20000 }).catch(() => {});
   await page.evaluate(() => { window.__b36.game.bot = true; });
   // the rehearsal's length on the wall clock (Space to ON THE AIR)
-  await page.waitForFunction(() => window.__b36.game?.live, null, { timeout: 60000 }).catch(() => {}); S.rehearsalWall = +((Date.now() - tGo) / 1000).toFixed(1);
+  await page.waitForFunction(() => window.__b36.game?.live, null, { timeout: 50000 }).catch(() => {}); await page.evaluate(() => { if (!window.__b36.game.live) window.__b36.game.skipRehearsal(); });
+  await page.waitForFunction(() => window.__b36.game?.live, null, { timeout: 20000 }).catch(() => {}); S.rehearsalWall = +((Date.now() - tGo) / 1000).toFixed(1);
   S.rehearsalClock = await page.evaluate(() => +window.__b36.game.showClock().toFixed(1));
   S.quietSeen = await waitQuiet(page);
   await sleep(2500); await page.screenshot({ path: OUT + '/play-' + tag + '.png' });

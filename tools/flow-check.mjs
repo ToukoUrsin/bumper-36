@@ -72,12 +72,18 @@ try {
   const spun = await waitFor(page, () => { const f = window.__b36.v.foley; return f && f.spinner.speed > 0; }, 30000);
   const fo = await page.evaluate(() => { const f = window.__b36.v.foley; return f && { steps: f.steps, rollovers: f.rollovers, spinner: f.spinner, lamps: [...window.__b36.game.lamps.keys()].filter(k => /^(step|roll|spin)/.test(k)) }; });
   ok('foleyFields', !!spun && fo && fo.rollovers.length === 2 && Math.abs(fo.rollovers[0].x) > 0.17 && fo.spinner.w > 0.04 && fo.steps.goal > 0, fo);
-  // 5) nobody shoots the rehearsal cowbell: the show goes on air anyway and the first on-air call is the cowbell
+  // 5) round G (u18: teach the catch): nobody shoots the rehearsal cowbell: the rehearsal waits (no director's ring, no time cut), the ball is brought
+  // to a flipper and the HOLD lamp shows; S still skips to the air
   await page.evaluate(() => { window.__b36.game.bot = false; });
+  await sleep(26000);
+  const rw = await page.evaluate(() => { const g = window.__b36.game, L = g.holdLamp(), el = document.getElementById('holdlamp'); return { live: g.live, rehearsal: g.rehearsal, directed: g.rehDirected, parks: g.rehParks, lamp: L, lampShown: !!el && el.style.display === 'block', lampText: el ? el.innerText.replace(/\s+/g, ' ') : '' }; });
+  await page.screenshot({ path: OUT + '/hold-lamp.png' });
+  ok('rehearsalWaits', !rw.live && rw.rehearsal && !rw.directed && rw.parks > 0, rw);
+  await page.keyboard.press('KeyS');
   const aired = await waitFor(page, () => window.__b36.game.live, 60000);
   await waitFor(page, () => { const g = window.__b36.game; return g.active && !g.active.done; }, 60000);
   const first = await page.evaluate(() => { const g = window.__b36.game; return { air: +(g.airT0 >= 0 ? g.airT0 : -1).toFixed(1), armed: g.active && g.active.armed, id: g.active && g.active.st.id }; });
-  ok('cowbellStaysLit', aired && JSON.stringify(first.armed || '').includes('cowbell'), first);
+  ok('firstCallArmed', aired && (first.armed || []).length > 0, first);
   // 5b) round 12: a first show has no dare (it is set in the later show, step 8)
   const d1 = await waitFor(page, () => { const r = window.__b36.v.replay; return r && r.dare; }, 8000);
   ok('firstShowNoDare', !d1, { dare: d1 });
@@ -97,6 +103,7 @@ try {
   ok('redOnAimedShot', red.afterStray.done === false && red.afterStray.rattles > 0 && red.afterStray.rung && (red.card ? red.card.rung === true : red.stepBack) && red2.done === true, { ...red, aimed: red2 });
   // 6) the paper: input is ignored for 2 s, then Space (or Enter) goes back on the air
   await page.evaluate(() => clearInterval(window.__fcPlunge));
+  await page.keyboard.down('Space');   // (round G: a plunger key still held from play never acts on the paper)
   await page.evaluate(() => window.__b36.game.signOffEarly());
   await waitFor(page, () => window.__b36.state === 'paper', 120000);
   await page.keyboard.press('Enter'); await page.mouse.click(640, 360); await sleep(300); const locked = await G(page);
@@ -104,6 +111,8 @@ try {
   ok('firstPaperNoDare', !/director's dare/i.test(paperTxt), { dare: (paperTxt.match(/director's dare.*/i) || [''])[0] });
   // (round E, u16: Space as well as Enter goes back on the air from the paper, after its 2 s lock)
   const show0 = await page.evaluate(() => window.__b36.show);
+  await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' }))); await sleep(300); const heldK = await G(page);
+  await page.keyboard.up('Space'); ok('paperHeldKey', heldK.state === 'paper', { state: heldK.state });
   await page.keyboard.press('Space'); await sleep(1200); const sp = await G(page);
   ok('paperLock', locked.state === 'paper' && sp.state === 'play', { locked: locked.state, space: sp.state });
   // round F (u17): while the other episode is new this visit, SPACE on the paper puts it on the air straight away, as its own first show (no rehearsal)

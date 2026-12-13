@@ -92,8 +92,13 @@ const NOLBL = TEST && new URLSearchParams(location.search).has('nolbl');
 const NOSCL = TEST && new URLSearchParams(location.search).has('noscl');   // (test build: animated parts may join the cached layer again, the v2-19 way)
 /** test build: ?nomomcut leaves the canvas's edges unfeathered in the story moment (tools/herocap.mjs A/B) */
 const NOMOMCUT = TEST && new URLSearchParams(location.search).has('nomomcut');
+/** round G: a target's name cut to one word for the live ball (the called target keeps it on the air): the second word of the two-word names */
+const SHORT_NAMES: Record<string, string> = { 'MOTOR UP': 'REV', 'MOTOR STOP': 'STOP', 'DOOR OPEN': 'OPEN', 'DOOR SLAM': 'SLAM', 'AUTO HORN': 'HORN' };
+export const shortName = (label: string) => SHORT_NAMES[label] ?? label.split(/\s+/).pop() ?? label;
 /** round D: the static-layer cache (TableView.scDraw); ?nocache turns it off in the test build, for the A/B */
 const NOCACHE = TEST && new URLSearchParams(location.search).has('nocache');
+/** round G: test-build knobs for the set-piece profile (tools/perf-sp.mjs): ?off=rain,mom,act,burst switches that part off */
+const OFF = new Set(TEST ? (new URLSearchParams(location.search).get('off') || '').split(',') : []);
 const SC_THRASH = 12, SC_STABLE = 12, SC_ZOOM = 0.06, SC_MX = 0.05, SC_MY = 0.22, SC_PROMOTE = 90, SC_SETTLE = 20;
 const RDPR = Math.min(2, window.devicePixelRatio || 1);
 function rasterFit(o: { el: HTMLCanvasElement; m?: HTMLCanvasElement; n?: number }, cssW: number, aspect: number) {
@@ -876,7 +881,7 @@ export class TableView {
   /** plaque names in screen space at device resolution, so they stay crisp whatever pixel ratio the 3D view runs at
    *  (the playfield texture keeps the plates and icons). The called one turns gold, armed ones red; a pulsing ring sits
    *  on the called target. Only transforms change per frame (compositor work); size and class only when they change. */
-  private plq: (PlaqueLabel & { el: HTMLElement; pp?: HTMLElement; pk?: string; pc?: string; key: string; fs: number; fr?: number; pr?: number[]; cls: string; al?: string; sp?: { x: number; y: number }; w: number; hid?: boolean })[] = []; private plqBox: HTMLElement | null = null;
+  private plq: (PlaqueLabel & { el: HTMLElement; pp?: HTMLElement; pk?: string; pc?: string; sw?: number; txt?: string; qk?: boolean; key: string; fs: number; fr?: number; pr?: number[]; cls: string; al?: string; sp?: { x: number; y: number }; w: number; hid?: boolean })[] = []; private plqBox: HTMLElement | null = null;
   private ring: { el: HTMLElement; key: string; on: boolean; base?: [number, number] } | null = null;
   /** names dropped this frame to keep the plates apart (the overlap check reads it) */
   plqOv = 0; plqQuiet = 0; private plqFont = false; private plqYield = new Set<string>();
@@ -1035,7 +1040,7 @@ export class TableView {
     // the names' widths (per em) from the font's own metrics plus the .03em letter-spacing, measured again once Limelight has loaded
     // (measured on the fallback face, a plate came out narrower than its name)
     if (!this.plqFont) { const ok = !document.fonts || document.fonts.check('12px Limelight'); const mg = document.createElement('canvas').getContext('2d')!; mg.font = '100px Limelight';
-      for (const L of this.plq) { L.w = mg.measureText(L.label).width / 100 + 0.045 * L.label.length; L.pk = ''; } this.plqFont = ok; }
+      for (const L of this.plq) { L.w = mg.measureText(L.label).width / 100 + 0.045 * L.label.length; const sh = shortName(L.label); L.sw = mg.measureText(sh).width / 100 + 0.045 * sh.length; L.pk = ''; } this.plqFont = ok; }
     this.plqBox.classList.toggle('dim', v.lightsOut > 0.5);
     const gOn = this.glpWant(v); if (gOn !== this.glpOn) { this.glpOn = gOn; this.plqBox.classList.toggle('glp', gOn); if (!gOn) this.lblHide(); } this.glpQ.length = 0; const gN: TableView['glpQ'] = [];
     const armed = v.cue?.armed; const live = !!v.cueId && !v.attract;
@@ -1051,8 +1056,8 @@ export class TableView {
     // (each disc as drawn: an ellipse foreshortened by the view, the same sums as the icons below)
     const discs = this.plqIc.map(I => { const q = this.screenOf(I.x, I.y, 0.001), qx = this.screenOf(I.x + 0.02, I.y, 0.001), qy = this.screenOf(I.x, I.y + 0.02, 0.001);
       const rx = Math.hypot(qx.x - q.x, qx.y - q.y) / 0.02 * I.r, ry = rx * Math.min(1, Math.abs(qy.y - q.y) / Math.max(1e-3, Math.abs(qx.x - q.x))); return { id: I.id, x0: q.x - rx, x1: q.x + rx, y0: q.y - ry, y1: q.y + ry }; });
-    type PQ = { L: TableView['plq'][number]; p: { x: number; y: number }; al: string; fs: number; min: number; cls: string; pri: number; bare: boolean; quiet?: boolean; d?: typeof discs[number]; x0: number; y0: number; x1: number; y1: number; e0: number; e1: number };
-    const box = (q: PQ) => { const L = q.L, fs = q.fs, w = L.w * fs + 2, tx0 = q.al === 'center' ? q.p.x - w / 2 : q.al === 'left' ? q.p.x : q.p.x - w;
+    type PQ = { L: TableView['plq'][number]; p: { x: number; y: number }; al: string; fs: number; min: number; cls: string; pri: number; bare: boolean; quiet?: boolean; short?: boolean; d?: typeof discs[number]; x0: number; y0: number; x1: number; y1: number; e0: number; e1: number };
+    const box = (q: PQ) => { const L = q.L, fs = q.fs, w = (q.short ? L.sw ?? L.w : L.w) * fs + 2, tx0 = q.al === 'center' ? q.p.x - w / 2 : q.al === 'left' ? q.p.x : q.p.x - w;
       let x0 = tx0, x1 = tx0 + w, y0 = q.p.y - fs * 0.52, y1 = q.p.y + fs * 0.52; const d = q.d;
       if (d) { x0 = Math.min(x0, d.x0); x1 = Math.max(x1, d.x1); y0 = Math.min(y0, d.y0); y1 = Math.max(y1, d.y1); }
       const pad = Math.max(2, fs * 0.3); q.x0 = x0 - pad; q.x1 = x1 + pad; q.y0 = y0 - pad * 0.55; q.y1 = y1 + pad * 0.55; };
@@ -1078,7 +1083,8 @@ export class TableView {
     this.namesWasAttract = v.attract; this.namesWasAir = air;
     if (!v.attract && nowS >= this.namesUntil) for (const q of PQs) if (!q.cls) q.bare = q.quiet = true;
     // round C (nothing to read while the ball is live): on the air with a ball in play every plate is its disc and icon only; the call is the lamp, the voice and the icon
-    if (!v.attract && !forceCue && document.documentElement.classList.contains('quiet')) for (const q of PQs) q.bare = q.quiet = true;   // (tools/label-overlap.mjs's forced call checks the names' layout for the times they show)
+    // round G (u18: muted, a judge could not tell what the lit icon was): the called target keeps its name, cut to one word, while the ball is live
+    if (!v.attract && !forceCue && document.documentElement.classList.contains('quiet')) for (const q of PQs) { if (q.cls === 'cue') { q.short = true; q.bare = false; box(q); } else q.bare = q.quiet = true; }   // (tools/label-overlap.mjs's forced call checks the names' layout for the times they show)
     const clash = (q: PQ) => oob(q) || PQs.some(o => o !== q && !o.bare && near(q, o)) || discs.some(d => d !== q.d && hit(q, d));
     for (let it = 0; it < 12; it++) { let ch = false;
       for (const q of PQs) if (!q.quiet && q.fs > q.min && clash(q)) { q.fs = Math.max(q.min, q.fs - 0.5); box(q); ch = true; }
@@ -1102,7 +1108,8 @@ export class TableView {
       // zoom resized all twelve at once, 3.6 a second: a 300-800 ms frame. The name keeps its raster size while it is within 7%
       // of it and the compositor scales the rest; the plate below does the same)
       L.fs = fs;
-      if (cls !== L.cls || al !== L.al) { L.cls = cls; L.al = al; L.el.className = 'pl ' + al + (L.toy ? ' toy' : '') + (cls ? ' ' + (cls === 'cue' ? 'called' : cls) : '') + (L.hid ? ' hid' : ''); }
+      const txt = q.short ? shortName(L.label) : L.label; if (txt !== (L.txt ?? L.label)) { L.txt = txt; L.el.textContent = txt; L.key = ''; }
+      if (cls !== L.cls || al !== L.al || !!q.short !== !!L.qk) { L.cls = cls; L.al = al; L.qk = !!q.short; L.el.className = 'pl ' + al + (L.toy ? ' toy' : '') + (cls ? ' ' + (cls === 'cue' ? 'called' : cls) : '') + (L.qk ? ' qk' : '') + (L.hid ? ' hid' : ''); }
       let hid = q.bare;
       if (!hid && bs.length) { const w = L.w * fs, x0 = al === 'center' ? p.x - w / 2 : al === 'left' ? p.x : p.x - w, y0 = p.y - fs * 0.55;
         for (const b of bs) { const dx = b.x - Math.max(x0, Math.min(b.x, x0 + w)), dy = b.y - Math.max(y0, Math.min(b.y, y0 + fs * 1.1)); if (dx * dx + dy * dy < b.r * b.r * 0.64) { hid = true; break; } } }
@@ -1535,7 +1542,7 @@ export class TableView {
     // storm: rain on the glass, lightning on the key light
     // lightning: a short, cold flash (squared, so it falls off fast) that tints rather than whitens, so labels stay legible
     const Lf = Math.max(v.lightning * v.lightning, this.bolt());
-    const shv = this.sheet(v.storm); this.rainU.op.value = Math.min(1, Math.max(v.storm * 0.85, shv)); this.rainU.sh.value = shv; this.rainU.fl.value = Lf * 0.6; this.rain.visible = v.storm > 0.01 || shv > 0.01;
+    const shv = this.sheet(v.storm); this.rainU.op.value = Math.min(1, Math.max(v.storm * 0.85, shv)); this.rainU.sh.value = shv; this.rainU.fl.value = Lf * 0.6; this.rain.visible = (v.storm > 0.01 || shv > 0.01) && !OFF.has('rain');
     if (v.storm > 0 || shv > 0) this.rainU.t.value = (this.rainU.t.value + dt) % 1000;
     // (round E: with the static-layer cache on, the storm, the lightning and lights-out tint the cached picture too (scTintK) and leave the lights
     // alone: on the title's storm act each flash rebuilt the cache or drew the table directly)
@@ -1907,6 +1914,7 @@ export class TableView {
 
   /** a light burst on the hit frame at a playfield point */
   burst(x: number, y: number, color: number, size: number, k = 1, h = 0.03) {
+    if (OFF.has('burst')) return;
     let b = this.bursts[0]; for (const q of this.bursts) if (q.age > b.age) b = q;
     b.age = 0; b.dur = 0.22 + size * 2.2; b.size = size; b.k = k; b.sp.position.copy(P(x, y, h)); (b.sp.material as THREE.SpriteMaterial).color.setHex(color); b.sp.visible = true;
   }
@@ -1929,9 +1937,9 @@ export class TableView {
   /** round C: the director's final shot: the lens pushes in on the target the player hit (main.ts, Game.onFinalShot) */
   hero(x: number, y: number) { this.startMoment(x, y); }
   /** round C: the backbox acts a story out (main.ts on Game.onStoryLanded; the toy's arrival asks too, cast.ts plays it once) */
-  castAct(k: 'cow' | 'horse' | 'truck' | 'storm') { this.castFig?.act(k); }
+  castAct(k: 'cow' | 'horse' | 'truck' | 'storm') { if (!OFF.has('act')) this.castFig?.act(k); }
   private startMoment(x: number, y: number, storm = false) {
-    if (!this.fit) return; const p = this.fitPx(x, y, 0.03, { x: 0, y: 0 });
+    if (!this.fit || OFF.has('mom')) return; const p = this.fitPx(x, y, 0.03, { x: 0, y: 0 });
     this.mom = { t: 0, x, y, sx: this.view.z * p.x + this.view.ox, sy: this.view.z * p.y + this.view.oy, amp: this.finBow ? 0.5 : this.ballLow ? 0.3 : 0.45, storm };   // (round 23, u13: the push-in a judge retells; applyView keeps the balls in frame)
     this.castFig?.cheer();
     this.nudge.t = 9; this.momKey = '';

@@ -13,6 +13,11 @@ for (const sk of SK.split(',')) for (const e of [1, 2]) {
   const all3 = R.filter(r => ['storm', 'horse'].every(t => (r.storyToys || []).includes(t)) && r.storyFire > 0).length;
   out[sk + '-ep' + e] = { shows: n, cow: has('cow'), storm: has('storm'), horse: has('horse'), fire: R.filter(r => r.storyFire > 0).length, stormHorseFire: all3,
     ownAimedIn60s: own.filter(x => x >= 0 && x <= 60).length, ownAimedAtAll: own.filter(x => x >= 0).length, medOwnAimed: med(own),
-    medFirstStory: med(R.map(r => r.storyFirstAt)), medGoToAir: med(R.map(r => r.airAt)), medShowSecs: med(R.map(r => r.secs)), rehDirected: R.filter(r => r.rehDir).length };
+    medFirstStory: med(R.map(r => r.storyFirstAt)), medGoToAir: med(R.map(r => r.airAt)), medShowSecs: med(R.map(r => r.secs)), rehDirected: R.filter(r => r.rehDir).length,
+    // round G: the rehearsal shot landed by the bot's own flip (no skip, no director), when (s from GO), and how often the slow-motion help came on; the payoffs on the air per show
+    rehLanded: R.filter(r => r.rehAt >= 0 && !r.rehSkip && !r.rehDir).length, medRehAt: med(R.filter(r => r.rehAt >= 0 && !r.rehSkip).map(r => r.rehAt)), p90RehAt: (() => { const s = R.filter(r => r.rehAt >= 0 && !r.rehSkip).map(r => r.rehAt).sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(0.9 * s.length))] : null; })(),
+    rehSkipped: R.filter(r => r.rehSkip).length, rehSlowShows: R.filter(r => r.rehSlowAt >= 0).length,
+    setPiecesPerShow: +(R.reduce((s, r) => s + (r.storyToys || []).length + (r.storyFire > 0 ? 1 : 0), 0) / Math.max(1, n)).toFixed(2), noSetPiece: R.filter(r => !(r.storyToys || []).length && !(r.storyFire > 0)).length,
+    ownPerShow: +(R.reduce((s, r) => s + (r.own || []).length, 0) / Math.max(1, n)).toFixed(2), verdicts: R.reduce((m, r) => { const k = r.tierP === 'good' ? r.verdict || 'good' : r.tierP || '?'; m[k] = (m[k] || 0) + 1; return m; }, {}), paperUntrue: R.filter(r => r.paperBad && r.paperBad.length).length };
 }
 console.log('SETPIECES ' + JSON.stringify(out));
