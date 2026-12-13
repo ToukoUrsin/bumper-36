@@ -852,7 +852,8 @@ export class TableView {
       this.lampEls = this.lampLay.map(L => { const e = document.createElement('i'); e.className = 'plamp ' + L.kind; const d = Math.round(L.r * 2);
         e.style.width = d + 'px'; e.style.height = Math.round(d * L.sy) + 'px'; e.style.transform = 'translate(' + (L.x - L.r).toFixed(0) + 'px,' + (L.y - L.r * L.sy).toFixed(0) + 'px)'; room.insertBefore(e, this.lampEl); return e; });
     }
-    const lvl = k < 0.01 ? '' : k.toFixed(2); if (lvl === this.lampLvl) return; this.lampLvl = lvl;
+    // (round C: the house lights step in tenths, and on software GL on or off: every new level re-rastered the room's glows, the closing ran at 4-10 fps)
+    const lvl = k < 0.01 ? '' : this.softGL() ? '1' : (Math.round(k * 10) / 10).toFixed(1); if (lvl === this.lampLvl) return; this.lampLvl = lvl;
     room.classList.toggle('fin', !!lvl); room.style.setProperty('--lk', lvl || '0'); this.lampEl?.classList.toggle('blaze', k > 0.3); document.getElementById('onair')?.classList.toggle('blaze', k > 0.3);
   }
   private keep = { t: 0, b: 0, l: 0, r: 0 }; private keepM = { t: 0, b: 0, l: 0, r: 0 }; private ballLow = false; private cueK = 0; private band = false; private cxS = 0; private cabHalf = 0;
@@ -1554,10 +1555,13 @@ export class TableView {
     // the read is asynchronous (a pixel-pack buffer and a fence), so it never stalls the frame waiting for the GPU
     if (this.fence) {
       const st = gl.clientWaitSync(this.fence, 0, 0); if (st === gl.TIMEOUT_EXPIRED) return;
-      gl.deleteSync(this.fence); this.fence = null; if (st === gl.WAIT_FAILED) return;
+      gl.deleteSync(this.fence); this.fence = null;
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.pbo); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.row!, 0, this.rowN * 4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       this.judge(); return;
     }
+    // round C (u14: Chrome warned 'READ-usage buffer was written, then fenced, but written again before being read back' every few seconds):
+    // no pixel read while a show is on (qLock); outside play the probe runs as before, and a finished fence is always read back
+    if (this.qLock && this.probeSoon <= 0) return;
     const now = performance.now(); if (this.probeSoon <= 0 && now < this.probeAt) return;
     this.probeAt = now + 4000; if (this.probeSoon > 0) this.probeSoon--;
     if (this.dark) return;

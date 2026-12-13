@@ -19,6 +19,11 @@ await page.waitForFunction(() => document.documentElement.classList.contains('qu
 const css = async (s) => page.evaluate(s => { let e = document.getElementById('__probecss'); if (!e) { e = document.createElement('style'); e.id = '__probecss'; document.head.append(e); } e.textContent = s; }, s);
 for (const [k, s] of [['base', ''], ['noCast', '#cast{display:none!important}'], ['noBand', '#bg{display:none!important}'], ['noRoom', '#room{display:none!important}'], ['noPlates', '#plq,#callout,#edgemk{display:none!important}'], ['noDom', '#cast,#bg,#room,#plq,#callout,#edgemk,#castL,#flashfx{display:none!important}'], ['base2', '']]) { await css(s); await sleep(800); R[k] = await meas(5); console.log('step ' + k + ' ' + JSON.stringify(R[k])); }
 await css('');
+// the table's own draws: none for 4 s (the page and its layers alone), then with the small meshes (under 300 triangles) hidden
+await page.evaluate(() => window.__b36.view.setRenderEvery(1000)); await sleep(600); R.noTable = await meas(4); await page.evaluate(() => window.__b36.view.setRenderEvery(1)); console.log('step noTable ' + JSON.stringify(R.noTable));
+R.smallMeshes = await page.evaluate(() => { const s = window.__b36.view.scene; const hid = []; s.traverse(o => { if (o.isMesh && o.visible && o.geometry) { const g = o.geometry; const t = (g.index ? g.index.count : (g.attributes.position?.count || 0)) / 3; if (t < 300) { o.visible = false; hid.push(o); } } }); window.__hid = hid; return hid.length; });
+await sleep(600); R.noSmall = await meas(4); await page.evaluate(() => { for (const o of window.__hid) o.visible = true; }); console.log('step noSmall ' + JSON.stringify(R.noSmall) + ' hid ' + R.smallMeshes);
+R.drawCalls = await page.evaluate(() => window.__b36.view.renderer.info.render.calls);
 const pr0 = await page.evaluate(() => window.__perf?.pr ?? null);
 for (const p of [0.4, 0.33]) { await page.evaluate(p => window.__b36.view.setPixelRatio(p), p); await sleep(800); R['pr' + p] = await meas(5); console.log('step pr' + p + ' ' + JSON.stringify(R['pr' + p])); }
 await page.evaluate(p => window.__b36.view.setPixelRatio(p), pr0 || 0.5);

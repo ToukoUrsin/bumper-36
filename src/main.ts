@@ -492,7 +492,8 @@ function frame(now: number) {
   // the menu never costs the menu a frame: behind the title card software GL draws the attract table every fourth frame, and
   // behind an open panel (credits, endings) every tier all but stops it (the card and its buttons always run at full rate)
   const onTitle = !titleEl.classList.contains('hidden'), ovOpen = onTitle && !!document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)');
-  view.setRenderEvery(ovOpen ? 30 : soft ? (onTitle ? 4 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
+  // round C (u14: frames of 120-380 ms after the paper landed, a 2.9 s hitch at the hand-off): under the paper the table is not drawn
+  view.setRenderEvery(ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle ? 4 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
   view.render(v, paused ? 0 : dt);
   placeBanner(); placeLaunch(); placeBandExtras();
   const c = performance.now(); jsT.upd += b - a; jsT.ren += c - b; jsT.n++;
