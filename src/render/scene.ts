@@ -89,6 +89,7 @@ const NOGLP = TEST && new URLSearchParams(location.search).has('noglp');
 // round E (u16: labels and rails smeared at pr 0.43): on software GL the plates, discs and card prints the GL atlas drew into the low-res
 // table are drawn instead into one 2D canvas over it at the screen's resolution, redrawn only when they move or change (?nolbl: the old way)
 const NOLBL = TEST && new URLSearchParams(location.search).has('nolbl');
+const NOSCL = TEST && new URLSearchParams(location.search).has('noscl');   // (test build: animated parts may join the cached layer again, the v2-19 way)
 /** test build: ?nomomcut leaves the canvas's edges unfeathered in the story moment (tools/herocap.mjs A/B) */
 const NOMOMCUT = TEST && new URLSearchParams(location.search).has('nomomcut');
 /** round D: the static-layer cache (TableView.scDraw); ?nocache turns it off in the test build, for the A/B */
@@ -1606,7 +1607,7 @@ export class TableView {
       if (!o.visible) return;
       if ((o as any).isMesh || (o as any).isSprite || (o as any).isPoints || (o as any).isLine) {
         if (sc0 && o === sc0.quad) { /* the cache's own quad */ }
-        else if (o.renderOrder >= 5 || (o.userData.scLive && !this.still)) live.push(o);   // (round E: parts that light up on every hit or cue stay live, scLive: each change of a cached part cost two rebuilds)
+        else if (o.renderOrder >= 5 || (o.userData.scLive && !this.still && !NOSCL)) live.push(o);   // (round E: parts that light up on every hit or cue stay live, scLive: each change of a cached part cost two rebuilds)
         else {
           let rec = this.scRec.get(o); const s = this.scTmp; this.scSig(o, s);
           if (!rec) { rec = { s: s.slice(), at: F }; this.scRec.set(o, rec); }
