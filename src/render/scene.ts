@@ -952,7 +952,10 @@ export class TableView {
   private glpFill(dim: boolean) {
     if (!this.glp || this.glp.font !== this.plqFont) { this.glp?.tex.dispose(); this.glp?.geo.dispose(); this.glpBuild(); }
     const G = this.glp!; G.n = 0;
-    const two = this.lblWant();
+    // (round E: the layer is up while names and plates show (no ball live, the rehearsal, the title's hand-off); on the air with a ball in play only discs and
+    // card prints are left, and the GL atlas draws them: perf-d at 1366, the extra full-size layer cost play about a sixth of its pictures)
+    const two = this.lblWant() && this.glpQ.some(q => q.k === 'pp');
+    if (!two) this.lblHide();
     if (two) { if (!this.lblPrep(dim)) { G.geo.setDrawRange(0, 0); return; } this.lblG = this.lbl!.g; }
     for (const q of this.glpQ) {
       const st = q.st === 'cue' ? 'cue' : q.st ? 'arm' : '';
