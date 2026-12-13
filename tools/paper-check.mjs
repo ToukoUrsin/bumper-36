@@ -94,6 +94,7 @@ export const CLAIMS = [
   [/station cut to the closing early/i, 'the station ran out of balls and cut to the closing', (L) => L.outOfBalls],
 ];
 const WHY = [
+  [/catch the ball and aim it/, (L, r) => !!r.flail],   // (round G: a show flipped at random that would have been celebrated: what holds it back is the aim)
   [/answer half the cues/, (L, r, g) => { const n = L.clean + L.wrong + L.missed - L.both; return !n || (L.clean + L.wrong - L.both) / n < 0.5 || n < 0.6 * g.showCues(); }],
   [/keep the dead air to (\d+)/, (L, r, g, m) => L.drains > +m[1]],
   [/at most one stand-by ball/, (L) => L.standby > 1],

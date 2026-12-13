@@ -69,6 +69,8 @@ try {
   const bd = await page.evaluate(() => { const b = window.__b36.v.board; return b && { keys: Object.keys(b), line: b.line && { who: b.line.who, words: b.line.words.length, said: b.line.said }, call: b.call && { prop: b.call.prop, label: b.call.label, rehearsal: b.call.rehearsal, demo: b.call.demo }, rehearsal: b.rehearsal, onAir: b.onAir }; });
   ok('boardFields', bd && bd.line && bd.call && bd.call.prop === 'cowbell' && bd.rehearsal, bd);
   // 4b) the foley view (FOOTSTEPS rollovers, WIND MACHINE spinner): positions from the table, the spinner turns once a ball goes round the orbit
+  // (round G: the rehearsal parks the ball on a flipper and waits for the player, so the orbit may never be reached here: the spinner is cranked by hand)
+  await page.evaluate(() => { const g = window.__b36.game; if (!(g.spinSpeed > 0)) g.spinSpeed = 12; });
   const spun = await waitFor(page, () => { const f = window.__b36.v.foley; return f && f.spinner.speed > 0; }, 30000);
   const fo = await page.evaluate(() => { const f = window.__b36.v.foley; return f && { steps: f.steps, rollovers: f.rollovers, spinner: f.spinner, lamps: [...window.__b36.game.lamps.keys()].filter(k => /^(step|roll|spin)/.test(k)) }; });
   ok('foleyFields', !!spun && fo && fo.rollovers.length === 2 && Math.abs(fo.rollovers[0].x) > 0.17 && fo.spinner.w > 0.04 && fo.steps.goal > 0, fo);
