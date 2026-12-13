@@ -112,13 +112,15 @@ let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000;
 // round C (u14: mouse-button flipper clicks dismissed the paper, then Space on the title started a show nobody chose): clicks on the paper do nothing
 // for its first 5 s, and a click off its buttons goes to the title only after a key or a button press on the paper
 let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5000;
+let prePapered = false;
+ui.prePaperCb = (r: Result) => { const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true; };
 ui.endedCb = (r: Result) => {
   state = 'paper'; paperAt = performance.now(); paperArmed = false;
   // round C: the studio's finale glow goes out under the paper (the ON AIR blaze flickered behind it every frame)
   document.querySelectorAll('.blaze').forEach(e => e.classList.remove('blaze')); document.getElementById('room')?.classList.remove('fin');
   const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId });
-  ui.paper(r, board);
-  document.getElementById('paper')!.classList.remove('hidden');
+  if (prePapered) { ui.paperBoard(board); const pc = document.getElementById('paperCard'); if (pc) { pc.classList.remove('slam'); void pc.offsetWidth; pc.classList.add('slam'); } } else ui.paper(r, board);
+  prePapered = false; { const pe = document.getElementById('paper')!; pe.style.opacity = ''; pe.style.pointerEvents = ''; pe.classList.remove('hidden'); }
   platform.track('show_end', { listeners: r.listeners, ending: r.ending || 'clean', show: showId });
   const ag = document.getElementById('again') as HTMLButtonElement; ag.onclick = () => { if (paperClick()) startShow(); };
   // AGAIN wakes after the 2 s lock, dimmed until then so the wait reads as deliberate

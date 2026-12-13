@@ -323,6 +323,12 @@ export class UI implements UIHooks {
   }
   endedCb: (r: Result) => void = () => {};
   ended(r: Result) { this.endedCb(r); }
+  /** round C: main.ts builds the paper unseen a second early (Game.prePaper), so its first paint is not the frame it lands on */
+  prePaperCb: ((r: Result) => void) | null = null;
+  prePaper(r: Result) { this.prePaperCb?.(r); }
+  paperBoard(board: Promise<{ name: string; score: number; me: boolean }[] | null>) {
+    board.then(b => { const el = document.getElementById('board'); if (!el) return; el.innerHTML = b && b.length ? '<b>TOP LISTENERS</b> ' + b.map((x, i) => '<span' + (x.me ? ' class="me"' : '') + '>' + (i + 1) + '. ' + esc(x.name) + ' ' + fmt(x.score) + '</span>').join(' ') : ''; }).catch(() => {});
+  }
   tick(dt: number) {
     if (this.okT > 0) { this.okT -= dt; if (this.okT <= 0 && $('#cue').classList.contains('ok')) this.cue(null); }
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) { this.bannerEl.className = ''; this.bannerEl.textContent = ''; } }   // round 22 (u12): no stale banner text left for screen readers

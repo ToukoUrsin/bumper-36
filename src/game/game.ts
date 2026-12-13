@@ -120,6 +120,8 @@ export interface UIHooks {
   onAir(on: boolean): void;
   scene(title: string): void;
   ended(r: Result): void;
+  /** round C: the result a second before the paper lands (the page builds and paints it unseen) */
+  prePaper?(r: Result): void;
   /** round C: a direct hit on the call (straight off a flipper): the band's streak lamps flash (n: the streak after it) */
   skill?(kind: string, n: number): void;
 }
@@ -2119,15 +2121,18 @@ export class Game {
     const tin = { first: this.firstShow, both: this.both, maxDrains: this.firstShow ? drainCap(this.showCues(), this.firstAirDrains, FIRST_DRAIN_FLOOR) : drainCap(this.showCues(), this.airDrains), wrongShots: this.wrongShots, clean: this.clean, wrong: this.wrongs, missed: this.missed, endedEarly: this.endedEarly, flags: this.aimedStories, cues: this.timeCut ? Math.max(1, this.clean + this.wrongs + this.missed - this.both) : this.showCues(), standby: this.standby, bestCombo: this.bestCombo, drains: this.drains };
     const tier = endingTier(tin);
     const found = loadEndings(); const unlock = tier === 'flop' ? 'rough' : tier === 'good' ? null : key; if (unlock !== null && !found.includes(unlock)) { found.push(unlock); try { localStorage.setItem(SHOW.lsKey, JSON.stringify(found)); } catch { /* private mode */ } }
-    await this.wait(this.finale ? 1.0 : 2.2);
-    // the morning paper lands with a thump
-    this.audio.thud(); this.shake = Math.max(this.shake, 0.8);
     const weak = tier === 'good' && !key && weakShow(tin);
     const txt = tier === 'wild' ? WILDS[key] : tier === 'great' ? ENDINGS[key] : tier === 'good' ? (key ? ENDINGS[key] : weak ? GOODS.weak : GOODS['']) : FLOPS[key];
     clearShow();
     this.lastResult = { key, tier }; this.airSecs = this.airT0 >= 0 ? this.gt - this.airT0 : 0;
     const tl = this.twistLog[0] || (this.twist ? { id: this.twist.id, pts: this.twist.pts } : null);
-    this.ui.ended({ dare: this.dare ? { text: this.dare.text, short: this.dare.short, made: this.dare.made } : undefined, twist: tl ? { name: TWISTS.find(x => x.id === tl.id)!.name, pts: tl.pts } : undefined, listeners: this.listeners, ending: key, head: txt?.head, sub: (tier === 'flop' && txt ? txt.sub + ' ' + flopLine(tin) : txt && !key && this.story > 0 ? txt.sub + ' Only the fire brigade got loose.' : txt?.sub) + (key ? this.fireLine() : ''), came: this.cameTrue(), tease: tier === 'good' ? lockedTease(tin) : undefined, weak: weak ? weakTip(tin) : undefined, name: (tier === 'flop' ? ENDINGS.rough : ENDINGS[key])?.name, date: SHOW.date, tier, flags: [...this.flags], clean: this.clean, wrong: this.wrongs, missed: this.missed, story: this.story, cleanReds: this.cleanReds, bestCombo: this.bestCombo, endedEarly: this.endedEarly, endingsFound: found, adlibs: this.adlibs, combos: Object.entries(this.comboCount).filter(([k]) => k !== 'SKILL SHOT').reduce((s, [, n]) => s + n, 0), skill: this.skillShots, drains: this.drains, standby: this.standby, why: tier === 'flop' || tier === 'good' ? lockedWhy(tin) : undefined, how: tier === 'flop' || tier === 'good' ? lockedHow(tin) : undefined, both: this.both, finale: this.finale ? { hits: this.finale.hits - (this.finalLog?.hit ? 1 : 0), steps: this.finale.n, secs: +(this.gt - this.finale.t0).toFixed(1), toys: this.finale.toys, final: this.finalLog ? this.finalLog.hit : undefined } : undefined, direct: this.directHits, flail: this.airT0 >= 0 && this.aimedFlips < 2 && this.directHits === 0 && this.cleanReds === 0 });   // (round C: a show flipped at random, no ball ever caught and aimed: the paper says it is weak)
+    const res: Result = { dare: this.dare ? { text: this.dare.text, short: this.dare.short, made: this.dare.made } : undefined, twist: tl ? { name: TWISTS.find(x => x.id === tl.id)!.name, pts: tl.pts } : undefined, listeners: this.listeners, ending: key, head: txt?.head, sub: (tier === 'flop' && txt ? txt.sub + ' ' + flopLine(tin) : txt && !key && this.story > 0 ? txt.sub + ' Only the fire brigade got loose.' : txt?.sub) + (key ? this.fireLine() : ''), came: this.cameTrue(), tease: tier === 'good' ? lockedTease(tin) : undefined, weak: weak ? weakTip(tin) : undefined, name: (tier === 'flop' ? ENDINGS.rough : ENDINGS[key])?.name, date: SHOW.date, tier, flags: [...this.flags], clean: this.clean, wrong: this.wrongs, missed: this.missed, story: this.story, cleanReds: this.cleanReds, bestCombo: this.bestCombo, endedEarly: this.endedEarly, endingsFound: found, adlibs: this.adlibs, combos: Object.entries(this.comboCount).filter(([k]) => k !== 'SKILL SHOT').reduce((s, [, n]) => s + n, 0), skill: this.skillShots, drains: this.drains, standby: this.standby, why: tier === 'flop' || tier === 'good' ? lockedWhy(tin) : undefined, how: tier === 'flop' || tier === 'good' ? lockedHow(tin) : undefined, both: this.both, finale: this.finale ? { hits: this.finale.hits - (this.finalLog?.hit ? 1 : 0), steps: this.finale.n, secs: +(this.gt - this.finale.t0).toFixed(1), toys: this.finale.toys, final: this.finalLog ? this.finalLog.hit : undefined } : undefined, direct: this.directHits, flail: this.airT0 >= 0 && this.aimedFlips < 2 && this.directHits === 0 && this.cleanReds === 0 };   // (round C: a show flipped at random, no ball ever caught and aimed: the paper says it is weak)
+    // round C (u14: a 0.6-2.9 s hitch as the paper landed): the paper is built and painted (unseen) during the last second, then shown
+    this.ui.prePaper?.(res);
+    await this.wait(this.finale ? 1.0 : 2.2);
+    // the morning paper lands with a thump
+    this.audio.thud(); this.shake = Math.max(this.shake, 0.8);
+    this.ui.ended(res);
   }
 
   // ---------------- autoplay (tests and the attract film) ----------------
