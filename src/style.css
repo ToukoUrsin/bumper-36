@@ -837,3 +837,9 @@ html.quiet #callout { padding: 0; background: none; border: 0; box-shadow: none;
 /* a tin figure's wave: arms up and down (cast.ts turnWave, bow), also on software GL where the figures are one picture a pose */
 #cast .fig.wave .up { opacity: 1 !important; translate: 0 0 !important; } #cast .fig.wave .arms, #cast .fig.wave .gest { opacity: 0 !important; animation: none !important; }
 html.lean #cast .fig.wave .flat.up { display: block !important; } html.lean #cast .fig.wave .flat.sc { display: none !important; }
+/* round C (u14: the closing line ran at 4-10 fps on software GL): there the finale's house lights are colour only: no filter over the studio,
+   no screen-blended glows, no flicker on the ON AIR lamp (each was a full-window pass the CPU composited every frame) */
+html.lean #room.fin #studio { filter: none !important; }
+html.lean #room .plamp { display: none !important; }
+html.lean #lamp.blaze::after { animation: none !important; }
+html.lean #lamp.blaze { box-shadow: 0 0 30px 8px rgba(255,80,40,.6) !important; }

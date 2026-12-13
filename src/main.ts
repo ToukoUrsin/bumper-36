@@ -114,6 +114,8 @@ let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000;
 let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5000;
 ui.endedCb = (r: Result) => {
   state = 'paper'; paperAt = performance.now(); paperArmed = false;
+  // round C: the studio's finale glow goes out under the paper (the ON AIR blaze flickered behind it every frame)
+  document.querySelectorAll('.blaze').forEach(e => e.classList.remove('blaze')); document.getElementById('room')?.classList.remove('fin');
   const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId });
   ui.paper(r, board);
   document.getElementById('paper')!.classList.remove('hidden');
