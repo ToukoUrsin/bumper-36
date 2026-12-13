@@ -128,7 +128,7 @@ if (a < 0 || b < 0) throw new Error('README has no numbers block');
 s = s.slice(0, a) + two + s.slice(b + '<!-- /numbers -->'.length);
 // round 22b: the measured frame rate (numbers.json "perf", written by tools/perfnums.mjs on drun daytona-large), under the two numbers
 { const P = NJ.perf; if (P?.play && P?.multiball) {
-  const perf = '<!-- perf: numbers.json "perf", measured by tools/perfnums.mjs, written here by tools/make-docs.mjs -->\nOn a 4-vCPU cloud machine with software rendering (SwiftShader) at ' + P.size.replace('x', '\u00d7') + ' the table draws at a median of ' + P.play.p50 + ' pictures a second in play (' + P.play.p10 + ' for the slowest tenth), ' + P.multiball.p50 + ' in multiball; slower machines switch to a LITE picture (fewer pixels), before play when the title already draws slowly.\n<!-- /perf -->';
+  const perf = '<!-- perf: numbers.json "perf", measured by tools/perfnums.mjs, written here by tools/make-docs.mjs -->\nOn a 4-vCPU cloud machine with software rendering (SwiftShader) at ' + P.size.replace('x', '\u00d7') + ' the table draws at a median of ' + P.play.p50 + ' pictures a second in play (' + P.play.p10 + ' for the slowest tenth), ' + P.multiball.p50 + ' in multiball. The picture is chosen on the title (a machine whose title already draws slowly gets fewer effects) and never changes during a show.\n<!-- /perf -->';
   const pa = s.indexOf('<!-- perf'), pb = s.indexOf('<!-- /perf -->');
   if (pa >= 0 && pb > pa) s = s.slice(0, pa) + perf + s.slice(pb + '<!-- /perf -->'.length);
   else { const k = s.indexOf('\n', s.indexOf('Both numbers are measured by')); s = s.slice(0, k + 1) + '\n' + perf + '\n' + s.slice(k + 1); }

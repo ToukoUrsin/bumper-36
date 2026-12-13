@@ -434,7 +434,7 @@ export class TableView {
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.0011, 0.0011, sp.w + 0.004, 8), brass); rod.rotation.z = Math.PI / 2; rod.position.y = H; g.add(rod);
     const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d')!;
     x.fillStyle = '#e8d3a2'; x.fillRect(0, 0, 256, 128); x.strokeStyle = 'rgba(120,70,30,0.18)'; x.lineWidth = 2; for (let i = 0; i < 14; i++) { x.beginPath(); x.moveTo(0, 6 + i * 9 + Math.sin(i) * 3); x.bezierCurveTo(80, i * 9 + 2, 170, i * 9 + 12, 256, 6 + i * 9); x.stroke(); }
-    x.strokeStyle = '#8a2a18'; x.lineWidth = 10; x.strokeRect(5, 5, 246, 118); x.fillStyle = '#a3241a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '78px Limelight'; x.fillText('WIND', 128, 70);
+    x.strokeStyle = '#8a2a18'; x.lineWidth = 10; x.strokeRect(5, 5, 246, 118); x.fillStyle = '#a3241a'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '78px Limelight'; drawIcon(x, 'wind', 128, 64, 100, '#a3241a');   // (round C: the wind machine's flag carries its icon, no lettering)
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.6, metalness: 0 }); const edge = new THREE.MeshStandardMaterial({ color: 0x6b3a1c, roughness: 0.7, metalness: 0 });
     const flag = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.0018), [edge, edge, edge, edge, wood, wood]); flag.position.y = -fh / 2 - 0.0012; flag.castShadow = true;
@@ -1027,7 +1027,7 @@ export class TableView {
     this.namesWasAttract = v.attract; this.namesWasAir = air;
     if (!v.attract && nowS >= this.namesUntil) for (const q of PQs) if (!q.cls) q.bare = q.quiet = true;
     // round C (nothing to read while the ball is live): on the air with a ball in play every plate is its disc and icon only; the call is the lamp, the voice and the icon
-    if (!v.attract && document.documentElement.classList.contains('quiet')) for (const q of PQs) q.bare = q.quiet = true;
+    if (!v.attract && !forceCue && document.documentElement.classList.contains('quiet')) for (const q of PQs) q.bare = q.quiet = true;   // (tools/label-overlap.mjs's forced call checks the names' layout for the times they show)
     const clash = (q: PQ) => oob(q) || PQs.some(o => o !== q && !o.bare && near(q, o)) || discs.some(d => d !== q.d && hit(q, d));
     for (let it = 0; it < 12; it++) { let ch = false;
       for (const q of PQs) if (!q.quiet && q.fs > q.min && clash(q)) { q.fs = Math.max(q.min, q.fs - 0.5); box(q); ch = true; }
@@ -1678,6 +1678,8 @@ export class TableView {
   get timeScale() { const t = this.mom.t; if (t >= 1.15) return 1; if (t < 0.1) return 1 - 0.72 * (t / 0.1); if (t < 0.8) return 0.28; const u = (t - 0.8) / 0.35; return 0.28 + 0.72 * u * u * (3 - 2 * u); }
   /** round C: the director's final shot: the lens pushes in on the target the player hit (main.ts, Game.onFinalShot) */
   hero(x: number, y: number) { this.startMoment(x, y); }
+  /** round C: the backbox acts a story out (main.ts on Game.onStoryLanded; the toy's arrival asks too, cast.ts plays it once) */
+  castAct(k: 'cow' | 'horse' | 'truck' | 'storm') { this.castFig?.act(k); }
   private startMoment(x: number, y: number, storm = false) {
     if (!this.fit) return; const p = this.fitPx(x, y, 0.03, { x: 0, y: 0 });
     this.mom = { t: 0, x, y, sx: this.view.z * p.x + this.view.ox, sy: this.view.z * p.y + this.view.oy, amp: this.finBow ? 0.5 : this.ballLow ? 0.3 : 0.45, storm };   // (round 23, u13: the push-in a judge retells; applyView keeps the balls in frame)

@@ -176,14 +176,14 @@ export class Diorama {
     const done = (a: Animation) => { a.onfinish = () => wrap.remove(); a.oncancel = () => wrap.remove(); };
     if (kind === 'cow') {
       const H = Math.min(R.h * 0.86, R.w * 0.5); const W = H * 1.5; const f0 = paintCow(H, k, 0), f1 = paintCow(H, k, 1); const inner = div('in'); inner.append(f0, f1); f1.style.position = f0.style.position = 'absolute'; f1.style.left = f0.style.left = '0'; f0.style.top = f1.style.top = '0'; inner.style.cssText += ';position:relative;width:' + W + 'px;height:' + H + 'px'; wrap.append(inner);
-      done(wrap.animate([{ transform: 'translateX(' + (-W) + 'px)' }, { transform: 'translateX(' + (R.w * 0.5 - W * 0.5) + 'px)', offset: 0.45 }, { transform: 'translateX(' + (R.w * 0.5 - W * 0.5) + 'px) translateY(0)', offset: 0.55 }, { transform: 'translateX(' + R.w + 'px)' }], { duration: rm ? 2000 : 3600, easing: 'linear' }));
+      done(wrap.animate([{ transform: 'translateX(' + (-W * 0.55) + 'px)' }, { transform: 'translateX(' + (R.w * 0.5 - W * 0.5) + 'px)', offset: 0.4 }, { transform: 'translateX(' + (R.w * 0.5 - W * 0.5) + 'px) translateY(0)', offset: 0.55 }, { transform: 'translateX(' + R.w + 'px)' }], { duration: rm ? 2000 : 3600, easing: 'linear' }));
       if (!rm) { inner.animate([{ transform: 'translateY(0) rotate(0deg)' }, { transform: 'translateY(-7%) rotate(-3deg)' }, { transform: 'translateY(0) rotate(0deg)' }], { duration: 300, iterations: 12 }); f1.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, iterations: 12, direction: 'alternate', easing: 'steps(1, end)' }); }
     } else if (kind === 'horse') {
       const H = Math.min(R.h * 0.8, R.w * 0.55); const W = H * 1.4; const f0 = paintHorse(H, k, 0), f1 = paintHorse(H, k, 1); const inner = div('in'); inner.append(f0, f1); for (const f of [f0, f1]) { f.style.position = 'absolute'; f.style.left = '0'; f.style.top = '0'; }
       inner.style.cssText += ';position:relative;width:' + W + 'px;height:' + H + 'px;transform-origin:30% 95%'; wrap.append(inner);
       // it comes in from the right facing left (the sprite is painted facing right: mirrored)
       wrap.style.transformOrigin = 'center'; const cx = R.w * 0.5 - W * 0.5;
-      done(wrap.animate([{ transform: 'translateX(' + R.w + 'px) scaleX(-1)' }, { transform: 'translateX(' + cx + 'px) scaleX(-1)', offset: 0.28 }, { transform: 'translateX(' + cx + 'px) scaleX(-1)', offset: 0.72 }, { transform: 'translateX(' + (-W) + 'px) scaleX(-1)' }], { duration: rm ? 2400 : 3800, easing: 'ease-in-out' }));
+      done(wrap.animate([{ transform: 'translateX(' + (R.w - W * 0.45) + 'px) scaleX(-1)' }, { transform: 'translateX(' + cx + 'px) scaleX(-1)', offset: 0.28 }, { transform: 'translateX(' + cx + 'px) scaleX(-1)', offset: 0.72 }, { transform: 'translateX(' + (-W) + 'px) scaleX(-1)' }], { duration: rm ? 2400 : 3800, easing: 'ease-in-out' }));
       if (!rm) { inner.animate([{ rotate: '0deg' }, { rotate: '0deg', offset: 0.3 }, { rotate: '-32deg', offset: 0.4 }, { rotate: '-22deg', offset: 0.48 }, { rotate: '-34deg', offset: 0.56 }, { rotate: '-6deg', offset: 0.68 }, { rotate: '0deg', offset: 0.72 }, { rotate: '0deg' }], { duration: 3800, easing: 'ease-in-out' });
         f1.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, iterations: 16, direction: 'alternate', easing: 'steps(1, end)' }); }
     } else if (kind === 'truck') {
@@ -191,7 +191,7 @@ export class Diorama {
       const D = H * 0.36; for (const wx of [0.36, 1.6]) { const wh = paintWheel(D, k); abs(wh, wx * H - D / 2, 0.72 * H - D / 2); inner.append(wh); if (!rm) wh.animate([{ rotate: '0deg' }, { rotate: '360deg' }], { duration: 420, iterations: 9 }); }
       const L = H * 0.5; const lamp = paintLamp(L, k); abs(lamp, 1.62 * H - L / 2, 0.2 * H - L / 2); inner.append(lamp); lamp.animate([{ opacity: 1 }, { opacity: 0.1 }], { duration: 220, iterations: 16, direction: 'alternate', easing: 'steps(1, end)' });
       wrap.append(inner);
-      done(wrap.animate([{ transform: 'translateX(' + (-W) + 'px)' }, { transform: 'translateX(' + (R.w * 0.5 - W * 0.5) + 'px)', offset: 0.45 }, { transform: 'translateX(' + (R.w * 0.5 - W * 0.4) + 'px)', offset: 0.6 }, { transform: 'translateX(' + R.w + 'px)' }], { duration: rm ? 2200 : 3500, easing: 'ease-in-out' }));
+      done(wrap.animate([{ transform: 'translateX(' + (-W * 0.5) + 'px)' }, { transform: 'translateX(' + (R.w * 0.5 - W * 0.5) + 'px)', offset: 0.4 }, { transform: 'translateX(' + (R.w * 0.5 - W * 0.4) + 'px)', offset: 0.6 }, { transform: 'translateX(' + R.w + 'px)' }], { duration: rm ? 2200 : 3500, easing: 'ease-in-out' }));
       if (!rm) inner.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-3%)' }, { transform: 'translateY(0)' }], { duration: 180, iterations: 18 });
     }
   }

@@ -2048,7 +2048,7 @@ export class Game {
   private async finalShot() {
     const f = this.finale; if (!f || this.over) return; const tok = this.runToken;
     // the shot: the show's first gold call (the sound the player met first) on its own target
-    const c0 = this.ep.steps.find(s => s.k === 'cue' && !s.pre && !s.demo && !!s.prop && s.prop !== 'all' && !!this.objOfProp(s.prop) && !this.objOfProp(s.prop)!.toy);
+    const c0 = this.ep.steps.find(s => s.k === 'cue' && !s.pre && !s.demo && !!s.prop && s.prop !== 'all' && !!this.objOfProp(s.prop) && !this.objOfProp(s.prop)!.toy && this.objOfProp(s.prop)!.id.startsWith('t_'));
     const info = (c0 ? this.objOfProp(c0.prop!) : null) || this.props.find(p => p.id.startsWith('t_') && !p.toy); if (!info) return;
     if (!this.sim.balls.length) { this.serve(); this.autoLaunch(0.4); }
     this.wizard = true; this.saveUntil = this.gt + FINAL_WAIT + 6; f.phase = 'run'; f.lit = null; this.finalOn = true;

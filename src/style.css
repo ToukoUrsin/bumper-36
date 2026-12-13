@@ -820,6 +820,7 @@ html.quiet #qband { display: grid; position: absolute; inset: 0; z-index: 3; poi
 #qballs i { width: calc(11px * var(--ts)); height: calc(11px * var(--ts)); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, #d8d4cc 35%, #6a6660 80%); box-shadow: 0 0 4px rgba(255,255,255,.3); }
 html.quiet #bg > :not(#bgArt):not(#qband):not(.score), html.quiet #bg .score > :not(#num) { visibility: hidden !important; }
 html.quiet.band .score { align-self: start; padding-top: calc(4px * var(--ts)); }
+html.quiet #apcue { display: none !important; }
 html.quiet #banner, html.quiet #castcap, html.quiet #apline, html.quiet #storym, html.quiet #rehskip, html.quiet #launch, html.quiet #callout .co-t, html.quiet #apcue > b,
 html.quiet #cast .sign, html.quiet #tapz, html.quiet #edgemk, html.quiet #plq > span { visibility: hidden !important; }
 html.quiet #callout { padding: 0; background: none; border: 0; box-shadow: none; }

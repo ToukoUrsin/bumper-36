@@ -90,7 +90,7 @@ function startShow(resume?: SavedShow) {
   game = new Game(audio, ui, ep, props, (Math.random() * 1e9) | 0);
   if (q.has('bot')) game.bot = true;
   // round 24: the hero moment's hook for the view (look): every story that lands, with its red's table position (Game.onStoryLanded, Game.slowFor)
-  game.onStoryLanded = e => window.dispatchEvent(new CustomEvent('b36:storyLanded', { detail: e }));
+  game.onStoryLanded = e => { window.dispatchEvent(new CustomEvent('b36:storyLanded', { detail: e })); const k = e.toy === 'fire' ? 'truck' : e.toy; if (k === 'cow' || k === 'horse' || k === 'truck' || k === 'storm') view.castAct(k); };
   game.onFinalShot = e => { if (e.hit) view.hero(e.x, e.y); };
   game.everyLine = resume ? resume.everyLine : everyLine;
   // the rehearsal plays only in a session's first show (AGAIN and the other episode go straight to air);

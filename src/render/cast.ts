@@ -376,7 +376,9 @@ export class Cast {
     const now: Record<ActKind, boolean> = { cow: !!v.cow?.on, horse: !!v.horse?.on, truck: !!v.truck?.on, storm: (v.storm ?? 0) > 0.02 };
     for (const k of Object.keys(now) as ActKind[]) { if (now[k] && this.toyWas[k] === false && this.shown) this.act(k); this.toyWas[k] = now[k]; }
   }
+  private actT: Record<string, number> = {};
   act(k: ActKind) {
+    const t = performance.now(); if (t - (this.actT[k] ?? -1e9) < 3500) return; this.actT[k] = t;   // (the story's hook and the toy's arrival both ask for it: one act)
     this.dio.act(k); if (REDUCED_C.matches) return;
     for (const f of this.figs) f.el.animate([{ transform: f.base }, { transform: f.base + ' translate(0px,-5%)' }, { transform: f.base }], { duration: 320, iterations: 3, delay: 120 + (f.x * 90 | 0), easing: 'ease-out' });
   }

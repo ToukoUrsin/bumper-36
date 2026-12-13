@@ -50,6 +50,8 @@ for (const [w, h] of PARTS.split(',').map(s => s.split('x').map(Number))) {
   // a rule while live: it waits for the ball to be down
   if (await waitQuiet(page, 20000)) { await page.evaluate(() => { const u = window.__b36.game.ui; u.event('MULTIBALL IS LIT', 'Shoot the flashing SIREN: the fire brigade joins the show', 'good'); u.banner('MULTIBALL IS LIT', 'good'); }); await sample(page, 'rule', 1.5); }
   S.acts = await page.evaluate(() => (window.__acts || []).map(a => a[0] + ':' + a[2]));
+  // the backbox acts on their own, two frames each (0.6 s and 1.5 s in)
+  if (main) for (const k of ['cow', 'horse', 'truck', 'storm']) { await sleep(3800); await page.evaluate(k => window.__b36.view.castAct(k), k); await sleep(600); await page.screenshot({ path: OUT + '/dio-' + k + '-a.png' }); await sleep(900); await page.screenshot({ path: OUT + '/dio-' + k + '-b.png' }); }
   if (main) {
     // to the close: the station cuts to the closing, the gold run, then the director's final shot and the closing line
     await page.evaluate(() => window.__b36.game.signOffEarly());
