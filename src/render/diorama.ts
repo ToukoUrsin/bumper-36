@@ -147,13 +147,16 @@ export class Diorama {
   layout(panels: (DioPanel | null)[], soft: boolean) {
     this.k = Math.min(1.5, window.devicePixelRatio || 1) * (soft ? 0.75 : 1);
     panels.forEach((p, i) => {
-      const key = p ? [p.panel.x, p.panel.y, p.panel.w, p.panel.h, p.stage?.y ?? -1, p.stage?.h ?? -1].map(Math.round).join(',') : '';
-      this.panels[i] = p; if (key === this.keys[i]) return; this.keys[i] = key;
-      this.bds[i]?.remove(); this.bds[i] = null; const st = this.stages[i]; st.replaceChildren(); st.style.display = 'none';
-      if (!p) return;
+      this.panels[i] = p; const st = this.stages[i];
+      if (!p) { this.bds[i]?.remove(); this.bds[i] = null; this.keys[i] = ''; st.style.display = 'none'; return; }
+      // (the panel follows the cabinet's edge by a pixel or two as the camera settles: the backdrop is repainted only when its size moves by
+      // a 16 px step, else moved and stretched; the stage is moved, never emptied, so an act in progress plays on)
       const P = p.panel; const rail = p.stage ? p.stage.y + p.stage.h - P.y : null;
-      const bd = paintBackdrop(P.w, P.h, this.k, i ? 1 : -1, rail); bd.className = 'dbd'; abs(bd, P.x, P.y); this.root.insertBefore(bd, this.root.firstChild); this.bds[i] = bd;
-      if (p.stage) { Object.assign(st.style, { display: '', position: 'absolute', left: p.stage.x + 'px', top: p.stage.y + 'px', width: p.stage.w + 'px', height: p.stage.h + 'px', overflow: 'hidden' }); }
+      const key = [P.w, P.h].map(v => Math.round(v / 16)).join(',') + '|' + (rail == null ? -1 : Math.round(rail / 12));
+      if (key !== this.keys[i] || !this.bds[i]) { this.keys[i] = key; const bd = paintBackdrop(P.w, P.h, this.k, i ? 1 : -1, rail); bd.className = 'dbd'; this.root.insertBefore(bd, this.root.firstChild); this.bds[i]?.remove(); this.bds[i] = bd; }
+      const bd = this.bds[i]!; Object.assign(bd.style, { position: 'absolute', left: P.x.toFixed(1) + 'px', top: P.y.toFixed(1) + 'px', width: P.w.toFixed(1) + 'px', height: P.h.toFixed(1) + 'px' });
+      if (p.stage) Object.assign(st.style, { display: '', position: 'absolute', left: p.stage.x + 'px', top: p.stage.y + 'px', width: p.stage.w + 'px', height: p.stage.h + 'px', overflow: 'hidden' });
+      else st.style.display = 'none';
     });
     // the lightning flash covers both panels
     const ps = this.panels.filter((p): p is DioPanel => !!p);
