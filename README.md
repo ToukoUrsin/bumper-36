@@ -10,26 +10,28 @@
 
 ## In thirty seconds
 
-- **GO** (Space or Enter), then hold Space and let go. An episode's first show opens with a rehearsal that teaches one aimed shot: hold a flipper up to catch the ball, the red cowbell pulses, flip it at the bell and the cow comes true (S skips it; after 30 s the director rings it himself). The show lasts three minutes from GO to the paper.
+- **GO** (Space or Enter; on a touch screen tap anywhere on the title), then hold Space and let go. An episode's first show opens with a rehearsal that teaches one aimed shot: hold a flipper up to catch the ball, the red cowbell pulses, flip it at the bell and the cow comes true (S skips it; after 30 s the director rings it himself). The show lasts three minutes from GO to the paper: the round clock lamp in the band's corner is the playing time left (gold, red in its last fifth).
 - **Shoot the lit sound.** Hit the target the director calls before its clock runs out: listeners up, one more streak lamp (to ×5). A held ball flipped straight into it is a direct hit: its own bell run, double pay, two lamps.
-- **Or shoot the red one.** Catch the ball on a raised flipper and flip it at a lit red target: a cow walks in, a storm soaks the table, the stranger's car becomes a horse, the siren brings fire-truck multiball. Your own clean aimed shot gets the slow beat, the bell run and the studio's applause.
+- **Or shoot the red one.** Catch the ball on a raised flipper and flip it at a lit red target: a cow walks in, a storm soaks the table, the stranger's car becomes a horse, the siren brings fire-truck multiball. Your own clean aimed shot gets the slow beat, the bell run and the studio's applause. In an episode's first show the first minute on the air is forgiving: until one story is on the air, any hit on a lit red, or a ball rolling close past it, puts it there.
 - **The close.** Every show ends on the director's final shot ("Stand by." ... "Now.": one target, one shot), then the closing line and the morning paper with the show you played.
 - **Keys:** flippers Z and / (or Shift, ← →, mouse buttons), plunger Space, nudge X C, pause P or Esc, mute N. Touch: tap the left or right half, hold the bottom right corner to launch.
+- **With the sound off:** each call flashes its sound's icon large at the table's centre, and a lane of gold chevrons runs on the playfield from the flippers to the called target while the cue is open.
 
 <!-- numbers: measured by tools/make-numbers.mjs (numbers.json), written here by tools/make-docs.mjs -->
-- **19 ms** from each spoken word to its lit caption word (median over 2,158 words, checked against a separate ElevenLabs Scribe transcript of the same recordings), using the ElevenLabs character timestamps of each line; the same words spaced evenly over each clip would be 206 ms off. The same timestamps move the tin figures' mouths.
+- **The director calls each sound by voice** as its target lights (160 calls in 48 bot first shows), and when a wrong sound goes out the cast's pre-rendered cover is heard 600 ms (median; 650 ms at the 95th percentile, 708 wrong hits in 288 bot shows) after the hit: right after the wrong sound's designed 0.55 s pause.
+- **19 ms** from each spoken word to its lit caption word (median over 2,158 words, checked against a separate ElevenLabs Scribe transcript of the same recordings), using the ElevenLabs character timestamps of each line; without them, the best guess (each word placed by its characters over the speech read off the waveform, trailing-silence threshold the best of seven, one fitted offset) is 118 ms off, and words spaced evenly over each clip 206 ms. The same timestamps move the tin figures' mouths.
 - **308 recorded lines** of cast, 96 of them heard only if you set something loose (covers and alternate takes).
 <!-- /numbers -->
 
 <!-- perf: numbers.json "perf", measured by tools/perf-d.mjs (tools/perf-numbers.mjs), written here by tools/make-docs.mjs -->
-On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws 26 pictures a second in play (mean; median frame 16.7 ms, 90th percentile 75.1 ms), 17.1 on the title and 20.1 through the closing; the longest frame around the paper is 383 ms. On the same host the previous build (v2-18) drew 14.6 in play (90th percentile 133.3 ms), 7.3 on the title and 13.4 at the close, 491.5 ms at the paper. The still parts of the table are drawn once into a texture and reused, the page moves at most 40 times a second, and the picture is chosen on the title and never changes during a show.
+On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws 31.1 pictures a second in play (mean; median frame 16.7 ms, 90th percentile 66.7 ms) and 29.2 on the title; at 1920×1080, 18.4 in play and 16.4 on the title. On the same hosts the previous build (v2-19) drew 19.4 in play and 14.8 on the title at 1366×768, 15.6 and 13.3 at 1920×1080. Software GL draws the table at a pixel ratio that keeps the same number of pixels at any window size, the still parts once into a texture, the name plates and pictograms sharp over it at the screen's resolution while no ball is live, and reads no pixel back from the GPU; the picture is chosen on the title and never changes during a show.
 <!-- /perf -->
 
 The full rules, the controls and both rule sheets are in [docs/rules.md](docs/rules.md); every measured number is in [docs/numbers.md](docs/numbers.md) (from [numbers.json](numbers.json), written by `tools/make-numbers.mjs`).
 
 ## History
 
-Bumper '36 is this entry rebuilt. Its first version, *Live from Studio B* (a sound-cue game), was made in this jam from 2026-12-06; the voices, scripts and on-air sound effects were made for that version during the jam and are reused here. The pinball game was built from 2026-12-11.
+Bumper '36 is an update of the same entry, not a second one: it replaces the release of the same OpenGame game, whose first version, *Live from Studio B* (a sound-cue game), was made in this jam from 2026-12-06. The voices, scripts and on-air sound effects were made for that version during the jam and are reused here. The pinball game was built from 2026-12-11.
 
 ## Sources, credits and licences
 

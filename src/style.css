@@ -563,6 +563,13 @@ html #castcap.big .said { font-size: var(--bfs, 40px); line-height: 1.1; }
    layer over the 3D canvas was blended again on every frame the table drew), and a talking head bobs in steps */
 html.softgl #title { background: none; }
 html.softgl #title::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 42%; background: linear-gradient(90deg, rgba(5,8,7,0), rgba(5,8,7,.6) 30%, rgba(5,8,7,.9)); pointer-events: none; z-index: -1; }
+/* round E (tools/var-e.mjs at 1920: hiding the title card took the title from ~18 to 26 pictures a second): on software GL the card is one plain plate,
+   no darkening band beside it and no blurred shadows, so the compositor re-blends only the card itself over the moving table */
+html.softgl #title::before { display: none !important; }
+/* (round E: the plaques' ~50 own layers were each blended over the moving table every frame on the title; on software GL they share #plq's one layer) */
+html.softgl:not(.slim) #plq .pl, html.softgl:not(.slim) #plq .ic, html.softgl:not(.slim) #plq .tc, html.softgl:not(.slim) #plq .pp { will-change: auto; }   /* (title only: in play the names move with the cue zoom, and own layers move without a repaint) */
+html.softgl .tcard { box-shadow: inset 0 0 0 4px rgba(0,0,0,.4), inset 0 0 0 5px rgba(226,189,107,.25) !important; background: rgb(11,19,17) !important; }
+html.softgl .tcard h1 { text-shadow: 0 3px 0 #3a2a10 !important; }
 html.softgl #cast .fig.lit .head { animation-timing-function: steps(3, jump-none); }
 /* software GL: a tight shadow (a 44 px blur under a scaling plate re-rasters every frame of its entrance) */
 html.softgl #castcap.big { box-shadow: 0 8px 18px rgba(0,0,0,.6), 0 0 0 1px rgba(255,200,120,.25); }
@@ -819,6 +826,12 @@ html.quiet #qband { display: grid; position: absolute; inset: 0; z-index: 3; poi
 #qballs { position: absolute; right: calc(20px * var(--ts)); bottom: calc(6px * var(--ts)); display: flex; gap: calc(5px * var(--ts)); }
 #qballs i { width: calc(11px * var(--ts)); height: calc(11px * var(--ts)); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff 0, #d8d4cc 35%, #6a6660 80%); box-shadow: 0 0 4px rgba(255,255,255,.3); }
 html.quiet #bg > :not(#bgArt):not(#qband):not(.score), html.quiet #bg .score > :not(#num) { visibility: hidden !important; }
+/* round E (u16): the first show's station clock, wordless: a round lamp beside ON AIR whose gold is the playing time left (red in its last fifth); it stays lit while the rest of the marquee is dark on the air */
+#clockd { display: none; position: relative; flex: none; width: calc(26px * var(--ts)); height: calc(26px * var(--ts)); border-radius: 50%; pointer-events: none; box-sizing: border-box; border: calc(2px * var(--ts)) solid #6a5232; background: #2a1a0c; }
+#clockd.on { display: block; }
+#clockd::after { content: ''; position: absolute; inset: 30%; border-radius: 50%; background: #1a0f07; box-shadow: inset 0 0 0 1px rgba(226,189,107,.5); }
+html.quiet #clockd.on { visibility: visible !important; }
+html.portrait #clockd { width: calc(18px * var(--ts)); height: calc(18px * var(--ts)); }
 html.quiet.band .score { align-self: start; padding-top: calc(4px * var(--ts)); }
 html.quiet #apcue { display: none !important; }
 html.quiet #banner, html.quiet #castcap, html.quiet #apline, html.quiet #storym, html.quiet #rehskip, html.quiet #launch, html.quiet #callout .co-t, html.quiet #apcue > b,

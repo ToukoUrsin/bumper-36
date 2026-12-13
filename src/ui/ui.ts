@@ -72,7 +72,7 @@ export function buildDom(root: HTMLElement) {
 <style>${HUD_CSS}</style>
 <aside id="bg">
   <canvas id="bgArt" aria-hidden="true"></canvas>
-  <header class="marq"><div class="logo">BUMPER <span>'36</span></div><div class="onair" id="onair">ON AIR</div></header>
+  <header class="marq"><div class="logo">BUMPER <span>'36</span></div><div class="onair" id="onair">ON AIR</div><div id="clockd" aria-hidden="true"></div></header>
   <div class="scene" id="scene">Uncle Sam's Forest Rangers &middot; The Lost Mine</div>
   <div class="score"><div class="lbl">LISTENERS</div><div class="num" id="num">&mdash;</div><div class="delta" id="delta"></div></div>
   <section class="cue idle" id="cue">
@@ -215,6 +215,8 @@ export class UI implements UIHooks {
     if (!this.enabled) return;
     const el = $('#cue');
     if (!c && this.okT > 0) return; if (c) { this.okT = 0; this.lastProp = c.prop; }
+    // round E: a new call flashes its icon at the table's centre (main.ts callFlash), once per call
+    if (c && c.prop && c.prop !== 'all') { const fk = c.prop + '|' + c.label + '|' + (c.rehearsal ? 1 : 0); if (fk !== this.flashKey) { this.flashKey = fk; this.callFlash?.(c.prop); } } else if (!c) this.flashKey = '';
     this.cueIcon(c ? c.prop : ''); this.qCall(c ? c.prop : '', !!c); this.callout(c ? c.prop : '', c ? c.objLabel : '', c ? (c.demo ? 'THE WRONG ONE \u00b7 SHOOT IT' : c.rehearsal ? 'PRACTICE \u00b7 SHOOT IT' : c.hurry ? 'HURRY-UP \u00b7 SHOOT IT' : 'SHOOT IT') : '', c ? 'live' + (c.rehearsal ? ' reh' : '') : '');
     if (!c) { el.className = 'cue idle'; $('#cueProp').textContent = 'STAND BY'; $('#cueLabel').textContent = "Wait for the director's call"; $('#cueSecs').textContent = ''; $('#cueHint').textContent = ''; $('#cueSub').textContent = ''; ($('#cueBar') as HTMLElement).style.transform = 'scaleX(0)'; return; }
     el.className = 'cue live' + (c.rehearsal ? ' reh' : '') + (c.hurry ? ' hurry' : '') + (c.pencil ? ' pencil' : '');
@@ -233,6 +235,7 @@ export class UI implements UIHooks {
     // the last seconds count down on the table too, beside the called target
     if (this.coBase) { const cs = secs <= 6 ? this.coBase + ' \u00b7 ' + Math.max(0, Math.ceil(secs)) + 's' : this.coBase; if (cs !== this.lastCo) { this.lastCo = cs; $('#coSub').textContent = cs; } }
   }
+  callFlash: ((prop: string) => void) | null = null; private flashKey = '';
   private okT = 0; private lastProp = ''; private coBase = ''; private lastCo = '';
   private cueIcon(prop: string) {
     const cv = $('#cueIcon') as HTMLCanvasElement; const g = cv.getContext('2d')!; g.clearRect(0, 0, cv.width, cv.height);
@@ -342,6 +345,7 @@ export class UI implements UIHooks {
     z.classList.remove('on'); void z.offsetWidth; z.classList.add('on');
   }
   reset() {
+    this.flashKey = '';
     ($('#cue') as HTMLElement).style.visibility = ''; this.lastScore = -1; this.numNext = null; this.okT = 0; this.reel = []; this.setReel(''); this.qKey = ''; this.callKey = '-'; this.qCall('', false); $('#scene').textContent = "Uncle Sam's Forest Rangers \u00b7 The Lost Mine";
     this.tapZones();
     $('#text').innerHTML = '&nbsp;'; $('#who').innerHTML = '&nbsp;'; this.hist = []; this.cur = null; this.renderHist(); $('#evT').textContent = ''; $('#evS').textContent = ''; $('#event').className = 'event'; this.cue(null); this.onAir(false);
@@ -369,7 +373,7 @@ export class UI implements UIHooks {
 ${(() => { const nx = r.tier === 'good' || r.tier === 'flop' ? null : nextEnding(r.endingsFound); return nx ? '<div class="next">NEXT: <b>ENDING ' + nx.n + '</b> &middot; ' + esc(nx.text) + '</div>' : ''; })()}
 <div class="gal small">${galleryHtml(r.endingsFound, r.tier === 'flop' ? 'rough' : r.ending)}</div>
 <div class="board" id="board">Leaderboard: checking&hellip;</div>
-<div class="pbtn"><button id="again" class="go">BACK ON THE AIR (ENTER)</button><button id="pCred">CREDITS</button></div>`;
+<div class="pbtn"><button id="again" class="go">BACK ON THE AIR (SPACE)</button><button id="pCred">CREDITS</button></div>`;
     board.then(b => { const el = document.getElementById('board'); if (!el) return; el.innerHTML = b && b.length ? '<b>TOP LISTENERS</b> ' + b.map((x, i) => '<span' + (x.me ? ' class="me"' : '') + '>' + (i + 1) + '. ' + esc(x.name) + ' ' + fmt(x.score) + '</span>').join(' ') : ''; }).catch(() => {});
   }
 }

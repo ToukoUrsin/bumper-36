@@ -374,6 +374,7 @@ const COVER_BEAT = 0.55, COVER_WAKE = 0.2;
  *  (the rehearsal's own cone, and sent straight at it if no path is found). A story from the ring, the mark or the catch is the player's flip but
  *  never a CLEAN SHOT (round 24, u13 j2): that takes a held ball flipped into a red with no help on */
 const CATCH_AT = 16, CATCH_HOLD = 12;
+export const FORGIVE_SECS = 60, FORGIVE_ZONE = 0.05;
 /** integration v2-17 (judge-eye, a screenshot player, never flipped a ball the mark held still: 0 stories in a Lost Mine first show): a ball the mark holds lit
  *  MARK_KICK s with no flip (the rehearsal cowbell, or the catch) is flipped by the director, onto the red; never a CLEAN SHOT. A first show's rehearsal
  *  is cut to the air at REH_MAX s on the station clock (the S key's skip) */
@@ -525,6 +526,11 @@ export class Game {
     else if (!g && this.cardFor === this.cueN && this.active && !this.active.done && this.goldCard) { this.cardFor = -1; this.ui.cue(this.goldCard); }
   }
   /** round 24: the director's catch is on (CATCH_AT) */
+  /** round E (u16: a first-time flailer should see a wrong sound come true on the air, not only in the rehearsal, and hear the cast cover it):
+   *  in an episode's first show, for its first FORGIVE_SECS on the air and until one story has come true there, a lit red takes any hit, a stray
+   *  one too; after that every red wants an aimed shot again (skill-based play from the first story on) */
+  forgiveOn() { return !this.noForgive && this.firstShow && this.live && !this.closing && !this.multiball && this.airStories === 0 && this.airT0 >= 0 && this.gt - this.airT0 < FORGIVE_SECS; }
+  forgiven = 0; noForgive = false;   // (noForgive: tools/show-sim.mjs's A/B without it)
   catchOn() { return this.firstShow && this.live && !this.closing && !this.multiball && this.airStories === 0 && this.ball <= 1 && this.assisted === 0 && !!this.dareProp && this.airT0 >= 0 && this.gt - this.airT0 >= CATCH_AT; }
   private newBallSave() { return this.firstShow && this.helpBall ? Math.max(this.ballSave, FIRST_SAVE_MIN, this.firstSave - 12.5 * this.airStories) : this.laterSave; }
   /** round 21: a later show saves each new ball LATER_SAVE s (30; was BALL_SAVE, 20): the judge bot's later shows drained a median 8 balls at 20 s, 6 at 30 s */
@@ -571,6 +577,16 @@ export class Game {
   /** the clock is the player's wall clock (main.ts wallTick: real seconds unpaused, x ?speed), so a slow machine's show is three minutes too; without wallTick (show-sim) it is game time */
   private wallT = 0; private wallOn = false;
   wallTick(dt: number) { if (this.started && !this.over && !this.attractMode) { this.wallOn = true; this.wallT += dt; } }
+  /** round E (u16: the clock's end felt like being cut off with balls unused): the share of the first show's playing time used so far (0..1),
+   *  up to the moment the station clock sends it to the closing; null when this show has no clock (later shows, every line, the title) */
+  clockFrac(): number | null {
+    if (!this.firstShow || this.everyLine || this.attractMode || this.startGt < 0 || !this.started) return null;
+    if (this.timeCut || this.closing || this.over || this.endedEarly) return 1;
+    const g = this.gt - this.startGt, rate = this.wallOn && g > 20 ? Math.max(1, Math.min(1.6, this.wallT / g)) : 1;
+    if (!(this.clockEndAt > 0) || this.gt - this.clockEndT > 2) { this.clockEndAt = FIRST_SHOW_SECS - this.closeSecs() * rate; this.clockEndT = this.gt; }
+    return Math.max(0, Math.min(1, this.showClock() / Math.max(1, this.clockEndAt)));
+  }
+  private clockEndAt = 0; private clockEndT = -9;
   /** seconds since Space on the station clock */
   showClock() { return this.wallOn ? this.wallT : this.gt - this.startGt; }
   /** game seconds the closing takes from its first note to the paper (as closingLine works it out) */
@@ -929,7 +945,7 @@ export class Game {
     this.sim.plungerPull = this.plungerPull;
     // a short slow-motion while a cradled ball rolls down the flipper toward the shot guide's ring
     this.acc += this.slowT > 0 ? dt * 0.6 : dt; this.slowT = Math.max(0, this.slowT - dt); let n = 0;
-    while (this.acc >= DT && n < 96) { if (this.bot && (n & 3) === 0) this.botTick(DT * 4); this.sim.step(DT); if (this.flipPend[0] >= 0 || this.flipPend[1] >= 0) this.flipPendTick(); if (this.guidePend) this.guidePendTick(); if (this.firstShow) { this.magnetTick(); if (this.dareProp && (n & 3) === 0) this.dareZoneTick(); } if (this.rehShot()) this.rehCatchTick(); this.acc -= DT; n++; }
+    while (this.acc >= DT && n < 96) { if (this.bot && (n & 3) === 0) this.botTick(DT * 4); this.sim.step(DT); if (this.flipPend[0] >= 0 || this.flipPend[1] >= 0) this.flipPendTick(); if (this.guidePend) this.guidePendTick(); if (this.firstShow) { this.magnetTick(); if (this.dareProp && (n & 3) === 0) this.dareZoneTick(); this.forgiveZoneTick(); } if (this.rehShot()) this.rehCatchTick(); this.acc -= DT; n++; }
     if (n >= 96) this.acc = 0;
     for (const e of this.sim.drainEvents()) this.onEvent(e);
     this.bnPump();
@@ -1260,6 +1276,14 @@ export class Game {
   /** every red that came true on the air: [s on the air, the player's own unhelped shot, through the dare's ring] (tools) */
   ownRedLog: [number, number, number][] = [];
   dareZone = DARE_ZONE; dareShift = DARE_SHIFT; dareBend = false; private zoneSimT = -99; private zoneT = -99; private zoneId = ''; dareZoneHits = 0;
+  /** round E ("a wider red", u16): in the forgiving first minute (forgiveOn) a ball that rolls within FORGIVE_ZONE m of a lit red's face counts as a
+   *  hit on it, whatever touched it last (once: the first story on the air ends the forgiving minute) */
+  private forgiveZoneTick() {
+    if (!this.forgiveOn()) return; const c = this.active; if (!c || c.done || c.st.pre || c.st.demo || !c.armed.length) return;
+    for (const prop of c.armed) { const o = this.objOfProp(prop); const p = o && this.ringPos(o.id); if (!o || !p) continue;
+      if (this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < FORGIVE_ZONE)) { this.forgiveZoneHits++; this.onObject(o.id, 'zone'); return; } }
+  }
+  forgiveZoneHits = 0;
   private dareZoneTick() {
     if (!this.firstHelp || !this.live || this.closing || this.zoneSimT === this.flipSimT || this.gt - this.flipShotT > this.firstShotSecs || this.touched) return;
     const c = this.active; if (!c || c.done || !c.armed.includes(this.dareProp)) return;
@@ -1302,7 +1326,8 @@ export class Game {
       // A stray hit (ricochet, a slap at a moving ball) only rattles it and its arrow blinks for the rest of the cue;
       // a scripted wrong sound with no toy is a cast ad-lib
       if (c.armed.includes(info.prop)) this.redHits.push([+this.gt.toFixed(2), info.prop, this.cueN, +(this.gt - this.flipShotT).toFixed(2), this.shotClean ? 1 : 0, +this.flipSpd.toFixed(2), +this.flipHeld.toFixed(2)]);
-      if (c.armed.includes(info.prop) && !this.shotClean && !(this.firstHelp && info.prop === this.dareProp && ((this.flipLast && this.dareAimSimT === this.flipSimT) || (this.catchOn() && this.gt - this.demoSendT < DEMO_SEND)))) { this.rattle(info); return; }
+      if (c.armed.includes(info.prop) && !this.shotClean && this.forgiveOn()) this.forgiven++;   // (round E: the first on-air minute's forgiving red, forgiveOn)
+      else if (c.armed.includes(info.prop) && !this.shotClean && !(this.firstHelp && info.prop === this.dareProp && ((this.flipLast && this.dareAimSimT === this.flipSimT) || (this.catchOn() && this.gt - this.demoSendT < DEMO_SEND)))) { this.rattle(info); return; }
       if (c.armed.includes(info.prop)) { this.redClean = this.cleanShot(info.prop, via); this.shotId = id; this.shotN++; this.flash.set('arrow:' + id, 2); this.flash.set(id, 1); this.announceShot(info); const fresh = !this.flags.has(info.toy || ''); this.redLog.push([this.gt - this.flipShotT < 2.2 && !this.bounced ? 1 : 0, +this.flipSpd.toFixed(2), fresh ? 1 : 0, this.shotClean ? 1 : 0, +(this.gt - (this.rung.get(info.prop) ?? -99)).toFixed(2)]); this.coverHitAt = this.audio.now; this.endCue('wrong', info.prop, this.direct ? 'direct' : this.bounced ? 'bounce' : 'flip'); return; }
       // any other prop: a stray noise the cast ignores
       this.flash.set('arrow:' + id, 1);

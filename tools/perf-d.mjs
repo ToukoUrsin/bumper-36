@@ -40,7 +40,7 @@ for (const item of LIST.split(',')) {
     const around = iP >= 0 ? fr.slice(Math.max(0, iP - 60), iP + 180) : [];
     R.paper = { reached: iP >= 0, maxMs: Math.max(0, ...around.map(x => x[1])), over150: around.filter(x => x[1] > 150).length, over100: around.filter(x => x[1] > 100).length, long: iP >= 0 ? around.filter(x => x[1] > 100).map(x => [x[0] - fr[iP][0], Math.round(x[1]), x[2], x[3]]) : [] };
   } catch (e) { R.err = String(e).slice(0, 300); }
-  R.errs = errs.slice(0, 5); R.console = [...new Set(cons)].slice(0, 5);
+  R.errs = errs.slice(0, 5); R.console = [...new Set(cons)].slice(0, 5); R.readUsage = cons.filter(c => /READ-usage/.test(c)).length;
   console.log('PERFD ' + JSON.stringify(R)); all.push(R);
   await browser.close(); srv.close();
 }
