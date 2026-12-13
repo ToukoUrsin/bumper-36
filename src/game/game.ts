@@ -829,6 +829,7 @@ export class Game {
     if (left > 0) { if (this.multiball && left === 1) this.endMultiball(); return; }
     // the last ball is gone
     this.audio.drain(); this.shake = 0.4;
+    if (this.active && !this.active.done && this.callFor === this.active.st && this.live) this.recall = true;   // (round C: the call again for the next ball)
     if (this.multiball) this.endMultiball();
     if (this.live && !this.closing && !this.endedEarly) { this.drains++; if (!this.standby) this.addListeners(-1500, 'DEAD AIR: BALL DRAINED'); }
     // a reload after a drain must not give the ball back: the save follows every drain (score and balls now, the story at the last cue)
@@ -957,7 +958,9 @@ export class Game {
     if (this.dareOn && this.live && !this.closing && !this.wizard && !this.endedEarly && !this.over && this.airT0 >= 0) this.storyDare();
     this.dareCardTick();
     // round 16: a cue the director has words for (phone, knock) is called by voice as it lights, once the line leading into it is done (within its first 4 s)
-    if (c && !c.done && !c.st.pre && this.live && !this.closing && this.callFor !== c.st && !this.dareGoal() && c.t < Math.min(8, c.T * 0.6) && !this.audio.speaking && this.gt >= this.musicT) {
+    // round C: the call waits for a ball the player controls (in play, past the launch), and after a drain mid-cue the director says it once more for the new ball
+    if (c && !c.done && !c.st.pre && this.live && !this.closing && (this.callFor !== c.st || this.recall) && !this.dareGoal() && (c.t < Math.min(8, c.T * 0.6) || this.recall) && this.ballInPlay() && this.playT > 0.6 && !this.audio.speaking && this.gt >= this.musicT) {
+      this.recall = false;
       this.callFor = c.st; const p0 = callWords(c.st.prop || '', c.st.label), p = p0 && this.dirOk(p0.text) ? p0 : null; if (p) { this.cueCalls++; this.quietT = 0; this.lastCallT = this.gt; void this.audio.play('audio/lines/' + p.f + '.mp3', 'voice', { gain: 0.85, segs: p.segs }); this.ui.line('DIRECTOR', p.text, '', 'director'); }
       // round 18 (u9 judge 2: the director voices every call): a sound he never recorded by name gets his talkback "Stand by." (his own rehearsal words)
       else if (!p0 && this.dirOk('Stand by.') && this.standByCall()) { this.callsVoiced++; this.quietT = 0; this.lastCallT = this.gt; this.ui.line('DIRECTOR', 'Stand by.', '', 'director'); }
@@ -1721,7 +1724,7 @@ export class Game {
       if (st.demo && !this.bot) { this.bn('FLIP THE BALL AT THE RED COWBELL', 'info'); this.ev('RING THE COWBELL', 'Flip the ball at the red cowbell and see what a wrong sound does.', 'info'); }
     });
   }
-  callsVoiced = 0; quietT = 0; musicT = -1; whispers = 0; private whisperN = 0;
+  recall = false; callsVoiced = 0; quietT = 0; musicT = -1; whispers = 0; private whisperN = 0;
   /** the director's talkback whispers, cut from his own recorded rehearsal lines: "Stand by.", "Quiet, everybody." and, while his cue is up, "Let me hear the phone bell." / "Give me a knock on the door." */
   private dirWords(re: RegExp, from: RegExp, n: number): { f: string; seg: [number, number]; text: string } | null {
     const s = this.ep.steps.find(x => x.pre && x.who === 'DIRECTOR' && re.test(x.text || '')); if (!s) return null;

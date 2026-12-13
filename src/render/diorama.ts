@@ -8,9 +8,9 @@ type Ctx = CanvasRenderingContext2D;
 export interface DioRect { x: number; y: number; w: number; h: number }
 export interface DioPanel { panel: DioRect; stage: DioRect | null }
 const REDUCED = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : ({ matches: false } as MediaQueryList);
-function cnv(w: number, h: number, k: number): [HTMLCanvasElement, Ctx] {
+function cnv(w: number, h: number, k: number, opaque = false): [HTMLCanvasElement, Ctx] {
   const c = document.createElement('canvas'); c.width = Math.max(2, Math.round(w * k)); c.height = Math.max(2, Math.round(h * k));
-  c.style.width = w.toFixed(1) + 'px'; c.style.height = h.toFixed(1) + 'px'; const g = c.getContext('2d')!; g.scale(k, k); g.lineJoin = 'round'; g.lineCap = 'round'; return [c, g];
+  c.style.width = w.toFixed(1) + 'px'; c.style.height = h.toFixed(1) + 'px'; const g = (opaque ? c.getContext('2d', { alpha: false }) : c.getContext('2d'))!; g.scale(k, k); g.lineJoin = 'round'; g.lineCap = 'round'; return [c, g];
 }
 function ell(g: Ctx, x: number, y: number, rx: number, ry: number, fill: string, rot = 0) { g.fillStyle = fill; g.beginPath(); g.ellipse(x, y, Math.max(1e-4, rx), Math.max(1e-4, ry), rot, 0, Math.PI * 2); g.fill(); }
 const INK = '#160e08';
@@ -19,7 +19,7 @@ function tinEdge(g: Ctx, w: number) { g.strokeStyle = INK; g.lineWidth = w; g.st
 /** the backdrop: a deco frame round a dusk sky, three rows of mesas, a sun cut by bands, stars, and on the left the ranger station
  *  and pines, on the right a windmill and telegraph poles; a gold slot rail where the acts run */
 function paintBackdrop(w: number, h: number, k: number, side: number, railY: number | null): HTMLCanvasElement {
-  const [c, g] = cnv(w, h, k); const f = Math.max(5, Math.min(12, w * 0.025)), r = f * 1.4;
+  const [c, g] = cnv(w, h, k, true); const f = Math.max(5, Math.min(12, w * 0.025)), r = f * 1.4;   // (opaque: the compositor may skip the room behind it)
   g.fillStyle = '#1a0d06'; g.fillRect(0, 0, w, h);
   g.save(); g.beginPath(); g.roundRect(f, f, w - 2 * f, h - 2 * f, r); g.clip();
   const hz = h * 0.64; const sk = g.createLinearGradient(0, 0, 0, hz); sk.addColorStop(0, '#0f1a2c'); sk.addColorStop(0.45, '#3a2a48'); sk.addColorStop(0.8, '#b0503a'); sk.addColorStop(1, '#e8945a'); g.fillStyle = sk; g.fillRect(0, 0, w, hz + 2);
