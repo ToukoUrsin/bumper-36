@@ -11,7 +11,7 @@ import EP2 from './data/episode2.json';
 import { ApronCue, ApronLine, type ApronRect } from './ui/apron.ts';
 import { ReplayBand, type ReplayLike } from './ui/replay.ts';
 import { AttractDirector } from './ui/attract.ts';
-import { UI, buildDom, showGallery, howMadeHtml, ENDING_ORDER, nextEnding } from './ui/ui.ts';
+import { UI, buildDom, showGallery, howMadeHtml, ENDING_ORDER, nextEnding, endingCells } from './ui/ui.ts';
 import { gpuProbe } from './render/gpu.ts';
 import { drawIcon } from './render/art.ts';
 import * as platform from './platform.ts';
@@ -143,7 +143,7 @@ ui.endedCb = (r: Result) => {
   state = 'paper'; paperAt = performance.now(); paperArmed = false;
   // round C: the studio's finale glow goes out under the paper (the ON AIR blaze flickered behind it every frame)
   document.querySelectorAll('.blaze').forEach(e => e.classList.remove('blaze')); document.getElementById('room')?.classList.remove('fin');
-  const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId });
+  ui.boardLabel = 'EPISODE ' + SHOWS[showId].no; const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId });
   if (prePapered) { ui.paperBoard(board); const pc = document.getElementById('paperCard'); if (pc && !soft) { pc.classList.remove('slam'); void pc.offsetWidth; pc.classList.add('slam'); } } else ui.paper(r, board);
   paperReveal?.(); paperReveal = null; prePapered = false; { const pe = document.getElementById('paper')!; pe.style.opacity = ''; pe.style.pointerEvents = ''; pe.classList.remove('hidden'); }
   platform.track('show_end', { listeners: r.listeners, ending: r.ending || 'clean', show: showId });
@@ -157,8 +157,21 @@ ui.endedCb = (r: Result) => {
 /** the paper's OTHER EPISODE and TITLE buttons (round D: made with the pre-painted paper, so the hand-off changes nothing in the card but its opacity) */
 function paperButtons() {
   const row = document.querySelector('#paper .pbtn');
-  if (row && !document.getElementById('pOther')) { const b = document.createElement('button'); b.id = 'pOther'; b.textContent = 'OTHER EPISODE (\u2190 \u2192)'; b.onclick = () => { if (paperClick()) { toTitle(); switchShow(1); } }; const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperClick()) toTitle(); }; row.append(b, t); }
+  if (row && !document.getElementById('pOther')) {
+    // round F (u17: offer the other episode straight after the paper, one key): while the other episode is unplayed this visit, SPACE (or Enter, the
+    // arrows, the first button) puts it on the air at once, and AGAIN is A; after both, SPACE is AGAIN and the arrows the other episode
+    const o = SHOWS[otherShow()], fresh = offerOther(), ag = document.getElementById('again') as HTMLButtonElement | null;
+    const b = document.createElement('button'); b.id = 'pOther'; b.textContent = (fresh ? '\u25b6 NOW: EPISODE ' + o.no + ', ' + o.ep.title.toUpperCase() + ' (SPACE)' : 'EPISODE ' + o.no + ' (\u2192)'); if (fresh) b.className = 'go';
+    b.onclick = () => { if (paperClick()) playOther(); };
+    const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperClick()) toTitle(); };
+    if (fresh && ag) { ag.className = ''; ag.textContent = 'AGAIN: ' + SHOWS[showId].no + ' (A)'; row.prepend(b); row.append(t); } else row.append(b, t);
+  }
 }
+/** round F: the episode the paper offers next, and whether it is still new this visit */
+function otherShow() { return SHOW_ORDER[(SHOW_ORDER.indexOf(showId) + 1) % SHOW_ORDER.length]; }
+function offerOther() { return !epPlayed.has(otherShow()); }
+/** round F: straight from the paper to the other episode's show (its own first show: no rehearsal, the newcomer's help) */
+function playOther() { if (state !== 'paper') return; toTitle(); switchShow(1); startShow(); }
 function toTitle() {
   if (state !== 'paper') return;
   document.getElementById('paper')!.classList.add('hidden'); closeOverlays();
@@ -185,7 +198,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (c === 'Escape' && closeOverlays()) return;
   if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); return; }
-  if (state === 'paper') { if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); startShow(); } /* (round E: Space as well, as on the title) */ else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight') { toTitle(); switchShow(c === 'ArrowLeft' ? -1 : 1); } return; }
+  if (state === 'paper') { if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (offerOther()) playOther(); else startShow(); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
   if (c === 'KeyP' || c === 'Escape') { setPaused(!paused); return; }
   if (c === 'KeyS' && game.skipRehearsal()) { ui.banner('STRAIGHT TO AIR', 'info'); return; }
   if (c === 'KeyN') { userMuted = !userMuted; audio.setMuted(userMuted); ui.banner(userMuted ? 'SOUND OFF' : 'SOUND ON', 'info'); return; }
@@ -233,6 +246,7 @@ function titleTap(el: HTMLElement) { el.addEventListener('pointerup', e => { if 
 
 // ---------------- show select (title screen) ----------------
 function showTitle() {
+  titleSince = performance.now();   // (round F: the held title starts HOLD_AFTER s after the title comes up)
   const s = SHOWS[showId]; const el = document.querySelector('#title .t-ep');
   // round 20: the title's dateline is the episode's own broadcast (both went out on a Friday)
   const tp = document.querySelector('#title .t-pre'); if (tp) tp.textContent = 'NBC \u00b7 FRIDAY, ' + String(s.ep.aired || '1936').toUpperCase() + ' \u00b7 LIVE';
@@ -256,12 +270,15 @@ function showTitle() {
     rt.style.display = firstVisit() ? 'none' : '';
     rt.innerHTML = '<span class="rl">TWO WAYS TO WIN</span><span class="rc"><b>CLEAN</b>most gold cues on the mark</span><span class="rw"><b>WILD</b>shoot the red temptations straight, still answer every cue</span>';
   }
-  const n = document.getElementById('tEndN'); if (n) n.textContent = loadEndings().filter(k => ENDING_ORDER.includes(k)).length + '/' + ENDING_ORDER.length;
-  // the ending ladder: the next ending to find and what it takes (round 10), under the two routes
-  const nx = nextEnding(loadEndings()); let tn = document.getElementById('tNext');
-  if (!tn) { const rt = document.getElementById('tRoutes'); if (rt) { tn = document.createElement('div'); tn.id = 'tNext'; rt.after(tn); } }
-  if (tn) tn.style.display = firstVisit() ? 'none' : '';
-  if (tn) tn.innerHTML = nx ? '<b>NEXT ENDING ' + nx.n + ' OF ' + ENDING_ORDER.length + '</b>' + nx.text : '<b>ALL ' + ENDING_ORDER.length + ' ENDINGS FOUND</b>';
+  const found = loadEndings().filter(k => ENDING_ORDER.includes(k));
+  const n = document.getElementById('tEndN'); if (n) n.textContent = found.length + '/' + ENDING_ORDER.length;
+  // round F (u17: depth and a reason to replay): the episode's nine endings as a row of lamps on the title, the found ones lit with their names,
+  // and the next one to find with what it takes (the ending ladder, round 10), from the first visit on
+  const nx = nextEnding(found); let tc = document.getElementById('tCol');
+  if (!tc) { const rt = document.getElementById('tRoutes'); if (rt) { tc = document.createElement('div'); tc.id = 'tCol'; rt.after(tc); tc.addEventListener('click', () => openOverlay('gallery')); } }
+  document.getElementById('tNext')?.remove();
+  if (tc) tc.innerHTML = '<span class="cl">THE ' + ENDING_ORDER.length + ' ENDINGS OF ' + s.no + ' · ' + found.length + ' FOUND</span><span class="cells">' + endingCells(found, nx ? ENDING_ORDER[nx.n - 1] : '') + '</span>' +
+    '<span class="nx">' + (nx ? '<b>NEXT: ENDING ' + nx.n + '</b> ' + nx.text : '<b>ALL ' + ENDING_ORDER.length + ' FOUND</b> · the other episode has nine of its own') + '</span>';
   const sc = document.getElementById('scene'); if (sc) sc.textContent = 'Uncle Sam\u2019s Forest Rangers \u00b7 ' + s.ep.title;
 }
 /** a fresh canvas and view: on a show switch, and when the view reports a blank frame or a context that stays lost */
@@ -328,6 +345,8 @@ function goLite() { lite = true; liteWant = false; pr = soft ? softFloor() : Mat
  *  15 on a machine with room; a 4-vCPU cloud host that plays at 20 draws 8-9 there) */
 const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
 const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0;
+/** round F: the title's pixel-ratio probe (adapt) has had its 3 s of samples, so the held title (frame) never changes what the show is drawn at */
+const probeDone = () => !soft || noAdapt || prStepped || titleSecs >= 3;
 function settleBeforePlay() { if (TEST) (window as any).__titleMs = titleDps; if (noAdapt || lite || !soft || titleDps < 0) return; if (titleDps < LITE_DPS) goLite(); }
 function adapt(dt: number) {
   if (TEST && !lite && state === 'play' && q.has('lite')) goLite();
@@ -338,7 +357,7 @@ function adapt(dt: number) {
   const avg = ftAcc / ftN; ftAcc = 0; ftN = 0;
   // (counted in pictures of the table, not page frames: half rate and the title's quarter rate draw less often than the page ticks)
   const nowT = performance.now(), dps = liteD >= 0 ? (view.draws - liteD) * 1000 / Math.max(1, nowT - liteT) : 99; liteD = view.draws; liteT = nowT;
-  if (state === 'title' && dps < 99 && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
+  if (state === 'title' && dps < 99 && !view.titleHold && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
   // round D: the probe that sets software GL's pixel ratio, on the title (never in a show): a title that draws under SOFT_PR_DPS pictures a second
   // after 3 s steps the picture to SOFT_PR_LOW once (a 4-vCPU cloud host: 22-25 at 0.507 -> about a fifth faster in play)
   if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3 && titleDps < SOFT_PR_DPS) { prStepped = true; pr = Math.min(pr, SOFT_PR_LOW * softArea()); view.setPixelRatio(pr); titleDps = -1; } }
@@ -528,6 +547,8 @@ function placeClock(now: number) {
 }
 // the title plays the twist on a loop (src/ui/attract.ts): its lit sound, the cast's reaction and caption ride on the view state
 let demo: AttractDirector | null = null;
+/** round F: the held title (frame): seconds of live pictures first, the burst after a change, the slow refresh; titleSince: when the title last came up */
+const HOLD_AFTER = 6, HOLD_BURST = 1.8, HOLD_TICK = 2; let holdKey = '', holdBurst = 0, holdPic = 0, titleSince = 0;
 function attractDemo(dt: number) {
   const onTitle = state === 'title' && !!view && !!game?.attractMode;
   if (!onTitle && !demo) return;
@@ -560,7 +581,14 @@ function frame(now: number) {
   // behind an open panel (credits, endings) every tier all but stops it (the card and its buttons always run at full rate)
   const onTitle = !titleEl.classList.contains('hidden'), ovOpen = onTitle && !!document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)');
   // round C (u14: frames of 120-380 ms after the paper landed, a 2.9 s hitch at the hand-off): under the paper the table is not drawn
-  view.setRenderEvery(ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
+  // round F (u17: the 1920x1080 title drew 5.9-11.8 fps on software GL): software GL holds the title as a still picture: after its first HOLD_AFTER s
+  // and the pixel-ratio probe run on those pictures) the table is drawn only when the attract loop puts a toy on it or takes one off (a toy landing,
+  // the storm: HOLD_BURST s of pictures) and once every HOLD_TICK s (a lit red shows on the next one); the inserts' light show runs as DOM lamps over it (TableView.titleLamps)
+  const hold = soft && onTitle && !ovOpen && game.attractMode && !q.has('livetitle') && now - titleSince > HOLD_AFTER * 1000 && probeDone();
+  if (hold) { const vv = v as unknown as { cow?: { on?: boolean }; horse?: { on?: boolean } }; const hk = [vv.cow?.on, vv.horse?.on, v.storm > 0.01, innerWidth, innerHeight].join('|'); if (hk !== holdKey) { holdKey = hk; holdBurst = now + HOLD_BURST * 1000; if (TEST) ((window as unknown as { __hold: string[] }).__hold ||= []).push(Math.round(now) + ' ' + hk); } }
+  view.titleHold = hold; view.titleLamps(hold);
+  const held = hold && now > holdBurst && now - holdPic < HOLD_TICK * 1000; if (hold && !held) holdPic = now;
+  view.setRenderEvery(held ? 1e9 : ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
   view.render(v, paused ? 0 : dt);
   placeBanner(); placeLaunch(); placeBandExtras(); placeClock(now);
   const c = performance.now(); jsT.upd += b - a; jsT.ren += c - b; jsT.n++;

@@ -103,8 +103,19 @@ try {
   await sleep(2000); await page.screenshot({ path: OUT + '/paper.png' }); const paperTxt = await page.evaluate(() => document.getElementById('paperCard')?.innerText || '');
   ok('firstPaperNoDare', !/director's dare/i.test(paperTxt), { dare: (paperTxt.match(/director's dare.*/i) || [''])[0] });
   // (round E, u16: Space as well as Enter goes back on the air from the paper, after its 2 s lock)
+  const show0 = await page.evaluate(() => window.__b36.show);
   await page.keyboard.press('Space'); await sleep(1200); const sp = await G(page);
   ok('paperLock', locked.state === 'paper' && sp.state === 'play', { locked: locked.state, space: sp.state });
+  // round F (u17): while the other episode is new this visit, SPACE on the paper puts it on the air straight away, as its own first show (no rehearsal)
+  const nx = await page.evaluate(() => ({ show: window.__b36.show, first: window.__b36.game.firstShow, live: window.__b36.game.live, rehearsal: window.__b36.game.rehearsal }));
+  ok('paperNextEpisode', nx.show !== show0 && nx.first && !nx.rehearsal, { show0, ...nx });
+  await sleep(1500); await page.evaluate(() => window.__b36.game.signOffEarly());
+  await waitFor(page, () => window.__b36.state === 'paper', 120000); await sleep(2500);
+  const pbtn = await page.evaluate(() => [...document.querySelectorAll('#paper .pbtn button')].map(b => b.textContent));
+  // after both episodes: A (and SPACE) is AGAIN, a later show of the same episode
+  await page.keyboard.press('KeyA'); await sleep(1200);
+  const ag2 = await page.evaluate(() => ({ show: window.__b36.show, first: window.__b36.game.firstShow, state: window.__b36.state }));
+  ok('paperAgainKey', ag2.state === 'play' && ag2.show === nx.show && !ag2.first, { ...ag2, pbtn });
   // 7) round 12: AGAIN goes straight to the air (no rehearsal, no REHEARSAL goal line while the first ball waits in the plunger lane)
   await sleep(1500);
   const again = await page.evaluate(() => { const g = window.__b36.game; const v = window.__b36.v; return { live: g.live, rehearsal: g.rehearsal, skipReh: g.skipReh, goal: g.nextGoal(), boardReh: v.board && v.board.rehearsal, onAir: v.board && v.board.onAir }; });

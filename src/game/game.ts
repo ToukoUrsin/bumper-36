@@ -343,7 +343,8 @@ const DEMO_AIM = 0, DEMO_GUIDE = 2, DEMO_END = 60;   // round D: the cue holds (
  *  catches the ball (a ball slower than REH_CATCH_SPD on a raised flipper is slowed to rest), after REH_HELD s held the red cowbell pulses, and a flip of
  *  that caught ball is carried onto the bell (the guide's full cone, sent straight if no path). A loose flip only rattles it. The cue waits for the shot;
  *  REH_DIRECT s after GO the director rings it himself. Later shows have no rehearsal and none of this */
-const REH_DIRECT = 30, REH_HELD = 0.25, REH_CATCH_SPD = 2.2, REH_DAMP = 0.985;
+const REH_DIRECT = 20,   // round F: 20 (was 30): with the cow ending the rehearsal, a player who never lands the shot is on the air ~24 s after GO (was ~41)
+  REH_HELD = 0.25, REH_CATCH_SPD = 2.2, REH_DAMP = 0.985;
 /** round 21c (coordinator: judge-eye at 0.4-0.5 frames a second never rang the cowbell itself): in the rehearsal any flip that touches the ball sends it to
  *  the red cowbell: the guide may turn it up to DEMO_CONE rad and speed it up to x1.6, and if no path is found the ball is sent straight at the cowbell and
  *  rings it if it arrives within DEMO_SEND s; the director's mark holds the ball from DEMO_GUIDE s */
@@ -1197,7 +1198,7 @@ export class Game {
   }
   /** round D: the rehearsal's one aimed shot is open (the red cowbell cue, before the air) */
   rehShot() { const c = this.active; return !!c && !c.done && !!c.st.demo && this.rehearsal && !this.live && !this.skipReh && !this.over && !this.attractMode; }
-  rehCatches = 0; rehDirected = false; rehCow = false;
+  rehCatches = 0; rehDirected = false; rehCow = false; rehDirect = REH_DIRECT; markOwn = false;   // (markOwn: tools/show-sim.mjs variant; A/B 16 shows per bot and episode: no change in own aimed shots, so off)
   /** round F: the director's stand-by line, the only rehearsal step said after the cow (its last words, "We're on the air.") */
   get rehOutId() { const s = [...this.ep.steps].reverse().find(x => x.pre && x.k === 'line' && /on the air/i.test(x.text || '')); return s ? s.id : ''; } private rehCaughtT = -99; private rehHintT = -99; private rehPulseT = 0;
   /** every physics step: a ball coming onto a flipper the player holds up is slowed to rest there (a generous catch) */
@@ -1212,7 +1213,7 @@ export class Game {
     if (held) { this.rehPulseT += dt; const on = Math.floor(this.rehPulseT * 5) % 2 === 0; if (on) { this.flash.set('arrow:' + o.id, 1.6); this.flash.set(o.id, 0.8); }
       if (this.gt - this.rehCaughtT > 4) { this.rehCatches++; if (!this.bot && this.gt - this.rehHintT > 5) { this.rehHintT = this.gt; this.bn('CAUGHT \u00b7 LET GO, THEN FLIP IT AT THE RED COWBELL', 'info'); } } this.rehCaughtT = this.gt; }
     else this.rehPulseT = 0;
-    if (this.startGt >= 0 && this.showClock() >= REH_DIRECT && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); }
+    if (this.startGt >= 0 && this.showClock() >= this.rehDirect && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); }
   }
   /** a flip that meets a ball: in the rehearsal cowbell cue past DEMO_AIM s, or a loose ball (a cradled ball is the player's own aim) during a dare past DARE_AIM s */
   private guideOnFlip(i: number) {
@@ -1248,7 +1249,7 @@ export class Game {
       if (!ok && p.send) { const q = this.objPos(p.id); if (q) { const dx = q[0] - b.x, dy = q[1] - b.y, d = Math.hypot(dx, dy), sp = Math.max(Math.hypot(b.vx, b.vy), DEMO_SEND_SPD); if (d > 1e-6) { b.vx = dx / d * sp; b.vy = dy / d * sp; this.guided++; this.guidedT = this.gt; ok = bent = true; this.demoSendT = this.gt; } } }
       if (bent) { if (p.demo) this.demoAssists++; else { this.dareAssists++; if (p.send) this.catches++; } }
       // round 21: a dare red counts only for a flip that left the flipper inside the dare's aim cone (this look found it on the way, bent or not)
-      if (ok && !p.demo) this.dareAimSimT = this.flipSimT; if (bent || p.mag) this.helpSimT = this.flipSimT;
+      if (ok && !p.demo) this.dareAimSimT = this.flipSimT; if (bent || (p.mag && !this.markOwn)) this.helpSimT = this.flipSimT;   // (round F: a ball the mark only held, flipped by the player with no bend, is the player's own aim)
       this.guideLog.push([+this.gt.toFixed(1), p.mag ? 1 : 0, bent ? 'bent' : ok ? 'natural' : 'miss']); }
   }
   /** round 19: the on-air story dare (see DARE_AT) */

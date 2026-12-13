@@ -483,7 +483,7 @@ export class TableView {
       corner(-p.w * s, -p.w * s, hpos, 0.001); corner(p.w * s, -p.w * s, hpos, 0.001); corner(p.w * s, p.w * s, hpos, 0.001); corner(-p.w * s, p.w * s, hpos, 0.001);
       huv.push(0, 0, 1, 0, 1, 1, 0, 1); for (let k = 0; k < 4; k++) hcol.push(0, 0, 0);
       hidx.push(hb, hb + 1, hb + 2, hb, hb + 2, hb + 3);
-      this.insertKeys.push(p.key); const c = new THREE.Color(specs[i].color); this.insertBase.push([c.r, c.g, c.b]);
+      this.insertKeys.push(p.key); const c = new THREE.Color(specs[i].color); this.insertBase.push([c.r, c.g, c.b]); this.insertHex.push('#' + c.getHexString()); this.insertW.push(p.w);
     });
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     this.insertColors = new THREE.Float32BufferAttribute(col, 3); this.insertColors.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('color', this.insertColors); geo.setIndex(idx);
@@ -1395,6 +1395,32 @@ export class TableView {
   /** draw one frame */
   /** round E: software GL's still title (main.ts empties the balls on the title): animated parts stay in the cached layer, toys stand once landed */
   private still = false;
+  // ---------------- round F: the held title (software GL) ----------------
+  // (u17: the 1920x1080 title drew 5.9-11.8 fps on software GL: every picture costs the rasteriser the same whatever it holds.) main.ts holds the
+  // title's table as a still picture (setRenderEvery: a picture only when something on it changes) and its inserts' light show runs as DOM lamps
+  // over the canvas, opacity animations the compositor plays with no table picture at all
+  titleHold = false; private insertHex: string[] = []; private insertW: number[] = []; private tlBox: HTMLElement | null = null; private tlKey = '';
+  /** the DOM lamps over the held title's inserts (on), or none (off); rebuilt when the picture's placement changes */
+  titleLamps(on: boolean) {
+    if (!on) { if (this.tlBox) { this.tlBox.remove(); this.tlBox = null; this.tlKey = ''; } return; }
+    const key = [this.vz, this.vox, this.voy, innerWidth, innerHeight].map(x => Math.round(x * 100)).join(',');
+    if (key === this.tlKey && this.tlBox) return; this.tlKey = key; this.tlBox?.remove();
+    const box = this.tlBox = document.createElement('div'); box.id = 'tlamps'; box.setAttribute('aria-hidden', 'true');
+    Object.assign(box.style, { position: 'fixed', left: '0', top: '0', width: '0', height: '0', pointerEvents: 'none', zIndex: '0' });
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.insertKeys.forEach((k, i) => {
+      const [x, y] = this.insertXY(i), foot = k.startsWith('step:'); const c = this.screenOf(x, y, 0.001), e = this.screenOf(x + this.insertW[i], y, 0.001);
+      const r = Math.max(3, Math.hypot(e.x - c.x, e.y - c.y) * (foot ? 0.6 : 0.85)); const el = document.createElement('i'); const hx = this.insertHex[i];
+      Object.assign(el.style, { position: 'absolute', left: (c.x - r) + 'px', top: (c.y - r) + 'px', width: 2 * r + 'px', height: 2 * r + 'px', borderRadius: '50%', opacity: '0',
+        background: 'radial-gradient(circle, #fffbe8 0, ' + hx + ' 28%, ' + hx + '55 50%, transparent 70%)', willChange: 'opacity' });
+      box.append(el);
+      if (still) { el.style.opacity = foot ? '0.5' : '0.6'; return; }
+      // the same light show the table plays: the inserts wave (0.6 + 0.6 sin(3t - 0.7 i)), the footprints walk from one star to the other (2.75 s)
+      if (foot) { const n = +k.slice(5), p = Math.max(0, Math.min(0.99, (n / 2 - 1) / 11)); el.animate([{ opacity: 0 }, { opacity: 0, offset: p }, { opacity: 0.85, offset: Math.min(1, p + 0.005) }, { opacity: 0.85 }], { duration: 2750, iterations: Infinity }); }
+      else el.animate([{ opacity: 0.04 }, { opacity: 0.8 }], { duration: Math.PI / 3 * 1000, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out', delay: -((i * 0.7 / 3) % (Math.PI * 2 / 3)) * 1000 });
+    });
+    this.renderer.domElement.after(box);
+  }
   render(v: ViewState, dt: number) {
     const T = this.table; this.still = !!v.attract && this.softGL() && v.balls.length === 0;
     if (this.fit) { const f = this.fit; this.ballLow = v.balls.some(b => b && this.screenOf(b.x, b.y, 0).y > f.ay + f.ah * 2 / 3); }
@@ -1469,7 +1495,7 @@ export class TableView {
       if (v.lightsOut > 0 && !isCue) lv *= 1 - v.lightsOut * 0.95;
       const foot = k.startsWith('step:');
       // the title's light show: the inserts wave, the footprints walk from one star to the other
-      if (v.attract) lv = foot ? ((now * 4) % 11 >= +k.slice(5) / 2 - 1 ? 1.3 : 0.05) : Math.max(lv, 0.6 + 0.6 * Math.sin(now * 3 - i * 0.7));
+      if (v.attract) lv = this.titleHold ? (foot ? 0.05 : 0.18) : foot ? ((now * 4) % 11 >= +k.slice(5) / 2 - 1 ? 1.3 : 0.05) : Math.max(lv, 0.6 + 0.6 * Math.sin(now * 3 - i * 0.7));   // (round F: under the held title the DOM lamps light them, titleLamps)
       const base = isArm ? ARMED_RGB : this.insertBase[i]; const dim = foot ? 0.3 : 0.16;   // an unlit print still shows its shape
       // a lit print stays a print: no brighter than 0.75 and a faint halo, never a blob of glow
       if (foot) lv = Math.min(lv, 0.75);
@@ -1772,6 +1798,7 @@ export class TableView {
   private broken(why: string) { if (this.dead) return; this.health.broken = why; if (this.onBroken) { this.dead = true; this.onBroken(why); } }
   /** removes what this view put in the page (screen-space names, the ring, edge markers) and frees its GL context */
   dispose() {
+    this.titleLamps(false);
     this.dead = true; this.onBroken = null; this.plqBox?.remove(); this.lbl?.wrap.remove(); this.lbl = null; this.mkBox?.remove(); this.plqBox = this.mkBox = null; this.coEl?.classList.remove('up');
     // the side cast is this view's DOM too: a rebuilt view (another show, a blank-frame recovery) left the old cut-outs, mics,
     // booth and APPLAUSE sign standing under the new ones, a doubled 'afterimage' (u7 judge)
