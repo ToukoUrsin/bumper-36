@@ -88,6 +88,9 @@ function glintTex() { if (_glint) return _glint; const c = document.createElemen
 const NOGLP = TEST && new URLSearchParams(location.search).has('noglp');
 /** test build: ?nomomcut leaves the canvas's edges unfeathered in the story moment (tools/herocap.mjs A/B) */
 const NOMOMCUT = TEST && new URLSearchParams(location.search).has('nomomcut');
+/** round D: the static-layer cache (TableView.scDraw); ?nocache turns it off in the test build, for the A/B */
+const NOCACHE = TEST && new URLSearchParams(location.search).has('nocache');
+const SC_STABLE = 12, SC_ZOOM = 0.06, SC_MX = 0.05, SC_MY = 0.22, SC_PROMOTE = 90, SC_SETTLE = 20;
 const RDPR = Math.min(2, window.devicePixelRatio || 1);
 function rasterFit(o: { el: HTMLCanvasElement; m?: HTMLCanvasElement; n?: number }, cssW: number, aspect: number) {
   const m = o.m!; const want = Math.max(16, Math.min(m.width, Math.ceil(cssW * RDPR / 8) * 8));
@@ -1181,7 +1184,8 @@ export class TableView {
     this.vz = Z; this.vox = ox; this.voy = oy;
     if (this.glRoom) (this.glRoom.material as THREE.ShaderMaterial).uniforms.vw.value.set(Z, ox, oy);
     const cam = this.camera, n = cam.near, s = f.s;
-    cam.projectionMatrix.makePerspective((f.left + s * (this.cx0 - ox) / Z) * n, (f.left + s * (this.cx0 + this.cw - ox) / Z) * n, (f.top - s * (this.cy0 - oy) / Z) * n, (f.top - s * (this.cy0 + this.ch - oy) / Z) * n, n, cam.far);
+    const wl = (f.left + s * (this.cx0 - ox) / Z) * n, wr = (f.left + s * (this.cx0 + this.cw - ox) / Z) * n, wt = (f.top - s * (this.cy0 - oy) / Z) * n, wb = (f.top - s * (this.cy0 + this.ch - oy) / Z) * n;
+    cam.projectionMatrix.makePerspective(wl, wr, wt, wb, n, cam.far); this.win[0] = wl; this.win[1] = wr; this.win[2] = wt; this.win[3] = wb;
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     const room = this.studioEl?.parentElement;
     if (room) { const key = Z.toFixed(4) + ' ' + ox.toFixed(1) + ' ' + oy.toFixed(1); if (key !== this.roomKey) { this.roomKey = key; room.style.transform = Math.abs(Z - 1) < 1e-4 && Math.abs(ox) < 0.05 && Math.abs(oy) < 0.05 ? '' : 'translate(' + ox.toFixed(1) + 'px,' + oy.toFixed(1) + 'px) scale(' + Z.toFixed(4) + ')'; } }
@@ -1503,11 +1507,130 @@ export class TableView {
   }
   private draw() {
     this.draws++;
-    if (this.composer && this.tier === 'high') this.composer.render(); else { this.renderer.render(this.scene, this.camera); if (this.smooth) this.edgePass(); this.glpDraw(); }
+    if (this.composer && this.tier === 'high') this.composer.render(); else { if (this.scWant()) this.scDraw(); else { if (this.sc) this.scDrop(); this.renderer.render(this.scene, this.camera); } if (this.smooth) this.edgePass(); this.glpDraw(); }
     if (this.smoothAuto) this.smoothRung();
     this.guard();
   }
   private renderEvery = 1; private frameN = 0; draws = 0;
+  // ---------------- round D: software GL's static-layer cache ----------------
+  // (tools/trace-d.mjs, spin-exp2.mjs: on a 4-vCPU SwiftShader host a table picture cost ~80 ms of CPU at pr 0.5, almost all of it
+  // fragment work, and the GPU process's 16 rasteriser threads used the whole CPU quota, so the cgroup was throttled in every 100 ms
+  // period: the 83-100 ms frames. Here everything that has not changed for SC_STABLE pictures is drawn once into a texture with its
+  // depth, and each picture is that texture as one screen quad (it writes the depth back) plus the parts that move. The camera only
+  // slides and scales its frustum window (applyView), a 2D move of the picture, so pans and the follow need no redraw: the cache
+  // holds a margin round the window and is redrawn when the window leaves it, the zoom moves more than SC_ZOOM, or a cached part changes.)
+  private sc: { rt: THREE.WebGLRenderTarget; quad: THREE.Mesh; win: number[]; w0: number; h0: number; members: Set<THREE.Object3D>; frame: number; glob: number[]; key: string } | null = null;
+  private scRec = new WeakMap<THREE.Object3D, { s: number[]; at: number }>(); private scFrame = 0; private scLive: THREE.Object3D[] = []; private scStat: THREE.Object3D[] = [];
+  /** test hooks: rebuilds and pictures since load */
+  scStats = { builds: 0, pics: 0, live: 0, cached: 0, why: '' };
+  win = [0, 0, 0, 0];
+  private scWant() { return !NOCACHE && this.tier !== 'high' && !this.composer && this.softGL(); }
+  private scSig(o: THREE.Object3D, out: number[]) {
+    out.length = 0; const e = o.matrixWorld.elements; for (let i = 0; i < 16; i++) out.push(e[i]);
+    out.push(o.renderOrder);
+    const ms = (o as THREE.Mesh).material; const arr = Array.isArray(ms) ? ms : ms ? [ms] : [];
+    for (const m of arr as any[]) {
+      out.push(m.version, m.opacity, m.visible ? 1 : 0, m.rotation ?? 0, m.emissiveIntensity ?? 0, m.map ? m.map.version : -1, m.map ? m.map.offset.x + m.map.offset.y * 3 : 0);
+      if (m.color) out.push(m.color.r, m.color.g, m.color.b); if (m.emissive) out.push(m.emissive.r, m.emissive.g, m.emissive.b);
+      if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k].value; if (typeof v === 'number') out.push(v); else if (v && typeof v === 'object') { if ('w' in v) out.push(v.x, v.y, v.z, v.w); else if ('z' in v) out.push(v.x, v.y, v.z); else if ('y' in v) out.push(v.x, v.y); else if ('r' in v) out.push(v.r, v.g, v.b); else if (v.isTexture) out.push(v.version); } }
+    }
+    const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+    if (g) { out.push(g.drawRange.start, g.drawRange.count, g.index ? g.index.version : -1); for (const k in g.attributes) out.push((g.attributes[k] as THREE.BufferAttribute).version ?? 0); }
+    const im = o as THREE.InstancedMesh; if (im.isInstancedMesh) out.push(im.count, im.instanceMatrix.version, im.instanceColor ? im.instanceColor.version : -1);
+  }
+  private scGlob(): number[] {
+    const out: number[] = [this.key.intensity, this.key.color.r, this.key.color.g, this.key.color.b, this.hemi.intensity, this.hemi.color.r, this.hemi.groundColor.r, this.scene.environmentIntensity, this.renderer.toneMappingExposure];
+    for (const x of this.camera.matrixWorld.elements) out.push(x); return out;
+  }
+  private scTmp: number[] = [];
+  /** one picture through the cache (software GL, low and mid tiers) */
+  private scDraw() {
+    const r = this.renderer, sc0 = this.sc, F = ++this.scFrame;
+    this.scene.updateMatrixWorld(); this.camera.updateMatrixWorld();
+    // what is on screen, and how long each part has stood still
+    const live = this.scLive, stat = this.scStat; live.length = 0; stat.length = 0; const seen = new Set<THREE.Object3D>();
+    const walk = (o: THREE.Object3D) => {
+      if (!o.visible) return;
+      if ((o as any).isMesh || (o as any).isSprite || (o as any).isPoints || (o as any).isLine) {
+        if (sc0 && o === sc0.quad) { /* the cache's own quad */ }
+        else if (o === this.glRoom || o.renderOrder >= 5) live.push(o);
+        else {
+          let rec = this.scRec.get(o); const s = this.scTmp; this.scSig(o, s);
+          if (!rec) { rec = { s: s.slice(), at: F }; this.scRec.set(o, rec); }
+          else { let same = rec.s.length === s.length; if (same) for (let i = 0; i < s.length; i++) if (rec.s[i] !== s[i]) { same = false; break; } if (!same) { rec.s = s.slice(); rec.at = F; } }
+          seen.add(o); (F - rec.at >= SC_STABLE ? stat : live).push(o);
+        }
+      }
+      for (const c of o.children) walk(c);
+    };
+    walk(this.scene);
+    const cw = r.domElement.width, ch = r.domElement.height, key = cw + 'x' + ch;
+    const glob = this.scGlob();
+    let why = '';
+    if (!sc0 || sc0.key !== key) why = 'size';
+    else {
+      const [l, rr, t, b] = this.win, c = sc0.win, wz = (rr - l) / sc0.w0;
+      if (l < c[0] || rr > c[1] || t > c[2] || b < c[3]) why = 'pan';
+      else if (Math.abs(wz - 1) > SC_ZOOM) why = 'zoom';
+      else if (glob.length !== sc0.glob.length || glob.some((x, i) => x !== sc0.glob[i])) why = 'light';
+      else { for (const m of sc0.members) if (!seen.has(m) || live.includes(m)) { why = 'part'; break; } }
+      // parts that have stood still since the last build join the cache now and then (a rebuild costs about two pictures)
+      if (!why && (F - sc0.frame > SC_PROMOTE || (sc0.members.size === 0 && stat.length > 0))) { let n = 0; for (const o of stat) if (!sc0.members.has(o)) n++; if (n) why = 'promote'; }
+      // a picture that is a little zoomed against the cache is resampled: once the camera settles there, it is drawn sharp again
+      if (!why && Math.abs(wz - 1) > 0.004 && F - sc0.frame > SC_SETTLE && this.scSettled()) why = 'sharpen';
+    }
+    if (why) this.scBuild(cw, ch, key, glob, stat, why);
+    const sc = this.sc!;
+    // the picture: the cached layer as one quad (colour and depth), then everything live
+    const [l, rr, t, b] = this.win, c = sc.win;
+    const u = (sc.quad.material as THREE.ShaderMaterial).uniforms.A.value as THREE.Vector4;
+    u.set((rr - l) / 2 / (c[1] - c[0]), ((l + rr) / 2 - c[0]) / (c[1] - c[0]), (t - b) / 2 / (c[2] - c[3]), ((t + b) / 2 - c[3]) / (c[2] - c[3]));
+    for (const m of sc.members) m.visible = false;
+    sc.quad.visible = true; r.render(this.scene, this.camera); sc.quad.visible = false;
+    for (const m of sc.members) m.visible = true;
+    this.scStats.pics++; this.scStats.live = live.length; this.scStats.cached = sc.members.size;
+  }
+  private scWinHist: number[] = [];
+  private scSettled() { const h = this.scWinHist, w = this.win[1] - this.win[0]; h.push(w); if (h.length > 6) h.shift(); return h.length >= 6 && Math.max(...h) - Math.min(...h) < Math.abs(w) * 0.001; }
+  private scBuild(cw: number, ch: number, key: string, glob: number[], stat: THREE.Object3D[], why: string) {
+    const r = this.renderer; const [l, rr, t, b] = this.win, ww = rr - l, wh = t - b;
+    const mx = SC_MX, my = SC_MY, W = Math.round(cw * (1 + 2 * mx)), H = Math.round(ch * (1 + 2 * my));
+    const win = [l - ww * mx, rr + ww * mx, t + wh * my, b - wh * my];
+    let sc = this.sc;
+    if (!sc || sc.rt.width !== W || sc.rt.height !== H) {
+      sc?.rt.dispose();
+      const rt = new THREE.WebGLRenderTarget(W, H, { depthBuffer: true, stencilBuffer: false, samples: 0 });
+      rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter; rt.texture.generateMipmaps = false;
+      // the cached pixels are the canvas's own: tone-mapped and sRGB-encoded by the same programs (three applies both only to the
+      // screen or an XR target), stored as plain RGBA8 and copied out unchanged
+      rt.texture.internalFormat = 'RGBA8'; rt.texture.colorSpace = THREE.SRGBColorSpace; (rt as any).isXRRenderTarget = true;
+      rt.depthTexture = new THREE.DepthTexture(W, H); rt.depthTexture.minFilter = rt.depthTexture.magFilter = THREE.NearestFilter;
+      let quad = sc?.quad;
+      if (!quad) {
+        const m = new THREE.ShaderMaterial({ uniforms: { tC: { value: null }, tD: { value: null }, A: { value: new THREE.Vector4(1, 0.5, 1, 0.5) } },
+          vertexShader: 'uniform vec4 A; varying vec2 vU; void main(){ vU = vec2(A.x * position.x + A.y, A.z * position.y + A.w); gl_Position = vec4(position.xy, 0.0, 1.0); }',
+          fragmentShader: 'uniform sampler2D tC; uniform sampler2D tD; varying vec2 vU; void main(){ float d = texture2D(tD, vU).r; vec4 c = texture2D(tC, vU); if (d >= 1.0 && c.a < 0.004) discard; gl_FragColor = c; gl_FragDepth = d; }',
+          depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth, toneMapped: false, transparent: false,
+          blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
+        quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); quad.frustumCulled = false; quad.renderOrder = -1000; quad.visible = false; quad.name = 'scQuad'; this.scene.add(quad);
+      }
+      const u = (quad.material as THREE.ShaderMaterial).uniforms; u.tC.value = rt.texture; u.tD.value = rt.depthTexture;
+      sc = this.sc = { rt, quad, win, w0: ww, h0: wh, members: new Set(), frame: 0, glob, key };
+    }
+    // draw only the still parts, through the wider window
+    const members = new Set(stat); const hid: THREE.Object3D[] = [];
+    const hide = (o: THREE.Object3D) => { if (o.visible && !members.has(o) && ((o as any).isMesh || (o as any).isSprite || (o as any).isPoints || (o as any).isLine)) { o.visible = false; hid.push(o); } for (const c of o.children) hide(c); };
+    hide(this.scene);
+    const cam = this.camera, pm = cam.projectionMatrix.clone(), n = cam.near;
+    cam.projectionMatrix.makePerspective(win[0], win[1], win[2], win[3], n, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    const prev = r.getRenderTarget(), cc = r.getClearAlpha(); r.setRenderTarget(sc.rt); r.setClearAlpha(0); r.clear(true, true, false); r.render(this.scene, cam); r.setRenderTarget(prev); r.setClearAlpha(cc);
+    cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pm).invert();
+    for (const o of hid) o.visible = true;
+    sc.win = win; sc.w0 = ww; sc.h0 = wh; sc.members = members; sc.frame = this.scFrame; sc.glob = glob; sc.key = key;
+    this.scStats.builds++; this.scStats.why = why; if (TEST) { const w = (window as any).__scWhy ||= {}; w[why] = (w[why] || 0) + 1; }
+  }
+  private scDrop() { if (!this.sc) return; this.sc.rt.dispose(); this.scene.remove(this.sc.quad); (this.sc.quad.material as THREE.Material).dispose(); this.sc.quad.geometry.dispose(); this.sc = null; }
+
   /** software GL's edge smoother: copy the frame just drawn (tone-mapped, sRGB: what the eye judges edges on) and draw it back
    *  through FXAA (the 9-tap console form, with an early out on low contrast so the lacquer's print stays sharp) */
   private smooth = false; private smoothAuto = false; private dAt = 0; private dEma = 0; private dOk = 0; private dOff = 0;
