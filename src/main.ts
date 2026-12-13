@@ -487,7 +487,12 @@ function attractDemo(dt: number) {
   v.demo = !!out; v.demoHi = out?.hi ?? null;
   if (out) { (v as unknown as { board: unknown }).board = out.board; v.cast = out.cast; }
 }
+// round D: software GL paces the page (tools/trace-d.mjs: on a 4-vCPU host the rasteriser threads used the whole CPU quota and the container stalled
+// for the rest of each 100 ms period, the 67-100 ms frames). The game, the DOM and the table move together at most SOFT_HZ times a second; the
+// animation frames between them do nothing, so the compositor has nothing to redraw. The sim catches up in the next one (inputs land at once)
+const SOFT_HZ = Number(q.get('hz')) || 40; let paceAcc = 1, paceLast = 0;
 function frame(now: number) {
+  if (soft && SOFT_HZ < 59) { paceAcc = Math.min(2, paceAcc + Math.min(0.1, Math.max(0, now - paceLast) / 1000) * SOFT_HZ); paceLast = now; if (paceAcc < 1) { requestAnimationFrame(frame); return; } paceAcc -= 1; }
   // round 22 (u12: a first show took 5 min on software GL): the game's clock keeps wall time down to 4 frames a second (it was capped at 0.1 s a
   // frame, so under 10 fps the show ran slow); the picture's own step stays capped at 0.1 s
   const raw = Math.max(0, (now - last) / 1000), gdt = Math.min(0.25, raw), dt = Math.min(0.1, raw); last = now;
@@ -501,7 +506,7 @@ function frame(now: number) {
   // behind an open panel (credits, endings) every tier all but stops it (the card and its buttons always run at full rate)
   const onTitle = !titleEl.classList.contains('hidden'), ovOpen = onTitle && !!document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)');
   // round C (u14: frames of 120-380 ms after the paper landed, a 2.9 s hitch at the hand-off): under the paper the table is not drawn
-  view.setRenderEvery(ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: every 2nd on the title, was 4th: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
+  view.setRenderEvery(ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
   view.render(v, paused ? 0 : dt);
   placeBanner(); placeLaunch(); placeBandExtras();
   const c = performance.now(); jsT.upd += b - a; jsT.ren += c - b; jsT.n++;

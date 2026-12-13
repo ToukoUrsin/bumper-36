@@ -1535,7 +1535,7 @@ export class TableView {
     for (const m of arr as any[]) {
       out.push(m.version, m.opacity, m.visible ? 1 : 0, m.rotation ?? 0, m.emissiveIntensity ?? 0, m.map ? m.map.version : -1, m.map ? m.map.offset.x + m.map.offset.y * 3 : 0);
       if (m.color) out.push(m.color.r, m.color.g, m.color.b); if (m.emissive) out.push(m.emissive.r, m.emissive.g, m.emissive.b);
-      if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k].value; if (typeof v === 'number') out.push(v); else if (v && typeof v === 'object') { if ('w' in v) out.push(v.x, v.y, v.z, v.w); else if ('z' in v) out.push(v.x, v.y, v.z); else if ('y' in v) out.push(v.x, v.y); else if ('r' in v) out.push(v.r, v.g, v.b); else if (v.isTexture) out.push(v.version); } }
+      if (m.uniforms) for (const k in m.uniforms) { if (o === this.glRoom && (k === 'rect' || k === 'vw')) continue; const v = m.uniforms[k].value; if (typeof v === 'number') out.push(v); else if (v && typeof v === 'object') { if ('w' in v) out.push(v.x, v.y, v.z, v.w); else if ('z' in v) out.push(v.x, v.y, v.z); else if ('y' in v) out.push(v.x, v.y); else if ('r' in v) out.push(v.r, v.g, v.b); else if (v.isTexture) out.push(v.version); } }
     }
     const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
     if (g) { out.push(g.drawRange.start, g.drawRange.count, g.index ? g.index.version : -1); for (const k in g.attributes) out.push((g.attributes[k] as THREE.BufferAttribute).version ?? 0); }
@@ -1556,7 +1556,7 @@ export class TableView {
       if (!o.visible) return;
       if ((o as any).isMesh || (o as any).isSprite || (o as any).isPoints || (o as any).isLine) {
         if (sc0 && o === sc0.quad) { /* the cache's own quad */ }
-        else if (o === this.glRoom || o.renderOrder >= 5) live.push(o);
+        else if (o.renderOrder >= 5) live.push(o);
         else {
           let rec = this.scRec.get(o); const s = this.scTmp; this.scSig(o, s);
           if (!rec) { rec = { s: s.slice(), at: F }; this.scRec.set(o, rec); }
@@ -1631,8 +1631,11 @@ export class TableView {
     hide(this.scene);
     const cam = this.camera, pm = cam.projectionMatrix.clone(), n = cam.near;
     cam.projectionMatrix.makePerspective(win[0], win[1], win[2], win[3], n, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    // the studio quad (glRoom) is drawn over the wider window too: its screen rect grows by the same margins
+    const gu = this.glRoom ? (this.glRoom.material as THREE.ShaderMaterial).uniforms.rect.value as THREE.Vector4 : null, gr = gu ? gu.clone() : null;
+    if (gu && gr) gu.set(gr.x - gr.z * mx, gr.y - gr.w * my, gr.z * (1 + 2 * mx), gr.w * (1 + 2 * my));
     const prev = r.getRenderTarget(), cc = r.getClearAlpha(); r.setRenderTarget(sc.rt); r.setClearAlpha(0); r.clear(true, true, false); r.render(this.scene, cam); r.setRenderTarget(prev); r.setClearAlpha(cc);
-    cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pm).invert();
+    cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pm).invert(); if (gu && gr) gu.copy(gr);
     for (const o of hid) o.visible = true;
     sc.win = win; sc.w0 = ww; sc.h0 = wh; sc.members = members; sc.frame = this.scFrame; sc.glob = glob; sc.key = key;
     this.scStats.builds++; this.scStats.why = why; if (TEST) { const w = (window as any).__scWhy ||= {}; w[why] = (w[why] || 0) + 1; }
