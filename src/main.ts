@@ -185,7 +185,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (c === 'Escape' && closeOverlays()) return;
   if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); return; }
-  if (state === 'paper') { if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); startShow(); }   // (round E: Space as well, as on the title) else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight') { toTitle(); switchShow(c === 'ArrowLeft' ? -1 : 1); } return; }
+  if (state === 'paper') { if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); startShow(); } /* (round E: Space as well, as on the title) */ else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight') { toTitle(); switchShow(c === 'ArrowLeft' ? -1 : 1); } return; }
   if (c === 'KeyP' || c === 'Escape') { setPaused(!paused); return; }
   if (c === 'KeyS' && game.skipRehearsal()) { ui.banner('STRAIGHT TO AIR', 'info'); return; }
   if (c === 'KeyN') { userMuted = !userMuted; audio.setMuted(userMuted); ui.banner(userMuted ? 'SOUND OFF' : 'SOUND ON', 'info'); return; }

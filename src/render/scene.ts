@@ -162,7 +162,8 @@ export class TableView {
     const soft = softGLHint();
     const aa = aaQ !== null ? aaQ === '1' : soft ? false : tier !== 'low';
     this.msaa = aa ? 4 : 0;
-    this.smooth = aaQ === 'fx'; this.smoothAuto = aaQ === null && soft;
+    // (round E: the edge smoother no longer switches itself on: tools/var-e.mjs, same host, play 30.7 with it vs 37.9 without; the labels and plates are sharp in their own layer now)
+    this.smooth = aaQ === 'fx'; this.smoothAuto = false;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: aa, alpha: this.alphaCtx, powerPreference: 'high-performance', stencil: false });
     this.renderer.setClearColor(0x000000, 0);
     // a lost context that the browser does not hand back within a second is a broken view (main builds a fresh one)
@@ -245,7 +246,7 @@ export class TableView {
         // the kicking rubber: a rounded white band between the slingshot's posts, built about its own middle so the kick
         // (a scale across it in place()) swells it where it stands
         const L = Math.hypot(s.bx - s.ax, s.by - s.ay), geo = sweep([[-L / 2, 0], [L / 2, 0]], ovalProf(0.007, 0.014, 0.003, nn(14)), { caps: true });
-        const m = new THREE.Mesh(geo, whiteRubber); m.position.copy(P((s.ax + s.bx) / 2, (s.ay + s.by) / 2, 0)); m.rotation.y = Math.atan2(s.by - s.ay, s.bx - s.ax); g.add(m); this.slings.set(s.id, m); continue;
+        const m = new THREE.Mesh(geo, whiteRubber); m.position.copy(P((s.ax + s.bx) / 2, (s.ay + s.by) / 2, 0)); m.rotation.y = Math.atan2(s.by - s.ay, s.bx - s.ax); g.add(m); this.slings.set(s.id, m); m.userData.scLive = true; continue;
       }
       if (s.kind === 'flap') { put('flap', s, () => [[ringProf(0.0018, 0.012, nn(10)), 'rails']]); continue; }
       if (s.kind === 'rubber') { put('rubber' + s.r, s, () => [[ovalProf(s.r * 2, 0.012, 0.003, nn(14)), 'rub']]); continue; }
@@ -290,7 +291,7 @@ export class TableView {
       const topMat = new THREE.MeshStandardMaterial({ map: lt, roughness: 0.2, emissive: 0xffffff, emissiveMap: lt, emissiveIntensity: 0.15 });
       const top = new THREE.Mesh(new THREE.CircleGeometry(c.r * 0.86, 28), topMat); top.rotation.x = -Math.PI / 2; top.position.y = 0.0352; body.add(top);
       g.add(bg); bg.traverse(o => { (o as THREE.Mesh).castShadow = hi; });
-      this.bumpers.set(c.id, { cap: capMat, top: topMat, body });
+      this.bumpers.set(c.id, { cap: capMat, top: topMat, body }); body.traverse(o => { o.userData.scLive = true; });
     }
     this.bootMark('stand-up');
     // ---------- stand-up targets ----------
@@ -311,7 +312,7 @@ export class TableView {
     const lt = new THREE.CanvasTexture(la); lt.colorSpace = THREE.SRGBColorSpace; lt.anisotropy = 4;
     const lgeo = new THREE.BufferGeometry(); lgeo.setAttribute('position', new THREE.Float32BufferAttribute(lpos, 3)); lgeo.setAttribute('uv', new THREE.Float32BufferAttribute(luv, 2));
     this.labelColors = new THREE.Float32BufferAttribute(lcol, 3); this.labelColors.setUsage(THREE.DynamicDrawUsage); lgeo.setAttribute('color', this.labelColors); lgeo.setIndex(lidx);
-    g.add(new THREE.Mesh(lgeo, new THREE.MeshBasicMaterial({ map: lt, vertexColors: true, toneMapped: false })));
+    { const lm = new THREE.Mesh(lgeo, new THREE.MeshBasicMaterial({ map: lt, vertexColors: true, toneMapped: false })); lm.userData.scLive = true; g.add(lm); }
     this.bootMark('inserts');
     // ---------- inserts: one merged mesh, brightness by vertex colour ----------
     this.buildInserts();
@@ -486,13 +487,13 @@ export class TableView {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     this.insertColors = new THREE.Float32BufferAttribute(col, 3); this.insertColors.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('color', this.insertColors); geo.setIndex(idx);
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, transparent: true, toneMapped: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-    m.renderOrder = 2; this.group.add(m);
+    m.renderOrder = 2; m.userData.scLive = true; this.group.add(m);
     const hgeo = new THREE.BufferGeometry(); hgeo.setAttribute('position', new THREE.Float32BufferAttribute(hpos, 3)); hgeo.setAttribute('uv', new THREE.Float32BufferAttribute(huv, 2));
     this.haloColors = new THREE.Float32BufferAttribute(hcol, 3); this.haloColors.setUsage(THREE.DynamicDrawUsage); hgeo.setAttribute('color', this.haloColors); hgeo.setIndex(hidx);
     // dark inserts collapse their halo quad (no fragments): on software GL forty black additive quads cost a quarter of the frame
     this.haloPos = hgeo.attributes.position as THREE.BufferAttribute; this.haloPos.setUsage(THREE.DynamicDrawUsage); this.haloPos0 = Float32Array.from(this.haloPos.array as Float32Array); this.haloOn = places.map(() => true);
     const hm = new THREE.Mesh(hgeo, new THREE.MeshBasicMaterial({ map: haloTexture(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    hm.renderOrder = 3; this.group.add(hm);
+    hm.renderOrder = 3; hm.userData.scLive = true; this.group.add(hm);
   }
 
   setTier(tier: Tier) {
@@ -1489,9 +1490,12 @@ export class TableView {
     const Lf = Math.max(v.lightning * v.lightning, this.bolt());
     const shv = this.sheet(v.storm); this.rainU.op.value = Math.min(1, Math.max(v.storm * 0.85, shv)); this.rainU.sh.value = shv; this.rainU.fl.value = Lf * 0.6; this.rain.visible = v.storm > 0.01 || shv > 0.01;
     if (v.storm > 0 || shv > 0) this.rainU.t.value = (this.rainU.t.value + dt) % 1000;
-    this.key.intensity = 2.4 * (1 - v.storm * 0.12) + Lf * 1.5; this.key.color.setRGB(1 - Lf * 0.3, 0.85 + Lf * 0.02, 0.66 + Lf * 0.5, THREE.SRGBColorSpace);
-    this.hemi.intensity = this.hemiBase * (1 - v.storm * 0.1) + Lf * 0.3;
-    this.scene.environmentIntensity = 0.38 + Lf * 0.2;
+    // (round E: with the static-layer cache on, the storm, the lightning and lights-out tint the cached picture too (scTintK) and leave the lights
+    // alone: on the title's storm act each flash rebuilt the cache or drew the table directly)
+    const scL = this.scWant(), LfL = scL ? 0 : Lf, stL = scL ? 0 : v.storm;
+    this.key.intensity = 2.4 * (1 - stL * 0.12) + LfL * 1.5; this.key.color.setRGB(1 - LfL * 0.3, 0.85 + LfL * 0.02, 0.66 + LfL * 0.5, THREE.SRGBColorSpace);
+    this.hemi.intensity = this.hemiBase * (1 - stL * 0.1) + LfL * 0.3;
+    this.scene.environmentIntensity = 0.38 + LfL * 0.2;
     // ---------- the finale: the house lights warm, the studio comes alive, a burst on every gold-run target ----------
     const fin = v.finale; this.finK += ((fin ? 1 : 0) - this.finK) * Math.min(1, dt * (fin ? 1.4 : 0.7)); this.finBow = !!fin && fin.phase === 'bow';
     const hk = this.hk = this.finK * (0.7 + 0.3 * (fin?.swell ?? 0));
@@ -1512,7 +1516,8 @@ export class TableView {
     // (round 19: on software GL the cast's DOM moves at 10 Hz: its layers were a fifth of a 4-core play frame (tools/playfps.mjs no_cast))
     this.castAcc += dt; if (!(this.softGL() || this.lite) || this.castAcc >= 0.1 || v.attract !== this.castAttract) { this.castAttract = v.attract; this.placeCastFigs(v, now, this.castAcc); this.castAcc = 0; }
     // baked tiers: lightning and the storm scale the unlit colours
-    if (this.litMats.length) { const L = Lf, k = ((1 - v.storm * 0.14) * (1 - v.lightsOut * 0.25) + L * 0.28) * (1 + 0.14 * hkL) * (1 + 0.22 * hfL); const kr = k * (1 - L * 0.3), kb = k * (1 + L * 0.5) * (1 - 0.1 * hkL); for (const l of this.litMats) l.m.color.setRGB(l.base.r * kr, l.base.g * k, l.base.b * kb); }
+    if (this.litMats.length) { const L = Lf, k = ((1 - v.storm * 0.14) * (1 - v.lightsOut * 0.25) + L * 0.28) * (1 + 0.14 * hkL) * (1 + 0.22 * hfL); const kr = k * (1 - L * 0.3), kb = k * (1 + L * 0.5) * (1 - 0.1 * hkL);
+      if (scL) { this.scTintK = [kr, k, kb]; if (!this.litBase) { this.litBase = true; for (const l of this.litMats) l.m.color.setRGB(l.base.r, l.base.g, l.base.b); } } else { this.litBase = false; this.scTintK = [1, 1, 1]; for (const l of this.litMats) l.m.color.setRGB(l.base.r * kr, l.base.g * k, l.base.b * kb); } }
     // the room: lightning flashes it blue-white, lights-out dims it
     // the finale's house lights: a warm wash over the room while the closing theme swells (hook: v.finale.swell)
     const hl = v.finale?.swell ?? 0; if (this.glRoom) (this.glRoom.material as THREE.ShaderMaterial).uniforms.warm.value = this.hk;
@@ -1552,7 +1557,7 @@ export class TableView {
   private scRec = new WeakMap<THREE.Object3D, { s: number[]; at: number }>(); private scFrame = 0; private scLive: THREE.Object3D[] = []; private scStat: THREE.Object3D[] = [];
   /** test hooks: rebuilds and pictures since load */
   scStats = { builds: 0, pics: 0, live: 0, cached: 0, why: '', direct: 0 }; private scBuildsAt: number[] = [];
-  win = [0, 0, 0, 0]; private scTint = [0, 0];
+  win = [0, 0, 0, 0]; private scTint = [0, 0]; private scTintK = [1, 1, 1]; private litBase = false;
   private scWant() { return !NOCACHE && this.tier !== 'high' && !this.composer && this.softGL(); }
   private scSig(o: THREE.Object3D, out: number[]) {
     out.length = 0; const e = o.matrixWorld.elements; for (let i = 0; i < 16; i++) out.push(e[i]);
@@ -1582,7 +1587,7 @@ export class TableView {
       if (!o.visible) return;
       if ((o as any).isMesh || (o as any).isSprite || (o as any).isPoints || (o as any).isLine) {
         if (sc0 && o === sc0.quad) { /* the cache's own quad */ }
-        else if (o.renderOrder >= 5) live.push(o);
+        else if (o.renderOrder >= 5 || o.userData.scLive) live.push(o);   // (round E: parts that light up on every hit or cue stay live, scLive: each change of a cached part cost two rebuilds)
         else {
           let rec = this.scRec.get(o); const s = this.scTmp; this.scSig(o, s);
           if (!rec) { rec = { s: s.slice(), at: F }; this.scRec.set(o, rec); }
@@ -1618,7 +1623,7 @@ export class TableView {
     const [l, rr, t, b] = this.win, c = sc.win;
     const u = (sc.quad.material as THREE.ShaderMaterial).uniforms.A.value as THREE.Vector4;
     u.set((rr - l) / 2 / (c[1] - c[0]), ((l + rr) / 2 - c[0]) / (c[1] - c[0]), (t - b) / 2 / (c[2] - c[3]), ((t + b) / 2 - c[3]) / (c[2] - c[3]));
-    { const [hk, hf] = this.scTint; ((sc.quad.material as THREE.ShaderMaterial).uniforms.tint.value as THREE.Vector3).set(1 + 0.26 * hk + 0.3 * hf, 1 + 0.17 * hk + 0.3 * hf, 1 + 0.04 * hk + 0.28 * hf); }
+    { const [hk, hf] = this.scTint, K = this.scTintK; ((sc.quad.material as THREE.ShaderMaterial).uniforms.tint.value as THREE.Vector3).set((1 + 0.26 * hk + 0.3 * hf) * K[0], (1 + 0.17 * hk + 0.3 * hf) * K[1], (1 + 0.04 * hk + 0.28 * hf) * K[2]); }
     for (const m of sc.members) m.visible = false;
     sc.quad.visible = true; r.render(this.scene, this.camera); sc.quad.visible = false;
     for (const m of sc.members) m.visible = true;

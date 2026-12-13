@@ -62,7 +62,7 @@ const voice = {
   highlight: vp.highlight, lines: vp.lines, leadFromSpeechStart: vp.leadFromSpeechStart, waveformCheck: vp.waveformCheck,
 };
 const oldCB = (() => { try { return J('numbers.json').voice?.coverBrowser || null; } catch { return null; } })();
-fs.writeFileSync('src/data/proof.json', JSON.stringify({ voice: { cover: oldCB ? cbProof(oldCB) : voice.cover, highlight: { words: vp.highlight.words, timestamps: vp.highlight.timestamps, even: vp.highlight.even }, lines: vp.lines } }) + '\n');
+fs.writeFileSync('src/data/proof.json', JSON.stringify({ voice: { cover: oldCB ? cbProof(oldCB) : voice.cover, highlight: { words: vp.highlight.words, timestamps: vp.highlight.timestamps, even: vp.highlight.even, waveform: vp.highlight.waveform, medianMs: vp.highlight.medianMs }, lines: vp.lines } }) + '\n');
 await run('npm', ['run', 'build']);
 // round 16: the public build ships no test hooks; its size and a scan for them come from it, then the test build (VITE_TEST=1) serves the browser tools
 const HOOKS = /__(b36|demo|crop|gpu|sceneT|perf|ready|boot|js)\b/g;
