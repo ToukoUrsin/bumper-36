@@ -93,7 +93,7 @@ Rides, twists, named combos, the skill shot and the director's dares (the challe
 Both numbers are measured by `tools/make-numbers.mjs`, which writes them to [numbers.json](numbers.json). Everything else it measures (bot shows, the paper check, loading, physics) is in [docs/numbers.md](docs/numbers.md).
 
 <!-- perf: numbers.json "perf", measured by tools/perfnums.mjs, written here by tools/make-docs.mjs -->
-On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws at a median of 20 pictures a second in play (12 for the slowest tenth), 15 in multiball; slower machines switch to a LITE picture (fewer pixels), before play when the title already draws slowly.
+On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws at a median of 30 pictures a second in play (10 for the slowest tenth), 20 in multiball; slower machines switch to a LITE picture (fewer pixels), before play when the title already draws slowly.
 <!-- /perf -->
 
 ## History
