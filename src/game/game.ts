@@ -147,7 +147,7 @@ export const WILDS: Record<string, { head: string; sub: string }> = {
 };
 /** round 16: a good show that missed its ending's bar and set no story loose (with a story, the paper prints that story's own headline) */
 /** round C: the paper of a show flipped at random (Game.finish): its own headline, true whatever came on the air */
-export const FLAIL_PAPER = { head: 'SOUND MAN FLIPS AT RANDOM, DIRECTOR HOLDS HIS HEAD', sub: 'What went out on the air went out by luck.' };
+export const FLAIL_PAPER = { head: 'SOUND MAN NEVER TAKES AIM; THE SHOW GETS BY ON LUCK', sub: 'Not one ball was caught on a flipper and aimed all night.' };
 export const GOODS: Record<string, { head: string; sub: string }> = { '': { head: 'RANGER SHOW GETS THROUGH THE NIGHT', sub: 'A steady broadcast; the director wants it cleaner next week.' },
   // round 22 (u12: 2 of 6 answered and nothing on the air still read A GOOD SHOW): a weak show's honest headline
   weak: { head: 'LOST MINE STAYS LOST: SOUND TABLE FOUND ASLEEP AT THE SWITCH', sub: 'Listeners heard more silence than sound effects, and the director has circled every cue in red pencil.' } };
