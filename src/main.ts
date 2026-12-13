@@ -482,7 +482,7 @@ function placeLaunch() {
     }
   } else if (wait) {
     const a = view.screenOf(-0.1, 0.27, 0.02), b = view.screenOf(0.1, 0.27, 0.02), w = Math.max(170, b.x - a.x) * 1.25, fs = Math.max(18, Math.min(56, w / (coarse ? 11 : 7.2)));
-    const reh = g.rehearsal && !g.skipReh && !coarse;
+    const reh = g.rehearsal && !g.skipReh && !g.rehCow && !coarse;
     k = [Math.round((a.x + b.x) / 2), Math.round(a.y), Math.round(w), reh ? 1 : 0].join(',');
     if (k !== launchKey) {
       const s = launchEl.style; s.display = 'block'; s.left = ((a.x + b.x) / 2) + 'px'; s.top = a.y + 'px'; s.width = Math.round(w) + 'px'; s.height = ''; s.fontSize = fs + 'px';
@@ -509,7 +509,7 @@ function placeLaunch() {
   apLine.update(paused ? null : apLineR, performance.now());
   // the rehearsal skip, beside the table (the margin left of the cabinet), while there is room for it
   let sk = 'off';
-  if (live && g.rehearsal && !g.skipReh && !coarse && v.backglassW > 0) {
+  if (live && g.rehearsal && !g.skipReh && !g.rehCow && !coarse && v.backglassW > 0) {
     const edge = Math.min(view.screenOf(-0.3, 0.1, 0).x, view.screenOf(-0.3, 0.6, 0).x, view.screenOf(-0.3, 1.0, 0).x);
     if (edge > 120) sk = [Math.round(Math.min(edge - 20, 260)), Math.round(innerHeight * 0.42)].join(',');
   }
