@@ -23,7 +23,7 @@ for (const item of LIST.split(',')) {
     requestAnimationFrame(f); }), secs);
   const R = { build: item };
   try {
-    await page.goto('http://127.0.0.1:' + port + '/?show=ep1' + (qs ? '&' + qs : '')); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 }); await sleep(3000);
+    await page.goto('http://127.0.0.1:' + port + '/?show=ep1' + (qs ? '&' + qs : '')); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 }); await sleep(7000);
     let c0 = cg(); R.title = await sample(+SECS); let c1 = cg(); R.title.thr = +((c1.nr_throttled - c0.nr_throttled) / Math.max(1, c1.nr_periods - c0.nr_periods)).toFixed(2);
     await page.screenshot({ path: 'test-out/perf-d/' + tag + '-title.png' });
     await page.keyboard.press('Space'); await sleep(500); await page.evaluate(() => { window.__b36.game.bot = true; window.__b36.game.skipRehearsal(); });
@@ -38,7 +38,7 @@ for (const item of LIST.split(',')) {
     const ivs = []; for (let i = 1; i < pics.length; i++) ivs.push(pics[i][0] - pics[i - 1][0]); ivs.sort((a, b) => a - b);
     R.closing = { secs: fin.length ? +((fin.at(-1)[0] - fin[0][0]) / 1000).toFixed(1) : 0, fps: pics.length > 1 ? +(1000 * (pics.length - 1) / (pics.at(-1)[0] - pics[0][0])).toFixed(1) : null, p50: ivs.length ? ivs[Math.floor(ivs.length * 0.5)] : null, p90: ivs.length ? ivs[Math.floor(ivs.length * 0.9)] : null, max: ivs.length ? ivs.at(-1) : null };
     const around = iP >= 0 ? fr.slice(Math.max(0, iP - 60), iP + 180) : [];
-    R.paper = { reached: iP >= 0, maxMs: Math.max(0, ...around.map(x => x[1])), over150: around.filter(x => x[1] > 150).length, over100: around.filter(x => x[1] > 100).length };
+    R.paper = { reached: iP >= 0, maxMs: Math.max(0, ...around.map(x => x[1])), over150: around.filter(x => x[1] > 150).length, over100: around.filter(x => x[1] > 100).length, long: iP >= 0 ? around.filter(x => x[1] > 100).map(x => [x[0] - fr[iP][0], Math.round(x[1]), x[2], x[3]]) : [] };
   } catch (e) { R.err = String(e).slice(0, 300); }
   R.errs = errs.slice(0, 5); R.console = [...new Set(cons)].slice(0, 5);
   console.log('PERFD ' + JSON.stringify(R)); all.push(R);
