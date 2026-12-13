@@ -850,3 +850,8 @@ html.lean #lamp.blaze { box-shadow: 0 0 30px 8px rgba(255,80,40,.6) !important; 
 html.softgl *, html.softgl *::before, html.softgl *::after { transition: none !important; animation-iteration-count: 1 !important; }
 html.softgl .paper.slam { animation: none !important; }   /* (round D: the slam drew the whole card at 1.8x through the CPU rasteriser: the paper hand-off's 0.5 s frame) */
 html.softgl #room .plamp { mix-blend-mode: normal !important; }   /* (a screen blend over the room forced a blended render surface every closing frame) */
+/* (round D, tools/paper-trace.mjs: one 308 ms raster task as the paper was pre-painted: its 80 px blurred shadow; the ON AIR lamp's 50-160 px glows
+   re-rastered on every blaze and story moment) software GL draws these as plain edges */
+html.softgl .paper { box-shadow: 0 0 0 2px rgba(0,0,0,.5) !important; }
+html.softgl #lamp.lit, html.softgl #lamp.blaze, html.softgl #lamp.mom { box-shadow: inset 0 0 0 3px #7a1208 !important; }
+html.softgl .onair.lit, html.softgl .onair.blaze, html.softgl #onair.mom, html.softgl #callout, html.softgl #callout.ok, html.softgl #callout.tag, html.softgl #apcue.ok { box-shadow: none !important; }
