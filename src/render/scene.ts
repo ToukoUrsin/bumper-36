@@ -1399,7 +1399,7 @@ export class TableView {
   // (u17: the 1920x1080 title drew 5.9-11.8 fps on software GL: every picture costs the rasteriser the same whatever it holds.) main.ts holds the
   // title's table as a still picture (setRenderEvery: a picture only when something on it changes) and its inserts' light show runs as DOM lamps
   // over the canvas, opacity animations the compositor plays with no table picture at all
-  titleHold = false; private insertHex: string[] = []; private insertW: number[] = []; private tlBox: HTMLElement | null = null; private tlKey = '';
+  titleHold = false; get placeKey() { return [this.vz, this.vox, this.voy].map(x => Math.round(x * 100)).join(','); } private insertHex: string[] = []; private insertW: number[] = []; private tlBox: HTMLElement | null = null; private tlKey = '';
   /** the DOM lamps over the held title's inserts (on), or none (off); rebuilt when the picture's placement changes */
   titleLamps(on: boolean) {
     if (!on) { if (this.tlBox) { this.tlBox.remove(); this.tlBox = null; this.tlKey = ''; } return; }
