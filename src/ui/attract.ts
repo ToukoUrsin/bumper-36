@@ -55,11 +55,13 @@ export class AttractDirector {
     for (let i = 0; i < BEATS.length; i++) {
       const b = BEATS[i], at = this.hits[i]; if (at == null) continue; const p = game.props.find(q => q.toy === b.toy); if (!p) continue;
       const u = t - at; if (u < 0 || u > 7) continue;
-      const k = 'G_' + b.key + '_' + b.who, al = AL[k], text = GL[b.key]?.[b.who] || ''; const len = al ? al.t1 - al.t0 + 0.2 : 2;
+      // (round C, u14: Episode 202's title showed Episode 201's Bess: The Lost Mine's demo is Jim's, who is in both)
+      const who = game.props.some(q => q.label === 'FIGHT') ? b.who : 'JIM';
+      const k = 'G_' + b.key + '_' + who, al = AL[k], text = GL[b.key]?.[who] || ''; const len = al ? al.t1 - al.t0 + 0.2 : 2;
       const la = u - SAY;
       board = { event: { kind: 'chaos', title: 'DEMO \u00b7 ' + p.label + ' ON AIR', sub: b.head, age: u }, result: null,   // round 18: the title's self-playing table says it is a demo (judge u9 read its cover line as a real show)
-        line: la >= 0 && text ? { who: 'DEMO \u00b7 ' + b.who, text, kind: 'adlib', words: al ? al.w.map(w => w[0]) : [], ends: al ? al.w.map(w => w[1]) : [], said: 0, age: la, len, mute: true } : null };
-      if (la >= 0 && la < len + 1.8 && text) cast = { who: b.who, text, age: la, len: len + 1.8 };
+        line: la >= 0 && text ? { who: 'DEMO \u00b7 ' + who, text, kind: 'adlib', words: al ? al.w.map(w => w[0]) : [], ends: al ? al.w.map(w => w[1]) : [], said: 0, age: la, len, mute: true } : null };
+      if (la >= 0 && la < len + 1.8 && text) cast = { who, text, age: la, len: len + 1.8 };
       if (u < 3.6) { bn = b.head; sub = 'DEMO \u00b7 WRONG SOUND \u00b7 ' + p.label; }
     }
     // round 21 (u11): with the endings or credits card open the demo plays on silently: no banner, caption or cast line over the card

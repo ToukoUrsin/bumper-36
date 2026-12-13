@@ -44,6 +44,8 @@ const SHOWS: Record<string, { ep: Episode; props: PropInfo[]; no: number }> = { 
 const SHOW_ORDER = ['ep1', 'ep2'];
 let showId = (() => { const s = q.get('show') || (() => { try { return localStorage.getItem('bumper36.show'); } catch { return null; } })(); return s && SHOWS[s] ? s : 'ep1'; })();   // round 22 (u12): a first visit opens on Episode 201, At the Pine Cone Station
 let ep = SHOWS[showId].ep; let props = SHOWS[showId].props; selectShow(ep.id);
+// round C (u14: about 1 s after load the title said The Lost Mine over black, then flipped to Pine Cone Station): the title card and the band name tonight's episode from the first paint
+{ const s = SHOWS[showId], te = document.querySelector('#title .t-ep'), sc = document.getElementById('scene'); if (te) te.innerHTML = 'Tonight: <b>Uncle Sam\u2019s Forest Rangers &mdash; ' + s.ep.title + '</b><br><span style="font-weight:400;opacity:.8">Episode ' + s.no + ', first aired ' + s.ep.aired + '</span>'; if (sc) sc.textContent = 'Uncle Sam\u2019s Forest Rangers \u00b7 ' + s.ep.title; }
 let tier = pickTier();
 let view: TableView; let game: Game; let state: 'title' | 'play' | 'paper' = 'title'; let paused = false;
 const v = { balls: [], flip: [0, 0], plunger: 0, lamps: new Map(), flash: new Map(), cueId: null, cuePulse: 0, cow: null, horse: null, truck: null, gateOpen: 0, storm: 0, lightning: 0, lightsOut: 0, shake: 0, attract: true, t: 0, backglassW: 0 } as unknown as ViewState;
@@ -107,19 +109,22 @@ function startShow(resume?: SavedShow) {
 }
 // the paper ignores every input for its first 2 s, so a player still holding or plunging does not throw it away
 let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000;
+// round C (u14: mouse-button flipper clicks dismissed the paper, then Space on the title started a show nobody chose): clicks on the paper do nothing
+// for its first 5 s, and a click off its buttons goes to the title only after a key or a button press on the paper
+let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5000;
 ui.endedCb = (r: Result) => {
-  state = 'paper'; paperAt = performance.now();
+  state = 'paper'; paperAt = performance.now(); paperArmed = false;
   const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId });
   ui.paper(r, board);
   document.getElementById('paper')!.classList.remove('hidden');
   platform.track('show_end', { listeners: r.listeners, ending: r.ending || 'clean', show: showId });
-  const ag = document.getElementById('again') as HTMLButtonElement; ag.onclick = () => { if (paperLive()) startShow(); };
+  const ag = document.getElementById('again') as HTMLButtonElement; ag.onclick = () => { if (paperClick()) startShow(); };
   // AGAIN wakes after the 2 s lock, dimmed until then so the wait reads as deliberate
-  ag.style.opacity = '0.45'; setTimeout(() => { ag.style.opacity = ''; }, 2000);
+  ag.style.opacity = '0.45'; setTimeout(() => { ag.style.opacity = ''; }, 2000);   // (Enter works after 2 s; a click after 5 s)
   document.getElementById('pCred')!.onclick = () => openOverlay('credits');
   // the paper never traps the player: OTHER EPISODE and TITLE (Esc) sit beside AGAIN, and a click off the buttons goes to the title
   const row = document.querySelector('#paper .pbtn');
-  if (row && !document.getElementById('pOther')) { const b = document.createElement('button'); b.id = 'pOther'; b.textContent = 'OTHER EPISODE (\u2190 \u2192)'; b.onclick = () => { if (paperLive()) { toTitle(); switchShow(1); } }; const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperLive()) toTitle(); }; row.append(b, t); }
+  if (row && !document.getElementById('pOther')) { const b = document.createElement('button'); b.id = 'pOther'; b.textContent = 'OTHER EPISODE (\u2190 \u2192)'; b.onclick = () => { if (paperClick()) { toTitle(); switchShow(1); } }; const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperClick()) toTitle(); }; row.append(b, t); }
 };
 function toTitle() {
   if (state !== 'paper') return;
@@ -127,7 +132,7 @@ function toTitle() {
   state = 'title'; game?.dispose(); audio.tableOn(false); attract(); resize(); view.qLock = false; document.documentElement.classList.remove('quiet'); quietOn = false;
   document.getElementById('title')!.classList.remove('hidden'); showTitle();
 }
-document.getElementById('paper')!.addEventListener('click', e => { if (paperLive() && !(e.target as HTMLElement).closest('button, a')) toTitle(); });
+document.getElementById('paper')!.addEventListener('click', e => { const onBtn = !!(e.target as HTMLElement).closest('button, a'); if (onBtn && paperClick()) paperArmed = true; if (paperClick() && paperArmed && !onBtn) toTitle(); });
 function setPaused(p: boolean) {
   paused = p; if (game) game.paused = p && state === 'play';
   document.getElementById('pause')!.classList.toggle('hidden', !(p && state === 'play'));
@@ -147,7 +152,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (c === 'Escape' && closeOverlays()) return;
   if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); return; }
-  if (state === 'paper') { if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight') { toTitle(); switchShow(c === 'ArrowLeft' ? -1 : 1); } return; }
+  if (state === 'paper') { if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight') { toTitle(); switchShow(c === 'ArrowLeft' ? -1 : 1); } return; }
   if (c === 'KeyP' || c === 'Escape') { setPaused(!paused); return; }
   if (c === 'KeyS' && game.skipRehearsal()) { ui.banner('STRAIGHT TO AIR', 'info'); return; }
   if (c === 'KeyN') { userMuted = !userMuted; audio.setMuted(userMuted); ui.banner(userMuted ? 'SOUND OFF' : 'SOUND ON', 'info'); return; }
