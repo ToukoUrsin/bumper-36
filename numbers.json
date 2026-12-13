@@ -1,11 +1,11 @@
 {
- "generated": "2026-12-13T12:12:50.610Z",
+ "generated": "2026-12-13T12:55:34.012Z",
  "tool": "tools/make-numbers.mjs",
  "build": {
   "jsKB": 1239,
   "jsGzipKB": 374,
   "audioKB": 11814,
-  "siteKB": 13432,
+  "siteKB": 13442,
   "files": 351,
   "testHooksInPublicBuild": [],
   "note": "npm run build (the public build); test tools run on npm run build:test (VITE_TEST=1), which adds the window.__ hooks"
@@ -18,7 +18,7 @@
   "stepHz": 960,
   "tunnels": 0,
   "first": [],
-  "secs": 60.834
+  "secs": 66.573
  },
  "aimTable": {
   "reachable": 20,
@@ -14282,39 +14282,39 @@
   "rttMs": 40,
   "runs": [
    {
-    "readyMs": 4392,
-    "navLoadEventMs": 628,
-    "domContentLoadedMs": 526,
-    "firstFrameMs": 4358,
+    "readyMs": 3681,
+    "navLoadEventMs": 605,
+    "domContentLoadedMs": 504,
+    "firstFrameMs": 3670,
     "kBBeforeReady": 460,
-    "firstLine": "late:RL1.mp3",
-    "spaceToFirstLineMs": 270,
+    "firstLine": "RL1.mp3",
+    "spaceToFirstLineMs": 88,
     "afterShowSecs": 45,
-    "gt": 44,
-    "step": "P01",
+    "gt": 42.1,
+    "step": "L003",
     "late": [
-     "RL1.mp3"
+     "wind.mp3"
     ],
-    "played": 13,
+    "played": 17,
     "loadedKB": 6463,
     "kBTotal": 6956,
     "errors": []
    },
    {
-    "readyMs": 2768,
-    "navLoadEventMs": 590,
-    "domContentLoadedMs": 488,
-    "firstFrameMs": 2725,
+    "readyMs": 2857,
+    "navLoadEventMs": 573,
+    "domContentLoadedMs": 472,
+    "firstFrameMs": 2835,
     "kBBeforeReady": 460,
-    "firstLine": "RL1.mp3",
-    "spaceToFirstLineMs": 89,
+    "firstLine": "late:RL1.mp3",
+    "spaceToFirstLineMs": 82,
     "afterShowSecs": 45,
-    "gt": 44,
-    "step": "L002",
+    "gt": 43.6,
+    "step": "C01",
     "late": [
-     "wind.mp3"
+     "RL1.mp3"
     ],
-    "played": 15,
+    "played": 14,
     "loadedKB": 6463,
     "kBTotal": 6956,
     "errors": []
@@ -14328,204 +14328,156 @@
   "size": "1366x768",
   "date": "2026-12-13",
   "v2-19": {
-   "runs": 4,
+   "runs": 2,
    "title": {
-    "fps": 18.9,
-    "p50": 49.9,
+    "fps": 14.8,
+    "p50": 50,
     "p90": 91.7,
-    "max": 392,
-    "page": 32.5
+    "max": 483,
+    "page": 37.3
    },
    "play": {
-    "fps": 29.6,
-    "p50": 25,
-    "p90": 70.8,
-    "max": 146,
-    "page": 39.4
+    "fps": 19.4,
+    "p50": 50,
+    "p90": 66.6,
+    "max": 83,
+    "page": 55.5
    },
    "closing": {
-    "fps": 28.1,
-    "p50": 25.3,
-    "p90": 71.3
+    "fps": 17.9,
+    "p50": 50,
+    "p90": 83
    },
-   "paperMaxMs": 113,
+   "paperMaxMs": 75,
    "pr": 0.43,
    "readUsage": 6
   },
   "v2-20": {
-   "runs": 4,
+   "runs": 2,
    "title": {
-    "fps": 27.5,
+    "fps": 29.2,
     "p50": 16.7,
-    "p90": 79.2,
-    "max": 200,
-    "page": 31
+    "p90": 75,
+    "max": 183,
+    "page": 35.1
    },
    "play": {
-    "fps": 27.9,
+    "fps": 31.1,
     "p50": 16.7,
-    "p90": 79.2,
-    "max": 117,
-    "page": 29.7
+    "p90": 66.7,
+    "max": 125,
+    "page": 36.6
    },
    "closing": {
-    "fps": 24.5,
+    "fps": 29.6,
     "p50": 17,
-    "p90": 83.5
+    "p90": 75
    },
-   "paperMaxMs": 171,
+   "paperMaxMs": 183,
    "pr": 0.43,
    "readUsage": 0
   },
-  "pairs": 4,
+  "pairs": 2,
   "sizes": {
    "1366x768": {
     "v2-19": {
-     "runs": 4,
+     "runs": 2,
      "title": {
-      "fps": 18.9,
-      "p50": 49.9,
+      "fps": 14.8,
+      "p50": 50,
       "p90": 91.7,
-      "max": 392,
-      "page": 32.5
+      "max": 483,
+      "page": 37.3
      },
      "play": {
-      "fps": 29.6,
-      "p50": 25,
-      "p90": 70.8,
-      "max": 146,
-      "page": 39.4
+      "fps": 19.4,
+      "p50": 50,
+      "p90": 66.6,
+      "max": 83,
+      "page": 55.5
      },
      "closing": {
-      "fps": 28.1,
-      "p50": 25.3,
-      "p90": 71.3
+      "fps": 17.9,
+      "p50": 50,
+      "p90": 83
      },
-     "paperMaxMs": 113,
+     "paperMaxMs": 75,
      "pr": 0.43,
      "readUsage": 6
     },
     "v2-20": {
-     "runs": 4,
+     "runs": 2,
      "title": {
-      "fps": 27.5,
+      "fps": 29.2,
       "p50": 16.7,
-      "p90": 79.2,
-      "max": 200,
-      "page": 31
+      "p90": 75,
+      "max": 183,
+      "page": 35.1
      },
      "play": {
-      "fps": 27.9,
+      "fps": 31.1,
       "p50": 16.7,
-      "p90": 79.2,
-      "max": 117,
-      "page": 29.7
+      "p90": 66.7,
+      "max": 125,
+      "page": 36.6
      },
      "closing": {
-      "fps": 24.5,
+      "fps": 29.6,
       "p50": 17,
-      "p90": 83.5
+      "p90": 75
      },
-     "paperMaxMs": 171,
+     "paperMaxMs": 183,
      "pr": 0.43,
      "readUsage": 0
     },
-    "pairs": 4,
+    "pairs": 2,
     "runs": {
      "v2-19": [
       {
        "title": {
-        "fps": 19,
-        "p50": 49.9,
+        "fps": 15.1,
+        "p50": 50,
         "p90": 83.4,
-        "max": 700,
-        "page": 29.7
+        "max": 683,
+        "page": 38.7
        },
        "play": {
-        "fps": 32.4,
-        "p50": 16.7,
-        "p90": 66.7,
-        "max": 117,
-        "page": 34.6
-       },
-       "closing": {
-        "fps": 31.2,
-        "p50": 17,
-        "p90": 67
-       },
-       "paperMaxMs": 100,
-       "pr": 0.43,
-       "read": 6
-      },
-      {
-       "title": {
-        "fps": 15.7,
+        "fps": 19.4,
         "p50": 50,
-        "p90": 116.6,
-        "max": 300,
-        "page": 27.4
-       },
-       "play": {
-        "fps": 34.2,
-        "p50": 16.7,
-        "p90": 66.7,
+        "p90": 66.6,
         "max": 83,
-        "page": 40.3
+        "page": 56.2
        },
        "closing": {
-        "fps": 31.3,
-        "p50": 17,
-        "p90": 67
+        "fps": 18.3,
+        "p50": 50,
+        "p90": 83
        },
-       "paperMaxMs": 100,
-       "pr": 0.43,
-       "read": 5
-      },
-      {
-       "title": {
-        "fps": 26.6,
-        "p50": 33.3,
-        "p90": 66.7,
-        "max": 183,
-        "page": 40.9
-       },
-       "play": {
-        "fps": 37.9,
-        "p50": 16.7,
-        "p90": 50,
-        "max": 67,
-        "page": 47.7
-       },
-       "closing": {
-        "fps": 33.4,
-        "p50": 17,
-        "p90": 67
-       },
-       "paperMaxMs": 150,
+       "paperMaxMs": 67,
        "pr": 0.43,
        "read": 6
       },
       {
        "title": {
-        "fps": 14.1,
-        "p50": 66.6,
+        "fps": 14.6,
+        "p50": 50,
         "p90": 100,
-        "max": 383,
-        "page": 31.9
+        "max": 283,
+        "page": 35.9
        },
        "play": {
-        "fps": 13.9,
+        "fps": 19.4,
         "p50": 50,
-        "p90": 100,
-        "max": 317,
-        "page": 35.1
+        "p90": 66.6,
+        "max": 83,
+        "page": 54.7
        },
        "closing": {
-        "fps": 16.6,
+        "fps": 17.4,
         "p50": 50,
-        "p90": 84
+        "p90": 83
        },
-       "paperMaxMs": 100,
+       "paperMaxMs": 83,
        "pr": 0.43,
        "read": 6
       }
@@ -14533,97 +14485,49 @@
      "v2-20": [
       {
        "title": {
-        "fps": 24.8,
+        "fps": 26.9,
         "p50": 16.7,
-        "p90": 83.4,
-        "max": 217,
-        "page": 26
+        "p90": 83.3,
+        "max": 183,
+        "page": 30.9
        },
        "play": {
-        "fps": 31.1,
+        "fps": 36.8,
         "p50": 16.7,
-        "p90": 66.7,
-        "max": 83,
-        "page": 33.4
+        "p90": 50,
+        "max": 67,
+        "page": 46.3
        },
        "closing": {
-        "fps": 22.8,
+        "fps": 32.1,
         "p50": 17,
-        "p90": 84
+        "p90": 67
        },
-       "paperMaxMs": 100,
+       "paperMaxMs": 183,
        "pr": 0.43,
        "read": 0
       },
       {
        "title": {
-        "fps": 27.1,
+        "fps": 31.5,
+        "p50": 16.7,
+        "p90": 66.7,
+        "max": 183,
+        "page": 39.3
+       },
+       "play": {
+        "fps": 25.4,
         "p50": 16.7,
         "p90": 83.4,
         "max": 183,
-        "page": 31.1
-       },
-       "play": {
-        "fps": 22.6,
-        "p50": 16.7,
-        "p90": 100,
-        "max": 200,
-        "page": 23.1
-       },
-       "closing": {
-        "fps": 24.1,
-        "p50": 17,
-        "p90": 83
-       },
-       "paperMaxMs": 217,
-       "pr": 0.43,
-       "read": 0
-      },
-      {
-       "title": {
-        "fps": 30.1,
-        "p50": 16.7,
-        "p90": 66.7,
-        "max": 200,
-        "page": 35.6
-       },
-       "play": {
-        "fps": 25.8,
-        "p50": 16.7,
-        "p90": 83.3,
-        "max": 100,
         "page": 26.9
        },
        "closing": {
-        "fps": 24.2,
-        "p50": 17,
-        "p90": 84
-       },
-       "paperMaxMs": 200,
-       "pr": 0.43,
-       "read": 0
-      },
-      {
-       "title": {
-        "fps": 28.1,
-        "p50": 16.7,
-        "p90": 83.3,
-        "max": 200,
-        "page": 31.4
-       },
-       "play": {
-        "fps": 32.1,
-        "p50": 16.7,
-        "p90": 66.7,
-        "max": 83,
-        "page": 35.3
-       },
-       "closing": {
-        "fps": 26.8,
+        "fps": 27.2,
         "p50": 17,
         "p90": 83
        },
-       "paperMaxMs": 167,
+       "paperMaxMs": 183,
        "pr": 0.43,
        "read": 0
       }
@@ -14634,50 +14538,50 @@
     "v2-19": {
      "runs": 2,
      "title": {
-      "fps": 11.5,
-      "p50": 83.3,
-      "p90": 108.3,
-      "max": 559,
-      "page": 23.6
+      "fps": 13.3,
+      "p50": 66.7,
+      "p90": 108.4,
+      "max": 567,
+      "page": 25.4
      },
      "play": {
-      "fps": 15.4,
-      "p50": 74.9,
-      "p90": 83.4,
-      "max": 200,
-      "page": 33
+      "fps": 15.6,
+      "p50": 50,
+      "p90": 100,
+      "max": 400,
+      "page": 24.9
      },
      "closing": {
-      "fps": 11.4,
-      "p50": 83,
-      "p90": 150.5
+      "fps": 13.8,
+      "p50": 75,
+      "p90": 108.5
      },
-     "paperMaxMs": 192,
+     "paperMaxMs": 200,
      "pr": 0.43,
      "readUsage": 6
     },
     "v2-20": {
      "runs": 2,
      "title": {
-      "fps": 15,
-      "p50": 66.6,
-      "p90": 125,
-      "max": 392,
-      "page": 15.2
+      "fps": 16.4,
+      "p50": 41.7,
+      "p90": 108.3,
+      "max": 417,
+      "page": 16.5
      },
      "play": {
-      "fps": 18.3,
-      "p50": 49.9,
-      "p90": 91.7,
-      "max": 209,
-      "page": 18.4
+      "fps": 18.4,
+      "p50": 50,
+      "p90": 133.3,
+      "max": 292,
+      "page": 18.7
      },
      "closing": {
-      "fps": 14.8,
-      "p50": 83,
-      "p90": 100.5
+      "fps": 18.1,
+      "p50": 58.5,
+      "p90": 100
      },
-     "paperMaxMs": 259,
+     "paperMaxMs": 125,
      "pr": 0.31,
      "readUsage": 0
     },
@@ -14686,49 +14590,49 @@
      "v2-19": [
       {
        "title": {
-        "fps": 11.6,
-        "p50": 83.3,
-        "p90": 100,
-        "max": 517,
-        "page": 23.8
+        "fps": 13.3,
+        "p50": 66.7,
+        "p90": 116.7,
+        "max": 333,
+        "page": 28.7
        },
        "play": {
-        "fps": 14.8,
-        "p50": 83.3,
-        "p90": 83.4,
-        "max": 217,
-        "page": 31
+        "fps": 14.4,
+        "p50": 66.6,
+        "p90": 100,
+        "max": 300,
+        "page": 32.8
        },
        "closing": {
-        "fps": 11.8,
-        "p50": 83,
-        "p90": 134
+        "fps": 12.6,
+        "p50": 67,
+        "p90": 117
        },
-       "paperMaxMs": 117,
+       "paperMaxMs": 217,
        "pr": 0.43,
-       "read": 6
+       "read": 5
       },
       {
        "title": {
-        "fps": 11.4,
-        "p50": 83.3,
-        "p90": 116.6,
-        "max": 600,
-        "page": 23.4
+        "fps": 13.3,
+        "p50": 66.7,
+        "p90": 100.1,
+        "max": 800,
+        "page": 22.2
        },
        "play": {
-        "fps": 16,
-        "p50": 66.6,
-        "p90": 83.4,
-        "max": 183,
-        "page": 35
+        "fps": 16.9,
+        "p50": 33.4,
+        "p90": 100,
+        "max": 500,
+        "page": 17.1
        },
        "closing": {
-        "fps": 11.1,
+        "fps": 14.9,
         "p50": 83,
-        "p90": 167
+        "p90": 100
        },
-       "paperMaxMs": 267,
+       "paperMaxMs": 183,
        "pr": 0.43,
        "read": 6
       }
@@ -14736,49 +14640,49 @@
      "v2-20": [
       {
        "title": {
-        "fps": 14.7,
+        "fps": 14.3,
         "p50": 66.6,
-        "p90": 133.3,
-        "max": 383,
-        "page": 15
+        "p90": 116.7,
+        "max": 417,
+        "page": 14.5
        },
        "play": {
-        "fps": 19.7,
-        "p50": 33.3,
-        "p90": 83.4,
-        "max": 200,
-        "page": 19.7
+        "fps": 24.6,
+        "p50": 16.7,
+        "p90": 83.3,
+        "max": 183,
+        "page": 25.3
        },
        "closing": {
-        "fps": 16.2,
-        "p50": 83,
+        "fps": 19.9,
+        "p50": 34,
         "p90": 100
        },
-       "paperMaxMs": 117,
+       "paperMaxMs": 133,
        "pr": 0.31,
        "read": 0
       },
       {
        "title": {
-        "fps": 15.3,
-        "p50": 66.6,
-        "p90": 116.7,
-        "max": 400,
-        "page": 15.4
+        "fps": 18.4,
+        "p50": 16.8,
+        "p90": 99.9,
+        "max": 417,
+        "page": 18.5
        },
        "play": {
-        "fps": 16.9,
-        "p50": 66.6,
-        "p90": 100,
-        "max": 217,
-        "page": 17.1
+        "fps": 12.1,
+        "p50": 83.3,
+        "p90": 183.3,
+        "max": 400,
+        "page": 12.1
        },
        "closing": {
-        "fps": 13.3,
+        "fps": 16.4,
         "p50": 83,
-        "p90": 101
+        "p90": 100
        },
-       "paperMaxMs": 400,
+       "paperMaxMs": 117,
        "pr": 0.31,
        "read": 0
       }

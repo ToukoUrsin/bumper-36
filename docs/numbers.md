@@ -100,7 +100,7 @@ The cast is 308 recorded lines (ElevenLabs voices; the game plays the files and 
 
 The credits carry the same numbers as a short card.
 
-**Loading** (`tools/load-test.mjs`, Chromium, cold cache, network throttled with CDP to 10 Mbit/s and 40 ms): play-ready (first frames drawn, title live) in 4.4 s and 2.8 s in two runs; the page `load` event at 0.59-0.63 s; 460 kB fetched before play-ready. Audio streams in the background in show order (6.5 MB in the first 45 s) and never blocks anything: a line not loaded within 0.7 s plays as caption only. In the first 45 s of a show some lines were late, and the first line started 89-270 ms after Space.
+**Loading** (`tools/load-test.mjs`, Chromium, cold cache, network throttled with CDP to 10 Mbit/s and 40 ms): play-ready (first frames drawn, title live) in 3.7 s and 2.9 s in two runs; the page `load` event at 0.57-0.61 s; 460 kB fetched before play-ready. Audio streams in the background in show order (6.5 MB in the first 45 s) and never blocks anything: a line not loaded within 0.7 s plays as caption only. In the first 45 s of a show some lines were late, and the first line started 82-88 ms after Space.
 
 **Build:** 1,239 kB of JavaScript (374 kB gzipped), 11.8 MB of audio, 13.4 MB in all.
 
@@ -114,14 +114,14 @@ In an episode's first show the first minute on the air is forgiving: until one s
 
 ## Frame rate on software GL
 
-`tools/perf-d.mjs` runs the test build in headless Chromium on SwiftShader on a 4-vCPU cloud machine (drun daytona-large), the previous build (v2-19) and this one one after the other on the same host (4 pairs per window size; means over the pairs, each run in numbers.json). A frame is a new picture of the table. Why it was slow (`tools/trace-d.mjs`, `tools/var-e.mjs`): SwiftShader runs 16 rasteriser threads, which use the whole 4-vCPU quota; a picture costs its GL fill plus the compositor re-blending every page layer over the changed table at the screen's full resolution. This build keeps the table's pixel count fixed across window sizes (pixel ratio x sqrt(1366x768 / window area): 0.43 at 1366×768, 0.31 at 1920×1080), keeps animated parts out of the cached layer, draws the plates and pictograms into one 2D layer redrawn only when they change (a CSS transform carries it with the view), drops the view's shake jitter (it moved the whole studio layer), the blurred title-card shadows and the half-rate rung (with the 40 Hz pacing it capped the table at 20 pictures a second), and no longer reads a pixel row back every 4 s (the READ-usage warning).
+`tools/perf-d.mjs` runs the test build in headless Chromium on SwiftShader on a 4-vCPU cloud machine (drun daytona-large), the previous build (v2-19) and this one one after the other on the same host (2 pairs per window size; means over the pairs, each run in numbers.json). A frame is a new picture of the table. Why it was slow (`tools/trace-d.mjs`, `tools/var-e.mjs`): SwiftShader runs 16 rasteriser threads, which use the whole 4-vCPU quota; a picture costs its GL fill plus the compositor re-blending every page layer over the changed table at the screen's full resolution. This build keeps the table's pixel count fixed across window sizes (pixel ratio x sqrt(1366x768 / window area): 0.43 at 1366×768, 0.31 at 1920×1080), keeps animated parts out of the cached layer, draws the name plates and pictograms into one 2D layer at the screen's resolution while the names show (redrawn only when they change; a CSS transform carries it with the view; with a ball live the GL atlas draws the pictograms, as the extra layer cost play about a sixth of its pictures), drops the view's shake jitter (it moved the whole studio layer), the blurred title-card shadows and the half-rate rung (with the 40 Hz pacing it capped the table at 20 pictures a second), and no longer reads a pixel row back every 4 s (the READ-usage warning).
 
 | | v2-19 1366×768 | this build 1366×768 | v2-19 1920×1080 | this build 1920×1080 |
 |---|---|---|---|---|
-| title | 18.9 fps (median frame 49.9 ms, 90th percentile 91.7 ms) | 27.5 fps (median frame 16.7 ms, 90th percentile 79.2 ms) | 11.5 fps (median frame 83.3 ms, 90th percentile 108.3 ms) | 15 fps (median frame 66.6 ms, 90th percentile 125 ms) |
-| play | 29.6 fps (median frame 25 ms, 90th percentile 70.8 ms) | 27.9 fps (median frame 16.7 ms, 90th percentile 79.2 ms) | 15.4 fps (median frame 74.9 ms, 90th percentile 83.4 ms) | 18.3 fps (median frame 49.9 ms, 90th percentile 91.7 ms) |
-| closing | 28.1 fps (median frame 25.3 ms, 90th percentile 71.3 ms) | 24.5 fps (median frame 17 ms, 90th percentile 83.5 ms) | 11.4 fps (median frame 83 ms, 90th percentile 150.5 ms) | 14.8 fps (median frame 83 ms, 90th percentile 100.5 ms) |
-| longest frame at the paper | 113 ms | 171 ms | 192 ms | 259 ms |
+| title | 14.8 fps (median frame 50 ms, 90th percentile 91.7 ms) | 29.2 fps (median frame 16.7 ms, 90th percentile 75 ms) | 13.3 fps (median frame 66.7 ms, 90th percentile 108.4 ms) | 16.4 fps (median frame 41.7 ms, 90th percentile 108.3 ms) |
+| play | 19.4 fps (median frame 50 ms, 90th percentile 66.6 ms) | 31.1 fps (median frame 16.7 ms, 90th percentile 66.7 ms) | 15.6 fps (median frame 50 ms, 90th percentile 100 ms) | 18.4 fps (median frame 50 ms, 90th percentile 133.3 ms) |
+| closing | 17.9 fps (median frame 50 ms, 90th percentile 83 ms) | 29.6 fps (median frame 17 ms, 90th percentile 75 ms) | 13.8 fps (median frame 75 ms, 90th percentile 108.5 ms) | 18.1 fps (median frame 58.5 ms, 90th percentile 100 ms) |
+| longest frame at the paper | 75 ms | 183 ms | 200 ms | 125 ms |
 | pixel ratio in play | 0.43 | 0.43 | 0.43 | 0.31 |
 
 ## Build
