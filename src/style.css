@@ -848,3 +848,5 @@ html.lean #lamp.blaze { box-shadow: 0 0 30px 8px rgba(255,80,40,.6) !important; 
    opacity transitions and the infinite pulses re-rastered or re-composited the page every frame, 4.0 of 4 vCPU; paused: 0.4). On software
    GL nothing in the page fades or pulses forever: state changes are instant, and a looping animation plays once */
 html.softgl *, html.softgl *::before, html.softgl *::after { transition: none !important; animation-iteration-count: 1 !important; }
+html.softgl .paper.slam { animation: none !important; }   /* (round D: the slam drew the whole card at 1.8x through the CPU rasteriser: the paper hand-off's 0.5 s frame) */
+html.softgl #room .plamp { mix-blend-mode: normal !important; }   /* (a screen blend over the room forced a blended render surface every closing frame) */

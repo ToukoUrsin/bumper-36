@@ -809,7 +809,8 @@ export class TableView {
     const zT = v.attract ? (this.band ? zA : 1) : finWide ? 1 : Math.min(f.zPlay, zNeed);
     const k = this.viewSnap ? 1 : 1 - Math.exp(-dt * (finWide ? 1.9 : zT < this.view.z ? 7 : 1.6));
     this.view.z += (zT - this.view.z) * k; if (!v.attract) this.view.z = Math.min(this.view.z, Math.max(1, zNeed)); const Z = this.view.z;
-    const py = this.fitPx(0.02, Math.max(0.16, low), 0, this.tmpP).y;   // never chase a ball below the flippers (drain, plunger lane)
+    // (round D: on software GL the title's camera holds still: following the attract ball moved every plaque and the cached table each frame)
+    const py = this.fitPx(0.02, v.attract && this.softGL() ? 0.45 : Math.max(0.16, low), 0, this.tmpP).y;   // never chase a ball below the flippers (drain, plunger lane)
     const apB = Math.min(f.sy1, this.fitPx(0, -0.062, 0, this.tmpV2).y); // lowest edge worth showing: the apron, not the cabinet front
     let oyT: number, vis0 = -1e9, vis1 = 1e9;
     if (Z * (f.sy1 - f.sy0) <= f.ah) oyT = f.ay + f.ah / 2 - Z * (f.sy0 + f.sy1) / 2;

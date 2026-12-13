@@ -4,6 +4,8 @@
 // throws every arm up and turns every head to the table. No per-frame painting: state changes toggle classes.
 
 import { Diorama, type DioPanel, type ActKind } from './diorama.ts';
+/** round D (tools/scdbg3.mjs: the cast's pose canvases were painted through the GPU rasteriser, on software GL the same CPU threads as the table): CPU-backed 2D */
+const CPU2D: CanvasRenderingContext2DSettings = { willReadFrequently: true };
 const REDUCED_C = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : ({ matches: false } as MediaQueryList);
 type Hat = 'ranger' | 'cap' | 'fedora' | 'none';
 interface Look { coat: string; shirt: string; tie?: string; skin: string; hair: string; legs: string; skirt?: boolean; apron?: string; hat: Hat; hatC?: string; hair2: 'bun' | 'short' | 'slick' | 'grey' | 'wave'; bulk: number; star?: boolean; phones?: boolean; vest?: string }
@@ -22,7 +24,7 @@ type Ctx = CanvasRenderingContext2D;
 function cv(wu: number, hu: number, H: number, dpr: number): [HTMLCanvasElement, Ctx] {
   const c = document.createElement('canvas'); c.width = Math.max(2, Math.round(wu * H * dpr)); c.height = Math.max(2, Math.round(hu * H * dpr));
   c.style.width = (wu * H).toFixed(1) + 'px'; c.style.height = (hu * H).toFixed(1) + 'px';
-  const g = c.getContext('2d')!; g.scale(H * dpr, H * dpr); g.lineJoin = 'round'; g.lineCap = 'round'; return [c, g];
+  const g = c.getContext('2d', CPU2D)!; g.scale(H * dpr, H * dpr); g.lineJoin = 'round'; g.lineCap = 'round'; return [c, g];
 }
 /** light from the table: warm on the side that faces it, dark away from it (side: +1 the table is to the right) */
 function shade(g: Ctx, side: number, k = 1) {
@@ -38,10 +40,10 @@ function limb(g: Ctx, pts: [number, number][], w: number, c: string) { g.strokeS
 /** round 16 (judges: "flat cut-outs"): a rim of light along the silhouette's edge that faces a light (light: +1 the light is to the
  *  right), painted once into the figure's own canvas: the pixels whose neighbour toward the light (and a little above) is empty */
 function rim(c: HTMLCanvasElement, light: number, wPx: number, col: string) {
-  const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d')!;
+  const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d', CPU2D)!;
   g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, t.width, t.height);
   g.globalCompositeOperation = 'destination-out'; g.drawImage(c, -light * wPx, wPx * 0.45);
-  const cg = c.getContext('2d')!; cg.save(); cg.setTransform(1, 0, 0, 1, 0, 0); cg.globalCompositeOperation = 'source-atop'; cg.drawImage(t, 0, 0); cg.restore();
+  const cg = c.getContext('2d', CPU2D)!; cg.save(); cg.setTransform(1, 0, 0, 1, 0, 0); cg.globalCompositeOperation = 'source-atop'; cg.drawImage(t, 0, 0); cg.restore();
 }
 /** the warm key from the table on its side: a soft band and a bright edge inside it (r148: a cool kicker on the far side read as a sticker's outline) */
 function rims(c: HTMLCanvasElement, light: number, H: number, dpr: number) {
@@ -50,15 +52,15 @@ function rims(c: HTMLCanvasElement, light: number, H: number, dpr: number) {
 /** round C: the tin figure's printed outline: every part (coat, arms, head) carries a dark ink edge, like a lithographed tin cut-out, so the
  *  parts read as stamped pieces laid over each other (painted once) */
 function ink(c: HTMLCanvasElement, wPx: number) {
-  const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d')!;
+  const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d', CPU2D)!;
   for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.drawImage(c, Math.cos(a) * wPx, Math.sin(a) * wPx); }
   g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(22,14,8,0.92)'; g.fillRect(0, 0, t.width, t.height);
-  const cg = c.getContext('2d')!; cg.save(); cg.setTransform(1, 0, 0, 1, 0, 0); cg.globalCompositeOperation = 'destination-over'; cg.drawImage(t, 0, 0); cg.restore(); return c;
+  const cg = c.getContext('2d', CPU2D)!; cg.save(); cg.setTransform(1, 0, 0, 1, 0, 0); cg.globalCompositeOperation = 'destination-over'; cg.drawImage(t, 0, 0); cg.restore(); return c;
 }
 
 /** a soft copy of a canvas (a ring of offset draws: no canvas filter needed, so every browser gets the same soft edge) */
 function soften(src: HTMLCanvasElement, r: number) {
-  const b = document.createElement('canvas'); b.width = src.width; b.height = src.height; const g = b.getContext('2d')!;
+  const b = document.createElement('canvas'); b.width = src.width; b.height = src.height; const g = b.getContext('2d', CPU2D)!;
   const n = 8; g.globalAlpha = 1 / 3; g.drawImage(src, 0, 0); g.globalAlpha = 1 / (n * 0.75);
   for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n; g.drawImage(src, Math.cos(a) * r, Math.sin(a) * r); }
   for (let i = 0; i < n; i++) { const a = (i + 0.5) * Math.PI * 2 / n; g.drawImage(src, Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5); }
@@ -67,18 +69,18 @@ function soften(src: HTMLCanvasElement, r: number) {
 /** round 19 (judges: "flat painted cut-outs"): form shading read from the part's own silhouette, painted once. Edges that face
  *  away from the table's light, and the undersides, fall into a soft core shadow, so a sleeve, a leg or a cheek reads round */
 function form(c: HTMLCanvasElement, light: number, H: number, dpr: number, k = 1) {
-  const d = Math.max(2, 0.034 * H * dpr), t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d')!;
+  const d = Math.max(2, 0.034 * H * dpr), t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d', CPU2D)!;
   g.drawImage(c, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#0c0603'; g.fillRect(0, 0, t.width, t.height);
   g.globalCompositeOperation = 'destination-out'; g.drawImage(c, light * d, -d * 0.4);
-  const cg = c.getContext('2d')!; cg.save(); cg.setTransform(1, 0, 0, 1, 0, 0); cg.globalCompositeOperation = 'source-atop'; cg.globalAlpha = 0.5 * k; cg.drawImage(soften(t, d * 0.45), 0, 0); cg.restore();
+  const cg = c.getContext('2d', CPU2D)!; cg.save(); cg.setTransform(1, 0, 0, 1, 0, 0); cg.globalCompositeOperation = 'source-atop'; cg.globalAlpha = 0.5 * k; cg.drawImage(soften(t, d * 0.45), 0, 0); cg.restore();
 }
 /** a part's shadow on the part under it (the arms on the coat, the head on the collar): the part's silhouette, dark and soft,
  *  pushed away from the light and down, kept only where the lower part is painted, and laid under the part in its own canvas */
 function castOn(part: HTMLCanvasElement, under: HTMLCanvasElement, light: number, H: number, dpr: number, a = 0.5) {
-  const t = document.createElement('canvas'); t.width = part.width; t.height = part.height; const g = t.getContext('2d')!;
+  const t = document.createElement('canvas'); t.width = part.width; t.height = part.height; const g = t.getContext('2d', CPU2D)!;
   g.drawImage(part, -light * 0.016 * H * dpr, 0.02 * H * dpr); g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(10,5,2,' + a + ')'; g.fillRect(0, 0, t.width, t.height);
-  const s = soften(t, 0.008 * H * dpr); const sg = s.getContext('2d')!; sg.globalCompositeOperation = 'destination-in'; sg.drawImage(under, 0, 0);
-  const pg = part.getContext('2d')!; pg.save(); pg.setTransform(1, 0, 0, 1, 0, 0); pg.globalCompositeOperation = 'destination-over'; pg.drawImage(s, 0, 0); pg.restore();
+  const s = soften(t, 0.008 * H * dpr); const sg = s.getContext('2d', CPU2D)!; sg.globalCompositeOperation = 'destination-in'; sg.drawImage(under, 0, 0);
+  const pg = part.getContext('2d', CPU2D)!; pg.save(); pg.setTransform(1, 0, 0, 1, 0, 0); pg.globalCompositeOperation = 'destination-over'; pg.drawImage(s, 0, 0); pg.restore();
 }
 
 function paintBody(L: Look, H: number, dpr: number, side: number, light: number, half = false) {
@@ -183,12 +185,12 @@ interface Fig { id: string; el: HTMLElement; head: HTMLElement; side: number; mo
  *  blends one figure-sized layer instead of three or four (their area was twice the screen's) */
 function reflat(f: Fig) {
   if (!f.flat) return; const [b, a, u, h] = f.cv.map(p => p[0]);
-  for (const [c, parts] of [[f.flat[0], [b, h, a]], [f.flat[1], [b, h, u]]] as [HTMLCanvasElement, HTMLCanvasElement[]][]) { const g = c.getContext('2d')!; g.clearRect(0, 0, c.width, c.height); for (const p of parts) g.drawImage(p, 0, 0); }
+  for (const [c, parts] of [[f.flat[0], [b, h, a]], [f.flat[1], [b, h, u]]] as [HTMLCanvasElement, HTMLCanvasElement[]][]) { const g = c.getContext('2d', CPU2D)!; g.clearRect(0, 0, c.width, c.height); for (const p of parts) g.drawImage(p, 0, 0); }
 }
 /** lit or dim, painted into the figure's own canvases from their masters (u8): a CSS filter on a figure is a pass the compositor
  *  runs on every frame its talking head moves, the title's worst cost on software GL. Dim: darker and a little cooler; lit: a warm sheen */
 function tone(pairs: [HTMLCanvasElement, HTMLCanvasElement][], lit: boolean, dark = 0.28) {
-  for (const [c, m] of pairs) { const g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.drawImage(m, 0, 0);
+  for (const [c, m] of pairs) { const g = c.getContext('2d', CPU2D)!; g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'copy'; g.drawImage(m, 0, 0);
     g.globalCompositeOperation = 'source-atop'; g.fillStyle = lit ? 'rgba(255,226,180,0.12)' : 'rgba(12,10,14,' + dark + ')'; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'source-over'; }
 }
 /** a working copy of a painted canvas, kept with its master */
@@ -196,7 +198,7 @@ function tone(pairs: [HTMLCanvasElement, HTMLCanvasElement][], lit: boolean, dar
  *  once per new speaker into c (square). Returns false for a voice with no player (the canvas is left as it was). */
 export function paintPortrait(c: HTMLCanvasElement, who: string): boolean {
   const id = PART[String(who).toUpperCase()]; const L = id ? LOOKS[id] : null; if (!L) return false;
-  const S = c.width, H = S / 0.27, g = c.getContext('2d')!; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S);
+  const S = c.width, H = S / 0.27, g = c.getContext('2d', CPU2D)!; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S);
   const bgG = g.createRadialGradient(S * 0.55, S * 0.35, S * 0.05, S * 0.5, S * 0.5, S * 0.7); bgG.addColorStop(0, '#5a3a1c'); bgG.addColorStop(1, '#120a05');
   g.fillStyle = bgG; g.fillRect(0, 0, S, S);
   // shoulders and collar under the head (the head canvas has no neck below the chin)
@@ -210,7 +212,7 @@ export function paintPortrait(c: HTMLCanvasElement, who: string): boolean {
 /** one mouth shape for the talking mouth (k: R open, E teeth, M pressed lips), w x h css px */
 function paintMouth(k: string, w: number, h: number, dpr: number) {
   const c = document.createElement('canvas'); c.width = Math.max(2, Math.round(w * dpr * 2)); c.height = Math.max(2, Math.round(h * dpr * 2)); c.dataset.k = k; c.style.opacity = k === 'R' ? '1' : '0';
-  const g = c.getContext('2d')!; const W = c.width, H = c.height; g.beginPath(); g.ellipse(W / 2, H / 2, W / 2 - 1, H / 2 - 1, 0, 0, Math.PI * 2);
+  const g = c.getContext('2d', CPU2D)!; const W = c.width, H = c.height; g.beginPath(); g.ellipse(W / 2, H / 2, W / 2 - 1, H / 2 - 1, 0, 0, Math.PI * 2);
   if (k === 'M') g.fillStyle = '#5a1e12';
   else { const rg = g.createRadialGradient(W / 2, H * 0.72, 0, W / 2, H * 0.72, Math.max(W, H) * 0.62); rg.addColorStop(0, '#b44a33'); rg.addColorStop(0.42, '#b44a33'); rg.addColorStop(1, '#3a0f08'); g.fillStyle = rg; }
   g.fill(); g.save(); g.clip(); if (k === 'E') { g.fillStyle = '#f1e8d4'; g.fillRect(0, 0, W, H * 0.34); } g.restore();
@@ -292,7 +294,7 @@ export class Cast {
     const X0 = cx - rx * 1.1, WU = rx * 2.2, Y0 = 0.55, HU = 0.5, r = Math.max(0.35, dpr * 0.5);
     const c = document.createElement('canvas'); c.width = Math.max(2, Math.round(WU * H * r)); c.height = Math.max(2, Math.round(HU * H * r));
     c.style.width = (WU * H).toFixed(1) + 'px'; c.style.height = (HU * H).toFixed(1) + 'px'; c.style.transform = 'translate(' + (X0 * H).toFixed(1) + 'px,' + (Y0 * H).toFixed(1) + 'px)';
-    const g = c.getContext('2d')!; g.scale(c.width / WU, c.height / HU);
+    const g = c.getContext('2d', CPU2D)!; g.scale(c.width / WU, c.height / HU);
     const pool = (y: number, ry: number, a: number) => { g.save(); g.translate(WU / 2, y); g.scale(1, ry / rx); const rg = g.createRadialGradient(0, 0, 0, 0, 0, rx); rg.addColorStop(0, 'rgba(6,3,1,' + a + ')'); rg.addColorStop(0.55, 'rgba(6,3,1,' + (a * 0.55).toFixed(3) + ')'); rg.addColorStop(1, 'rgba(6,3,1,0)'); g.fillStyle = rg; g.fillRect(-rx, -rx, rx * 2, rx * 2); g.restore(); };
     pool(0.3, 0.2, 0.6); pool(0.27, 0.09, 0.35);
     return c;
@@ -315,12 +317,12 @@ export class Cast {
     const c = document.createElement('canvas'); c.width = Math.max(2, Math.round(WU * H * r)); c.height = Math.max(2, Math.round(HU * H * r));
     c.style.width = (WU * H).toFixed(1) + 'px'; c.style.height = (HU * H).toFixed(1) + 'px';
     c.style.transform = 'translate(' + (X0 * H).toFixed(1) + 'px,' + (Y0 * H).toFixed(1) + 'px)';
-    const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d')!;
+    const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const g = t.getContext('2d', CPU2D)!;
     const put = (m: HTMLCanvasElement, x: number, y: number, s: number) => g.drawImage(m, (x - X0 + dx) * H * r, (y - Y0 + dy) * H * r, m.width / dpr * s * r, m.height / dpr * s * r);
     for (const f of fs) { const [b, a, u, h] = f.cv.map(p => p[1]); put(b, f.x, f.y, f.s); put(h, f.x, f.y, f.s); put(pose === 'up' ? u : a, f.x, f.y, f.s); }
     for (const [m, x, y] of mics) put(m, x, y, 1);
     g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(8,3,1,0.62)'; g.fillRect(0, 0, t.width, t.height);
-    const cg = c.getContext('2d')!; const bl = Math.max(1, 0.018 * H * r);
+    const cg = c.getContext('2d', CPU2D)!; const bl = Math.max(1, 0.018 * H * r);
     cg.filter = 'blur(' + bl.toFixed(1) + 'px)'; cg.drawImage(t, 0, 0); cg.filter = 'none';   // (a browser without canvas filters draws it sharp)
     return c;
   }
