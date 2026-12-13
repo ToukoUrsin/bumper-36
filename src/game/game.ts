@@ -378,7 +378,7 @@ const CATCH_AT = 16, CATCH_HOLD = 12;
 export const FORGIVE_SECS = 60, FORGIVE_ZONE = 0.05;
 /** round F: the first show's set pieces (Game.setPieceTick): the dared red stays forgiving SET_SECS s on the air, the next dare FIRST_DARE_NEXT s after a story,
  *  the SIREN lights the multiball at FIRE_AT s on the air at the latest, and the director rings it himself FIRE_LEAD s before the closing if no multiball ran */
-const SET_SECS = 150, FIRST_DARE_NEXT = 8, FIRE_AT = 70, FIRE_LEAD = 25;
+const SET_SECS = 150, FIRST_DARE_NEXT = 8, FIRE_AT = 70, FIRE_LEAD = 25, SET_GRACE = 12;   // SET_GRACE: a dared red (or the lit SIREN) is the player's own shot for its first 12 s, forgiving after
 /** integration v2-17 (judge-eye, a screenshot player, never flipped a ball the mark held still: 0 stories in a Lost Mine first show): a ball the mark holds lit
  *  MARK_KICK s with no flip (the rehearsal cowbell, or the catch) is flipped by the director, onto the red; never a CLEAN SHOT. A first show's rehearsal
  *  is cut to the air at REH_MAX s on the station clock (the S key's skip) */
@@ -1292,27 +1292,29 @@ export class Game {
   private forgiveZoneTick() {
     if (!this.forgiveOn()) return; const c = this.active; if (!c || c.done || c.st.pre || c.st.demo || !c.armed.length) return;
     for (const prop of c.armed) { const o = this.objOfProp(prop); const p = o && this.ringPos(o.id); if (!o || !p) continue;
-      if (this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < FORGIVE_ZONE)) { this.forgiveZoneHits++; this.onObject(o.id, this.shotClean && this.flipSlow && this.onLine(o.id) ? 'aim' : 'zone'); return; } }
+      if (this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < FORGIVE_ZONE)) { this.forgiveZoneHits++; this.zoneHit(o.id); return; } }
   }
   /** round F: the set pieces' forgiving zone (setForgiveOn): the dared red while a cue is lit, the lit SIREN at any time */
   private setZoneTick() {
     if (!this.setPieces || !this.firstShow || this.forgiveOn() || this.gt - this.setZoneT < 1) return; const c = this.active;
     for (const prop of [this.dareProp, 'siren']) { if (!prop || !this.setForgiveOn(prop)) continue; if (prop === this.dareProp && (!c || c.done || c.st.pre || c.st.demo || !c.armed.includes(prop))) continue;
       const o = this.objOfProp(prop); const p = o && (prop === 'siren' ? this.objPos(o.id) : this.ringPos(o.id)); if (!o || !p) continue;
-      if (this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < FORGIVE_ZONE)) { this.setZoneT = this.gt; this.setForgiven++; this.onObject(o.id, this.shotClean && this.flipSlow && this.onLine(o.id) ? 'aim' : 'zone'); return; } }
+      if (this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < FORGIVE_ZONE)) { this.setZoneT = this.gt; this.setForgiven++; this.zoneHit(o.id); return; } }
   }
   private setZoneT = -9;
   forgiveZoneHits = 0;
   /** round F: in an episode's first show, for SET_SECS s on the air, the dared red (and the SIREN once the multiball is lit) keep the forgiving
-   *  minute's rule after the first story: any hit, or a ball rolling within FORGIVE_ZONE m of its face, puts it on the air (setPieces off: v2-20's rules) */
+   *  minute's rule after the first story, SET_GRACE s after it lights: any hit, or a ball rolling within FORGIVE_ZONE m of its face, puts it on the air (setPieces off: v2-20's rules) */
   setPieces = true; setForgiven = 0; fireDrill = false;
-  setForgiveOn(prop: string) { return this.setPieces && this.firstShow && this.live && !this.closing && !this.multiball && !this.everyLine && this.airT0 >= 0 && this.gt - this.airT0 < SET_SECS && (prop === this.dareProp || (prop === 'siren' && this.mbLit)); }
+  setForgiveOn(prop: string) { return this.setPieces && this.firstShow && this.live && !this.closing && !this.multiball && !this.everyLine && this.airT0 >= 0 && this.gt - this.airT0 < SET_SECS && ((prop === this.dareProp && this.gt - this.dareT0 >= SET_GRACE) || (prop === 'siren' && this.mbLit && this.fireLitT >= 0 && this.gt - this.fireLitT >= SET_GRACE)); }
+  /** round F: when setPieceTick lit the SIREN (its forgiving rule waits SET_GRACE s, so the player's own shot gets the first go) */
+  fireLitT = -1;
   /** round F: the first show's set pieces, every frame on the air: with the horse and the storm on (or FIRE_AT s on the air) the SIREN lights the fire truck
    *  multiball; if no multiball has run FIRE_LEAD s before the station clock's closing, the director rings the siren himself (the fire drill) */
   private setPieceTick() {
     if (!this.setPieces || !this.firstShow || this.everyLine || !this.live || this.closing || this.over || this.wizard || this.endedEarly || this.timeCut || this.multiball || this.multiUsed || this.airT0 < 0) return;
-    const onAir = this.gt - this.airT0;
-    if (!this.mbLit && ((this.flags.has('horse') && this.flags.has('storm')) || onAir >= FIRE_AT)) { this.mbLit = true; this.ev('MULTIBALL IS LIT', 'Shoot the flashing SIREN: the fire brigade joins the show', 'good'); this.status(); }
+    const onAir = this.gt - this.airT0; if (this.mbLit && this.fireLitT < 0) this.fireLitT = this.gt;
+    if (!this.mbLit && ((this.flags.has('horse') && this.flags.has('storm')) || onAir >= FIRE_AT)) { this.mbLit = true; this.fireLitT = this.gt; this.ev('MULTIBALL IS LIT', 'Shoot the flashing SIREN: the fire brigade joins the show', 'good'); this.status(); }
     if (!this.fireDrill && this.ballInPlay() && this.showClock() >= FIRST_SHOW_SECS - this.closeSecs() - FIRE_LEAD) {
       this.fireDrill = true; this.ev('FIRE ON THE RIDGE', 'The director rings the siren himself: fire truck multiball', 'chaos'); void this.audio.play('audio/sfx/siren.mp3', 'onair', { gain: 0.6 }); this.flash.set('arrow:t_siren', 2); this.comeTrue('fire', 'SIREN'); }
   }
@@ -1323,8 +1325,12 @@ export class Game {
     if (!this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < this.dareZone)) return;
     this.zoneSimT = this.flipSimT; this.zoneT = this.gt; this.zoneId = o.id; this.dareZoneHits++;
     // round F (u17: the player's own aimed shot never counted in the first minute): a held ball flipped with nothing on the way that is heading onto the red's face is the player's own shot, ring or not
-    const own = this.onLine(o.id) && this.shotClean && this.flipSlow; this.dareAimSimT = this.flipSimT; this.flipLast = true; this.shotClean = true; this.onObject(o.id, own ? 'aim' : 'zone');
+    const own = this.ownFlip(o.id); this.dareAimSimT = this.flipSimT; this.flipLast = true; this.shotClean = true; this.onObject(o.id, own ? 'aim' : 'zone');
   }
+  /** round F: the last touch was the player's flip of a held ball (no bumper, sling or toy since, no guide or catch), inside SHOT_SECS, and the ball is on line for the red */
+  private ownFlip(id: string) { return this.flipSlow && !this.touched && this.gt - this.flipShotT < SHOT_SECS && this.helpSimT !== this.flipSimT && this.onLine(id); }
+  /** a zone (the forgiving minute's, the set pieces') reached by the ball: the player's own aimed shot when it is one (ownFlip), else a forgiven hit */
+  private zoneHit(id: string) { if (this.ownFlip(id)) { this.shotClean = true; this.onObject(id, 'aim'); } else this.onObject(id, 'zone'); }
   /** round F: a live ball whose straight path from here meets the red's face (its centre within the face's half width plus the ball's radius of the line) */
   private onLine(id: string) {
     const p = this.objPos(id); if (!p) return false; const R = this.sim.table.ballR;
