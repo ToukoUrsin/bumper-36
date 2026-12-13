@@ -1,3 +1,5 @@
+// round H: the call lamp (the callout in html.quiet: a lit roundel and the called target's one word, #callout .cw) is the third sanctioned element: one
+// word, A-Z only; while it is up the plaque word (.qk) steps aside. Each sample also checks the lamp stays above the flippers (table y 0.2) and inside the window.
 // round G (u18): the rule is now "one word on the table while the ball is live": the called target's name cut to one word (#plq span.qk) and the
 // first show's HOLD lamp by the flipper (#holdlamp: HOLD / LET GO / FLIP and the key) are the only letters allowed; anything else fails, and so does a qk name of more than one word.
 // round C (v2-18): proves "nothing to read while the ball is live". While html.quiet is set (on the air, a ball in play) every visible text
@@ -12,20 +14,22 @@ const srv = http.createServer((req, res) => { const u = decodeURIComponent(req.u
 await new Promise(r => srv.listen(0, r)); const port = srv.address().port;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const R = { errors: [], console: [], sizes: {} }; const Q = { samples: 0, quiet: 0, bad: 0, label: 0, lamp: 0, labels: {}, worst: null };
+const R = { errors: [], console: [], sizes: {} }; const Q = { samples: 0, quiet: 0, bad: 0, label: 0, lamp: 0, call: 0, callLow: 0, callOff: 0, callWords: {}, labels: {}, worst: null, callBox: null };
 async function words(page) {
   return page.evaluate(() => {
     const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false;
       let op = 1; for (let x = e; x && x.nodeType === 1; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden') return false; op *= +cs.opacity; } return op > 0.1; };
-    const out = [], label = [], lamp = []; const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const out = [], label = [], lamp = [], call = []; const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = tw.nextNode());) { const t = (n.textContent || '').trim(); if (!/[A-Za-z]/.test(t)) continue; const e = n.parentElement; if (!e || e.closest('script,style') || !vis(e)) continue;
-      if (e.matches('#plq > span.qk') && /^[A-Z]+$/.test(t)) { label.push(t); continue; } if (e.closest('#holdlamp')) { lamp.push(t); continue; } out.push((e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + (e.className || '')) + ': ' + t.slice(0, 40)); }
+      if (e.matches('#plq > span.qk') && /^[A-Z]+$/.test(t)) { label.push(t); continue; } if (e.closest('#holdlamp')) { lamp.push(t); continue; } if (e.matches('#callout > b.cw') && /^[A-Z]+$/.test(t)) { call.push(t); continue; } out.push((e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + (e.className || '')) + ': ' + t.slice(0, 40)); }
     const cl = document.documentElement.classList; const reel = document.querySelectorAll('#num .reel i').length;
-    return { quiet: cl.contains('quiet'), up: cl.contains('ballup'), live: !!window.__b36.game?.live, words: out, label, lamp, reel };
+    // the call lamp's box: above the flippers' pivots (table y 0.2) and inside the window
+    let cbox = null; const co = document.getElementById('callout'); if (co && call.length) { const r = co.getBoundingClientRect(), fy = window.__b36.view.screenOf(0, 0.2, 0).y; cbox = { x0: Math.round(r.left), y0: Math.round(r.top), x1: Math.round(r.right), y1: Math.round(r.bottom), fy: Math.round(fy), low: r.bottom > fy + 1, off: r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 }; }
+    return { quiet: cl.contains('quiet'), up: cl.contains('ballup'), live: !!window.__b36.game?.live, words: out, label, lamp, call, cbox, reel };
   });
 }
 async function sample(page, tag, secs, every = 250) { const t0 = Date.now(); let n = 0; while (Date.now() - t0 < secs * 1000) { const w = await words(page); Q.samples++; n++;
-    if (w.quiet) { Q.quiet++; if (w.label.length) { Q.label++; for (const l of w.label) Q.labels[l] = (Q.labels[l] || 0) + 1; } if (w.lamp.length) Q.lamp++; if (w.words.length) { Q.bad++; if (!Q.worst || w.words.length > Q.worst.words.length) { Q.worst = { tag, ...w }; await page.screenshot({ path: OUT + '/bad-' + tag + '.png' }); } } }
+    if (w.quiet) { Q.quiet++; if (w.label.length) { Q.label++; for (const l of w.label) Q.labels[l] = (Q.labels[l] || 0) + 1; } if (w.lamp.length) Q.lamp++; if (w.call.length) { Q.call++; if (!Q['shot' + tag]) { Q['shot' + tag] = 1; await page.screenshot({ path: OUT + '/call-' + tag + '-' + w.call[0] + '.png' }); } for (const l of w.call) Q.callWords[l] = (Q.callWords[l] || 0) + 1; Q.callBox ||= w.cbox; if (w.cbox?.low) { Q.callLow++; if (Q.callLow === 1) await page.screenshot({ path: OUT + '/calllow-' + tag + '.png' }); } if (w.cbox?.off) Q.callOff++; } if (w.words.length) { Q.bad++; if (!Q.worst || w.words.length > Q.worst.words.length) { Q.worst = { tag, ...w }; await page.screenshot({ path: OUT + '/bad-' + tag + '.png' }); } } }
     await sleep(every); } return n; }
 const waitQuiet = (page, ms = 30000) => page.waitForFunction(() => document.documentElement.classList.contains('quiet'), null, { timeout: ms }).then(() => true).catch(() => false);
 for (const [w, h] of PARTS.split(',').map(s => s.split('x').map(Number))) {
@@ -37,6 +41,8 @@ for (const [w, h] of PARTS.split(',').map(s => s.split('x').map(Number))) {
   const tGo = Date.now(); await page.keyboard.press('Space');
   await page.waitForFunction(() => window.__b36.game?.started, null, { timeout: 20000 }).catch(() => {});
   await page.evaluate(() => { window.__b36.game.bot = true; });
+  // round H: the rehearsal with the caption row up (two lines on the apron), for the eye
+  await page.waitForFunction(() => { const e = document.getElementById('apline'); return e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden'; }, null, { timeout: 12000 }).then(async () => { await sleep(600); await page.screenshot({ path: OUT + '/reh-' + tag + '.png' }); S.apline = await page.evaluate(() => { const e = document.getElementById('apline'), r = e.getBoundingClientRect(); return { cls: e.className, r: [r.left, r.top, r.width, r.height].map(Math.round), fs: getComputedStyle(e).fontSize, text: e.textContent.slice(0, 80) }; }); }).catch(() => { S.apline = 'none seen'; });
   // the rehearsal's length on the wall clock (Space to ON THE AIR)
   await page.waitForFunction(() => window.__b36.game?.live, null, { timeout: 50000 }).catch(() => {}); await page.evaluate(() => { if (!window.__b36.game.live) window.__b36.game.skipRehearsal(); });
   await page.waitForFunction(() => window.__b36.game?.live, null, { timeout: 20000 }).catch(() => {}); S.rehearsalWall = +((Date.now() - tGo) / 1000).toFixed(1);
@@ -67,8 +73,10 @@ for (const [w, h] of PARTS.split(',').map(s => s.split('x').map(Number))) {
     await sleep(2600); await page.screenshot({ path: OUT + '/paper-' + tag + '.png' });
     S.final = await page.evaluate(() => window.__b36.game.finalLog); S.state = await page.evaluate(() => window.__b36.state); S.acts = await page.evaluate(() => (window.__acts || []).map(a => a[0] + ':' + a[2]));
   }
+  S.softHz = await page.evaluate(() => [window.__softHz, ...(window.__softHzLog || [])]);
   console.log('step ' + tag + ' ' + JSON.stringify(S)); await page.close();
 }
 console.log('RESULT ' + JSON.stringify(R.sizes));
-console.log('QUIET ' + (Q.quiet && !Q.bad ? 'OK' : 'FAIL') + ' ' + JSON.stringify(Q));
-console.log('ERRS', JSON.stringify(R.errors), 'CONSOLE', JSON.stringify(R.console.slice(0, 10))); await browser.close(); srv.close(); process.exit(Q.quiet && !Q.bad ? 0 : 1);
+const qok = Q.quiet && !Q.bad && !Q.callLow && !Q.callOff;
+console.log('QUIET ' + (qok ? 'OK' : 'FAIL') + ' ' + JSON.stringify(Q));
+console.log('ERRS', JSON.stringify(R.errors), 'CONSOLE', JSON.stringify(R.console.slice(0, 10))); await browser.close(); srv.close(); process.exit(qok ? 0 : 1);

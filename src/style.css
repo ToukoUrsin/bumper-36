@@ -883,3 +883,25 @@ html.softgl .onair.lit, html.softgl .onair.blaze, html.softgl #onair.mom, html.s
 html.band:not(.portrait) #tCol { margin-top: 7px; gap: 3px; } html.band:not(.portrait) #tCol .nx { font-size: 12px; } html.band:not(.portrait) #tCol .ec { width: 20px; height: 20px; line-height: 17px; }
 @media (max-height: 600px) { #tCol .nx { display: none; } }
 .paper .galh { font-size: .8em; letter-spacing: .12em; margin-top: 6px; color: #3a2a14; text-align: center; }
+
+/* ---- round H (judges of v2-22: the call readable while watching the ball). With the ball live (html.quiet) the callout is the call lamp: a big
+   lit roundel with the called prop's icon and its one word in big type beside it, by the lit target (scene.ts placeCallout's side solver keeps it
+   off the flippers and the lower playfield). Gold for the cue, red for a red temptation, green the moment it goes on the air. It moves by
+   transform and changes only with the call (software GL: unblurred rings, no pulse) ---- */
+#callout .cw { display: none; }
+html.quiet #callout { font-size: clamp(22px, min(4.2vh, 6.4vw), 46px); gap: .32em; }
+html.quiet #callout .co-t { display: none; }
+html.quiet #callout canvas { width: 1.9em; height: 1.9em; border-radius: 50%; background: #fff3d0; box-shadow: 0 0 0 .1em #ffd45e, 0 0 .45em .14em rgba(255,196,70,.95), 0 0 1.1em .22em rgba(255,150,40,.5); }
+html.quiet #callout .cw { display: block; font-family: 'Limelight', serif; font-weight: 400; font-size: 1em; line-height: 1; letter-spacing: .05em; color: #ffe9a8; padding: .12em .34em .08em; border-radius: .28em; background: rgba(16,10,4,.84); border: 2px solid #ffd45e; text-shadow: 0 0 .35em rgba(255,190,80,.9); }
+html.quiet #callout.red canvas { box-shadow: 0 0 0 .1em #ff5a3c, 0 0 .45em .14em rgba(255,80,50,.95), 0 0 1.1em .22em rgba(255,40,20,.5); }
+html.quiet #callout.red .cw { color: #ffd6c8; border-color: #ff6a48; text-shadow: 0 0 .35em rgba(255,80,50,.9); }
+html.quiet #callout.red::after { border-top-color: #ff6a48; } html.quiet #callout.red.up::after { border-top-color: transparent; border-bottom-color: #ff6a48; }
+html.quiet #callout.red.sl::after { border-top-color: transparent; border-left-color: #ff6a48; } html.quiet #callout.red.sr::after { border-top-color: transparent; border-right-color: #ff6a48; }
+html.quiet #callout.ok canvas { box-shadow: 0 0 0 .1em #8ff0a8, 0 0 .5em .16em rgba(120,255,160,.9); } html.quiet #callout.ok .cw { color: #eaffef; border-color: #8ff0a8; }
+html.softgl.quiet #callout canvas { box-shadow: 0 0 0 .1em #ffd45e, 0 0 0 .24em rgba(255,196,70,.4) !important; }
+html.softgl.quiet #callout.red canvas { box-shadow: 0 0 0 .1em #ff5a3c, 0 0 0 .24em rgba(255,80,50,.4) !important; }
+html.softgl.quiet #callout.ok canvas { box-shadow: 0 0 0 .1em #8ff0a8, 0 0 0 .24em rgba(120,255,160,.4) !important; }
+html.portrait.quiet #callout { font-size: clamp(18px, 5.6vw, 30px); }
+/* round H: the caption row on the apron, two lines tall with bigger type (main.ts apronRect, apron.ts ApronLine: r.n 2) */
+#apline.two { align-items: center; }
+#apline.two span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.04; overflow: hidden; }

@@ -32,7 +32,13 @@ const measure = page => page.evaluate(() => {
   // (round 18) every plate inside the playfield: between the side walls' inner faces at its own row, never over a rail
   for (const p of plates) if (p.L) { const E = 0.231, e0 = V.screenOf(-E, p.L.y, 0.001).x, e1 = V.screenOf(E, p.L.y, 0.001).x; if (p.r.x0 < e0 - 1.5 || p.r.x1 > e1 + 1.5) bad.push(p.name + ' off the playfield ' + Math.round(Math.min(p.r.x0 - e0, e1 - p.r.x1))); }
   const fs = pl.filter(vis).map(e => parseFloat(getComputedStyle(e).fontSize));
-  return { n: plates.length, dropped: window.__b36.view.plqOv, minFs: Math.min(...fs), bad };
+  // round H: the call lamp (the callout while the ball is live, html.quiet): inside the window, above the flippers (table y 0.2), and no plate shows its name beside it
+  let call = null; const co = document.getElementById('callout');
+  if (co && document.documentElement.classList.contains('quiet') && !co.classList.contains('hidden') && getComputedStyle(co).display !== 'none') { const r = co.getBoundingClientRect(), fy = V.screenOf(0, 0.2, 0).y, w = co.querySelector('.cw')?.textContent || '';
+    call = { w, r: [r.left, r.top, r.right, r.bottom].map(Math.round), fy: Math.round(fy) };
+    if (r.bottom > fy + 1) bad.push('call lamp ' + w + ' over the flippers'); if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) bad.push('call lamp ' + w + ' off the window');
+    if (!/^[A-Z]+$/.test(w)) bad.push('call lamp word "' + w + '"'); if (pl.some(e => vis(e) && getComputedStyle(e).visibility !== 'hidden')) bad.push('a plate name beside the call lamp'); }
+  return { n: plates.length, dropped: window.__b36.view.plqOv, minFs: Math.min(...fs), call, bad };
 });
 let total = 0; R.ov = {};
 for (const ep of ['ep1', 'ep2', 'ep3']) for (const sz of parts) { const [w, h] = sz.split('x').map(Number);

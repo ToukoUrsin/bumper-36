@@ -489,11 +489,13 @@ function apronRect(): ApronRect | null {
   // the line on the air gets one row above it, in the dead space under the flipper tips and the centre post (table y 0.096,
   // only a draining ball passes there); short of room the card steps down for it, never below a 30 px card
   const dr = view.screenOf(0, 0.096, 0).y + 1, hL1 = Math.round(Math.max(13, Math.min(24, innerHeight * 0.02)) * 1.42);
-  let hL = hL1 * 2, y = top - 3 - hL; if (y < dr && bot - top - (dr - y) < 30) { hL = hL1; y = top - 3 - hL; }
+  // (round H: up to two lines tall where the card below keeps 75% of its height, never under 30 px; between one and two lines' height it is one line in bigger type)
+  const cardMin = Math.max(30, Math.round(Math.min(bot - top, 110) * 0.75)), hL = Math.max(hL1, Math.min(hL1 * 2, Math.round(bot - cardMin - 3 - dr)));
+  let y = top - 3 - hL;
   if (y < dr) { const push = dr - y; if (bot - top - push < 30) return r; y = dr; r.y += push; r.h = Math.min(bot - r.y, 110); }
   // between the table's left wall and the plunger lane's inner wall: never over the ball waiting in the lane
   const lx = view.screenOf(-0.232, 0.08, 0).x, rx = view.screenOf(0.229, 0.08, 0).x;
-  apLineR = { x: lx, y, w: rx - lx, h: hL, n: hL > hL1 ? 2 : 1 };
+  apLineR = { x: lx, y, w: rx - lx, h: hL, n: hL >= hL1 * 1.8 ? 2 : 1 };
   return r;
 }
 let ballUp = false; let quietOn = false; let nagAnim: Animation | null = null; let launchEl: HTMLElement | null = null; let skipEl: HTMLElement | null = null; let launchKey = ''; let skipKey = ''; let skillKey = '-';
@@ -611,12 +613,12 @@ function attractDemo(dt: number) {
 // for the rest of each 100 ms period, the 67-100 ms frames). The game, the DOM and the table move together at most SOFT_HZ times a second; the
 // animation frames between them do nothing, so the compositor has nothing to redraw. The sim catches up in the next one (inputs land at once)
 // round H (judges: 40 pictures a second at 1366 where the host could do 60): the rate adapts (softHzAdapt). It starts at 40, tries 60 for 2 s after 3 s of play
-// and keeps it while the drawn frames hold (p90 interval <= 22 ms, under 8% of them over 40 ms, per 2 s window); a window that fails drops to 40 (the pacing
-// above), and 60 is tried again after 15 s (30, then 60 s after each failed try). ?hz= fixes the rate; the test build shows it as window.__softHz
+// and keeps it while the drawn frames hold (p90 interval <= 22 ms, at most 8% of them over 40 ms, per 2 s window); a window that fails drops to 40 (the pacing
+// above), and 60 is tried again after 15 s (30, then 60 s while each try holds under 10 s). ?hz= fixes the rate; the test build shows it as window.__softHz
 const HZ_Q = Number(q.get('hz')) || 0; let SOFT_HZ = HZ_Q || 40; let paceAcc = 1, paceLast = 0; const NO_BALLS: unknown[] = [], NO_FLIP: number[] = [];
-const hzA = { last: 0, t0: 0, iv: [] as number[], trial: false, retry: 0, back: 15000 };
+const hzA = { last: 0, t0: 0, iv: [] as number[], trial: false, retry: 0, back: 15000, since: 0 };
 function softHzSet(hz: number, now: number, why: string) {
-  SOFT_HZ = hz; paceAcc = 1; paceLast = now; hzA.iv.length = 0; hzA.t0 = now;
+  SOFT_HZ = hz; paceAcc = 1; paceLast = now; hzA.iv.length = 0; hzA.t0 = now; if (hz >= 59) hzA.since = now;
   // (never paced and half rate at once: 20 pictures a second, round E)
   if (hz < 59 && halfRate && !q.has('half')) { halfRate = false; halfDone = true; view.setRenderEvery(1); }
   if (TEST) { (window as any).__softHz = hz; ((window as any).__softHzLog ||= []).push(Math.round(now) + ' ' + hz + ' ' + why); }
@@ -629,8 +631,9 @@ function softHzAdapt(now: number) {
   if (SOFT_HZ < 59) { if (now >= hzA.retry) { hzA.trial = true; softHzSet(60, now, 'try'); } return; }
   hzA.iv.push(dt); if (now - hzA.t0 < 2000 || hzA.iv.length < 20) return;
   const s = hzA.iv.slice().sort((a, b) => a - b), p90 = s[Math.floor(s.length * 0.9)], long = s.filter(x => x > 40).length / s.length;
-  if (p90 > 22 || long > 0.08) { hzA.retry = now + hzA.back; hzA.back = Math.min(60000, hzA.back * 2); hzA.trial = false; softHzSet(40, now, 'p90 ' + p90.toFixed(1) + ' long ' + long.toFixed(2)); }
-  else { if (hzA.trial) { hzA.trial = false; hzA.back = 15000; if (TEST) ((window as any).__softHzLog ||= []).push(Math.round(now) + ' 60 kept p90 ' + p90.toFixed(1)); } hzA.iv.length = 0; hzA.t0 = now; }
+  // (60 that held under 10 s counts as a failed try: the next one waits twice as long; 60 that held longer starts the waits over at 15 s)
+  if (p90 > 22 || long > 0.08) { if (now - hzA.since >= 10000) hzA.back = 15000; hzA.retry = now + hzA.back; hzA.back = Math.min(60000, hzA.back * 2); hzA.trial = false; softHzSet(40, now, 'p90 ' + p90.toFixed(1) + ' long ' + long.toFixed(2)); }
+  else { if (hzA.trial) { hzA.trial = false; if (TEST) ((window as any).__softHzLog ||= []).push(Math.round(now) + ' 60 kept p90 ' + p90.toFixed(1)); } hzA.iv.length = 0; hzA.t0 = now; }
 }
 if (TEST) (window as any).__softHz = SOFT_HZ;
 function frame(now: number) {

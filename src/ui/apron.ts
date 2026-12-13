@@ -80,7 +80,7 @@ export class ApronLine {
     if (this.fl) {
       const rw = this.rw && Math.abs(r.w - this.rw) < 6 ? this.rw : (this.rw = Math.round(r.w)), t = this.fl.text;
       const pos = 'translate(' + Math.round(r.x + (r.w - rw) / 2) + 'px,' + Math.round(r.y) + 'px)'; if (pos !== this.pos) { this.pos = pos; this.el.style.transform = pos; }
-      const k = 'fl|' + rw + '|' + t;
+      const k = 'fl|' + rw + '|' + Math.round(r.h) + '|' + t;
       if (k !== this.key) { this.key = k; this.pageKey = ''; const fs = Math.min(r.h / ((r.n ?? 1) > 1 ? 1.75 : 1.3), (rw - r.h) / (t.length * 0.62 + 1));
         Object.assign(this.el.style, { display: 'flex', width: rw + 'px', height: r.h + 'px', fontSize: fs.toFixed(1) + 'px', opacity: '' });
         this.el.className = 'story ' + this.fl.kind + ((r.n ?? 1) > 1 ? ' two' : ''); this.who.textContent = ''; this.txt.textContent = t; if (!this.shown) document.documentElement.classList.add('apl'); this.shown = true; }
