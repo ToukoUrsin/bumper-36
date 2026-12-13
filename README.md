@@ -17,12 +17,12 @@
 - **Keys:** flippers Z and / (or Shift, ← →, mouse buttons), plunger Space, nudge X C, pause P or Esc, mute N. Touch: tap the left or right half, hold the bottom right corner to launch.
 
 <!-- numbers: measured by tools/make-numbers.mjs (numbers.json), written here by tools/make-docs.mjs -->
+- **19 ms** from each spoken word to its lit caption word (median over 2,158 words, checked against a separate ElevenLabs Scribe transcript of the same recordings), using the ElevenLabs character timestamps of each line; the same words spaced evenly over each clip would be 206 ms off. The same timestamps move the tin figures' mouths.
 - **308 recorded lines** of cast, 96 of them heard only if you set something loose (covers and alternate takes).
-- **610 ms** (median; 712 ms at the 95th percentile) from your shot to the first sound of the cast covering it, measured on 128 wrong hits in headless Chromium with real audio decoding and Web Audio playback (`tools/cover-browser.mjs`, software GL on a 4-vCPU cloud machine). By design the wrong sound plays alone first, for 0.55 s or its length if shorter; past that pause, playback adds 56 ms (median; 116 ms at the 95th percentile), the breath at the start of the recording included. The baseline: in this entry's first version, the same kind of line generated live with ElevenLabs' fastest streaming voice took 272.8 ms on average (217 ms median, 30 lines) to its first audible sound, measured from a server (`script/dead_air_baseline.json`). That is a lower bound (no browser decode, no network hop to the player, the line already written), and a live line would add it on top of the same pause.
 <!-- /numbers -->
 
 <!-- perf: numbers.json "perf", measured by tools/perfnums.mjs, written here by tools/make-docs.mjs -->
-On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws at a median of 30 pictures a second in play (10 for the slowest tenth), 20 in multiball; slower machines switch to a LITE picture (fewer pixels), before play when the title already draws slowly.
+On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws 18.2 pictures a second on average in play (median 20, 10 for the slowest tenth), 18.1 on the air with a ball in play (median 30, slowest tenth 10) and 10.6 in multiball (median 12). The picture is chosen on the title (a machine whose title already draws slowly gets fewer effects) and never changes during a show.
 <!-- /perf -->
 
 The full rules, the controls and both rule sheets are in [docs/rules.md](docs/rules.md); every measured number is in [docs/numbers.md](docs/numbers.md) (from [numbers.json](numbers.json), written by `tools/make-numbers.mjs`).
