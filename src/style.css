@@ -837,6 +837,8 @@ html.quiet #apcue { display: none !important; }
 html.quiet #banner, html.quiet #castcap, html.quiet #apline, html.quiet #storym, html.quiet #rehskip, html.quiet #launch, html.quiet #callout .co-t, html.quiet #apcue > b,
 html.quiet #cast .sign, html.quiet #tapz, html.quiet #edgemk, html.quiet #plq > span { visibility: hidden !important; }
 html.quiet #callout { padding: 0; background: none; border: 0; box-shadow: none; }
+/* round G (u18): with the ball live the called target keeps one word of its name on the table (main.ts / scene.ts placePlaques: .qk) */
+html.quiet #plq > span.qk { visibility: visible !important; }
 /* the score reel: seven cream drums that roll to each digit (transform only) */
 #num .reel { display: inline-flex; gap: .05em; padding: .05em .07em; background: #120a05; border: 1px solid rgba(226,189,107,.75); border-radius: .1em; box-shadow: inset 0 0 .18em #000, 0 0 .25em rgba(255,190,80,.25); line-height: 1; vertical-align: middle; }
 #num .reel i { display: block; width: .64em; height: 1em; overflow: hidden; border-radius: .05em; background: linear-gradient(180deg, #5a4a36 0%, #e9ddbe 20%, #fff8e6 50%, #e9ddbe 80%, #5a4a36 100%); font-style: normal; }

@@ -57,6 +57,23 @@ const HUD_CSS = `
 #callout i { font-size: .5em; letter-spacing: .12em; }
 .stat { font-size: calc(17px * var(--ts)); } .stat .mode { font-size: 1.12em; } .stat .plg { font-size: 1.3em; }
 @media (prefers-reduced-motion: reduce) { #launch b, #launch .lm em.on { animation: none; } }
+/* round G (u18: teach the catch): the HOLD lamp by the flipper the ball came to, with that flipper's key; HELD: let go, then flip at the ring; FLIP when it rolls */
+#holdlamp { position: fixed; left: 0; top: 0; z-index: 4; display: none; pointer-events: none; transform: translate(-50%, -100%); text-align: center; box-sizing: border-box; padding: .22em .5em .3em; background: rgba(40,8,4,.9); border: 3px solid #ffb43a; border-radius: 12px; color: #fff3d0; font-family: 'Limelight', serif; line-height: 1; white-space: nowrap; box-shadow: 0 0 22px rgba(255,150,40,.6); }
+#holdlamp b { display: inline-block; font-weight: 400; letter-spacing: .08em; text-shadow: 0 0 12px rgba(255,180,60,.9); vertical-align: middle; }
+#holdlamp kbd { display: inline-block; vertical-align: middle; margin-left: .3em; min-width: 1.1em; padding: .04em .18em; border: 3px solid #ffd45e; border-radius: 6px; background: #fff3d0; color: #2a1206; font-family: 'Courier Prime', monospace; font-weight: 700; }
+#holdlamp i { display: block; font-style: normal; font-family: 'Courier Prime', monospace; font-weight: 700; font-size: .36em; letter-spacing: .08em; color: #ffd9a0; margin-top: .3em; }
+#holdlamp.hold { animation: cuepulse .7s infinite; } #holdlamp.held { border-color: #ff5a3c; } #holdlamp.roll { border-color: #7fe6d6; opacity: .85; } #holdlamp.flip { border-color: #7fe6d6; background: rgba(8,64,54,.94); animation: cuepulse .3s infinite; }
+#holdlamp.small { font-size: 18px !important; } #holdlamp.small i { display: none; }
+html.softgl #holdlamp { box-shadow: none; } html.softgl #holdlamp b { text-shadow: none; }
+@media (prefers-reduced-motion: reduce) { #holdlamp.hold, #holdlamp.flip { animation: none; } }
+/* round G (u18: at 390 px the paper's buttons fell off the bottom): the card scrolls inside the window and its button row stays pinned at its foot */
+.paper { max-height: calc(100dvh - 12px); box-sizing: border-box; }
+.paper .pbtn { position: sticky; bottom: 0; z-index: 2; flex-wrap: wrap; gap: 6px 10px; padding: 6px 0 4px; background: #ece1c5; border-top: 1px solid rgba(27,22,15,.35); }
+.paper .own { text-align: center; font-weight: 700; letter-spacing: .08em; color: #8a1c12; margin-top: .3em; } .paper .own b { font-family: 'Limelight', serif; font-weight: 400; color: #1b160f; }
+@media (max-width: 560px) { .paper, html:not(.portrait) .paper { width: calc(100vw - 10px); padding: 8px 10px 0; transform: none; font-size: 12.5px; } .paper .cols { grid-template-columns: 1fr; gap: 4px; } .paper .big { border-right: 0; border-bottom: 1px solid #1b160f; padding-bottom: 3px; }
+  .paper .mast { font-size: 7vw; white-space: normal; } .paper .head { font-size: 5.6vw; } .paper .big .v { font-size: 9vw; } .paper .dateline { font-size: 9px; letter-spacing: .04em; } .paper .gcell { font-size: .72em; }
+  .paper .pbtn button { padding: .3em .55em; font-size: 11.5px; letter-spacing: .04em; } .paper .go { font-size: 14px; } }
+@media (max-height: 560px) { .paper .gal { display: none; } .paper .cols { margin: 3px 0; padding: 3px 0; } .paper .facts { line-height: 1.25; } .paper .head { margin: .2em 0 .1em; } }
 `;
 export function buildDom(root: HTMLElement) {
   root.innerHTML = `
@@ -68,6 +85,7 @@ export function buildDom(root: HTMLElement) {
 <div id="callout" class="hidden" aria-hidden="true"><canvas id="coIcon" width="96" height="96"></canvas><span class="co-t"><b id="coText"></b><i id="coSub"></i></span></div>
 <div id="banner" aria-live="polite"></div>
 <div id="launch" aria-hidden="true"><b>${COARSE ? 'HOLD BOTTOM RIGHT' : 'HOLD SPACE'}</b><i>LET GO ON THE GOLD LETTER: SKILL SHOT</i><span class="lm"><u></u>${['A', 'I', 'R'].map(k => '<em data-k="' + k + '" style="left:' + (SKILL_BANDS[k][0] * 100).toFixed(0) + '%;width:' + ((SKILL_BANDS[k][1] - SKILL_BANDS[k][0]) * 100).toFixed(0) + '%">' + k + '</em>').join('')}</span><s>S SKIPS THE REHEARSAL</s></div>
+<div id="holdlamp" aria-hidden="true"><b>HOLD</b><kbd>Z</kbd><i></i></div>
 <div id="rehskip" aria-hidden="true"><b>REHEARSAL</b><span>One practice shot, no score.</span><span class="k">Press <kbd>S</kbd> to skip straight to the show</span></div>
 <style>${HUD_CSS}</style>
 <aside id="bg">
@@ -361,6 +379,7 @@ export class UI implements UIHooks {
 <div class="dateline"><span>${r.date || 'SATURDAY, JUNE 6, 1936'}</span><span>RADIO EDITION</span><span>TWO CENTS</span></div>
 <h2 class="head">${esc(r.head || e.head)}</h2>
 <div class="sub">${esc(r.sub || e.sub)}${r.endedEarly ? ' Station cut to the closing early.' : ''}</div>
+${r.own && r.own.length ? '<div class="own">YOUR SHOT: <b>' + esc(r.own.filter((x, i, a) => a.indexOf(x) === i).join(' \u00b7 ')) + '</b></div>' : ''}
 <div class="cols">
   <div class="big"><div class="k">LISTENERS</div><div class="v">${fmt(r.listeners)}</div><div class="k2">tuned in at sign-off</div></div>
   <div class="facts">
@@ -371,7 +390,7 @@ export class UI implements UIHooks {
     <div>best clean run <b>\u00d7${r.bestCombo}</b> &middot; <b>${r.adlibs}</b> ${pl(r.adlibs, 'ad-lib')}${r.combos ? ' &middot; <b>' + r.combos + '</b> ' + pl(r.combos, 'combo') : ''}${r.skill ? ' &middot; <b>' + r.skill + '</b> skill ' + pl(r.skill, 'shot') : ''}</div>${r.finale?.steps ? '<div>gold run at the close <b>' + r.finale.hits + '</b> of ' + r.finale.steps + '</div>' : ''}${r.finale && r.finale.final != null ? '<div>the director\'s final shot <b>' + (r.finale.final ? 'ON THE MARK' : 'missed') + '</b>' + (r.direct ? ' &middot; <b>' + r.direct + '</b> direct ' + pl(r.direct, 'hit') + ' on the call (double pay)' : '') + '</div>' : ''}${r.dare ? '<div>director\'s dare <b>' + (r.dare.made ? 'MADE' : 'missed') + '</b> &middot; ' + esc(r.dare.short || r.dare.text) + '</div>' : ''}${r.twist ? '<div>twist <b>' + esc(r.twist.name) + '</b> &middot; ' + (r.twist.pts ? '+' + fmt(r.twist.pts) : 'not paid') + '</div>' : ''}
   </div>
 </div>
-<div class="ending">${r.flail ? 'A WEAK SHOW \u00b7 YOU NEVER CAUGHT AND AIMED THE BALL. NEXT TIME HOLD A FLIPPER UP TO CATCH IT, THEN FLIP IT AT THE LIT TARGET' : r.tier === 'good' ? (r.weak ? 'A SHAKY SHOW \u00b7 ' + esc(r.weak.toUpperCase()) + ' \u00b7 ' : 'A GOOD SHOW \u00b7 ') + (r.ending && r.endingsFound.includes(r.ending) ? 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>' : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ' STAYS LOCKED' + (r.tease ? ' \u00b7 NEXT TIME ' + esc(r.tease.toUpperCase()) + ' OPENS IT' : ': ' + esc(r.why || '')) + (r.how ? ' (' + esc(r.how) + ')' : '')) : r.tier === 'flop' ? 'ENDING ' + ENDING_ORDER.length + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(ENDINGS.rough.name) + '</b> \u00b7 ENDING ' + n + ' STAYS LOCKED: ' + (r.why ? esc(r.why + (r.how ? ' (' + r.how + ')' : '')) : !(r.clean + r.wrong) || (r.clean + r.wrong) < 0.5 * (r.clean + r.wrong + r.missed) ? 'answer half the cues' : r.standby ? 'it needs a show with no stand-by ball' : 'it needs three clean cues in a row') : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>'}</div>
+<div class="ending">${r.flail ? 'A WEAK SHOW \u00b7 YOU NEVER CAUGHT AND AIMED THE BALL. NEXT TIME HOLD A FLIPPER UP TO CATCH IT, THEN FLIP IT AT THE LIT TARGET' : r.tier === 'good' && r.verdict === 'weak' ? 'A WEAK SHOW \u00b7 NO CUE ON THE MARK AND NOTHING SET LOOSE BY YOUR OWN SHOT \u00b7 ' + esc((r.weak || '').toUpperCase()) : r.tier === 'good' ? (r.verdict === 'shaky' || (!r.verdict && r.weak) ? 'A SHAKY SHOW \u00b7 ' + esc((r.weak || '').toUpperCase()) + ' \u00b7 ' : 'A GOOD SHOW \u00b7 ') + (r.ending && r.endingsFound.includes(r.ending) ? 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>' : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ' STAYS LOCKED' + (r.tease ? ' \u00b7 NEXT TIME ' + esc(r.tease.toUpperCase()) + ' OPENS IT' : ': ' + esc(r.why || '')) + (r.how ? ' (' + esc(r.how) + ')' : '')) : r.tier === 'flop' ? 'ENDING ' + ENDING_ORDER.length + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(ENDINGS.rough.name) + '</b> \u00b7 ENDING ' + n + ' STAYS LOCKED: ' + (r.why ? esc(r.why + (r.how ? ' (' + r.how + ')' : '')) : !(r.clean + r.wrong) || (r.clean + r.wrong) < 0.5 * (r.clean + r.wrong + r.missed) ? 'answer half the cues' : r.standby ? 'it needs a show with no stand-by ball' : 'it needs three clean cues in a row') : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>'}</div>
 ${(() => { const nx = r.tier === 'good' || r.tier === 'flop' ? null : nextEnding(r.endingsFound); return nx ? '<div class="next">NEXT: <b>ENDING ' + nx.n + '</b> &middot; ' + esc(nx.text) + '</div>' : ''; })()}
 <div class="galh">ENDINGS FOUND <b>${r.endingsFound.filter(k => ENDING_ORDER.includes(k)).length} OF ${ENDING_ORDER.length}</b>${(() => { const nx = nextEnding(r.endingsFound); return nx ? ' \u00b7 NEXT: ENDING ' + nx.n + (r.tier === 'good' || r.tier === 'flop' || r.flail ? ' \u00b7 ' + esc(nx.text) : '') : ' \u00b7 ALL FOUND'; })()}</div>
 <div class="gal small">${galleryHtml(r.endingsFound, r.tier === 'flop' ? 'rough' : r.ending)}</div>

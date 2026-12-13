@@ -112,11 +112,14 @@ const numbers = {
     firstShowSetPieces: (() => { const med = a => { const s = a.filter(x => x != null && x >= 0).sort((x, y) => x - y); return s.length ? +s[s.length >> 1].toFixed(1) : null; };
       const sp = f => { if (!fs.existsSync(f)) return null; const R = J(f); const has = t => R.filter(r => (r.storyToys || []).includes(t)).length; const own = R.map(r => { const o = (r.ownRed || []).find(x => x[1] === 1); return o ? o[0] : -1; });
         return { shows: R.length, storm: has('storm'), horse: has('horse'), cow: has('cow'), fireMultiball: R.filter(r => r.storyFire > 0).length, all3: R.filter(r => (r.storyToys || []).includes('storm') && (r.storyToys || []).includes('horse') && r.storyFire > 0).length,
-          ownAimedIn60sOnAir: own.filter(x => x >= 0 && x <= 60).length, medOwnAimedSecsOnAir: med(own), medGoToAirSecs: med(R.map(r => r.airAt)), medShowSecs: med(R.map(r => r.secs)) }; };
+          ownAimedIn60sOnAir: own.filter(x => x >= 0 && x <= 60).length, medOwnAimedSecsOnAir: med(own), medGoToAirSecs: med(R.map(r => r.airAt)), medShowSecs: med(R.map(r => r.secs)),
+          // round G: the rehearsal shot landed by the bot's own flip (no director, no S), seconds from GO; set pieces a show; shows with none
+          rehLandedOwn: R.filter(r => r.rehAt >= 0 && !r.rehSkip && !r.rehDir).length, medRehSecs: med(R.filter(r => r.rehAt >= 0 && !r.rehSkip).map(r => r.rehAt)), rehDirected: R.filter(r => r.rehDir).length,
+          setPiecesPerShow: +(R.reduce((s, r) => s + (r.storyToys || []).length + (r.storyFire > 0 ? 1 : 0), 0) / Math.max(1, R.length)).toFixed(2), noSetPiece: R.filter(r => !(r.storyToys || []).length && !(r.storyFire > 0)).length }; };
       const o = { note: 'show-sim first shows (director\'s cut, 24 a bot and episode, default seeds): storm/horse/cow = shows where that story came true on the air (the rehearsal cow left out), fireMultiball = shows with the fire-truck multiball, all3 = storm, horse and fire truck in one show; ownAimed = the first red put on the air by the player\'s own held, aimed, unhelped shot (CLEAN SHOT), seconds on the air' };
       for (const b of ['judge', 'flail', 'aim', 'chaos']) for (const e of [1, 2]) o[b + '-ep' + e] = sp('test-out/runs-' + b + '-ep' + e + '.json');
-      const ab = {}; for (const b of ['judge', 'flail', 'aim', 'chaos']) for (const e of [1, 2]) { const n = sp('test-out/runs-' + b + '-ep' + e + '-s3000.json'), v = sp('ab/v2-20-runs/runs-' + b + '-ep' + e + '-s3000.json'); if (n && v) ab[b + '-ep' + e] = { 'v2-20': v, this: n }; }
-      if (Object.keys(ab).length) o.setPiecesAB = { note: 'same seeds (SEED0=3000), 16 first shows a bot and episode, v2-20 (ab/v2-20-runs) against this build', ...ab };
+      const ab = {}; for (const b of ['judge', 'flail', 'aim', 'chaos']) for (const e of [1, 2]) { const n = sp('test-out/runs-' + b + '-ep' + e + '-s3000.json'), v = sp('ab/v2-21-src/test-out/runs-' + b + '-ep' + e + '-s3000.json'); if (n && v) ab[b + '-ep' + e] = { 'v2-21': v, this: n }; }
+      if (Object.keys(ab).length) o.setPiecesAB = { note: 'same seeds (SEED0=3000), 16 first shows a bot and episode, v2-21 (its own tools/show-sim.mjs in ab/v2-21-src) against this build', ...ab };
       return o; })(),
     directorSameLineMax16s: Math.max(...['judge', 'human', 'flail', 'aim', 'chaos'].flatMap(b => [1, 2].flatMap(e => J('test-out/runs-' + b + '-ep' + e + '.json').map(r => { const L = r.dirLog || []; let m = 0; for (const [t, x] of L) m = Math.max(m, L.filter(([u, y]) => y === x && u >= t && u - t < 16).length); return m; })))),
   },
