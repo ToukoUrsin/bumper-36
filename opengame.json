@@ -2,7 +2,7 @@
  "$schema": "https://opengame.io/schema/opengame.json",
  "title": "Bumper '36",
  "tagline": "auto",
- "description": "A 3D art-deco pinball table that is a live 1936 radio western. The director calls a sound; shoot the lit target and the real effect goes out on the air. Hit the wrong one and it comes true on the table: a wind-up tin cow roams the playfield, a storm makes the table slick, a tin horse opens the gallop lane, a fire truck brings multiball. The cast ad-libs around every mistake. Listeners are your score. The script is a real NBC broadcast of June 5, 1936.",
+ "description": "A 3D art-deco pinball table that is a live 1936 radio western. The director calls a sound; shoot the lit target and the real effect goes out on the air. Catch the ball and flip it at a lit red target instead and that wrong sound comes true on the table: a wind-up tin cow roams the playfield, a storm makes the table slick, a tin horse opens the gallop lane, a fire truck brings multiball. The cast ad-libs around it. Listeners are your score. It opens on a real NBC broadcast of May 29, 1936.",
  "genre": "auto",
  "kind": "game",
  "controls": "auto",
