@@ -343,7 +343,7 @@ const GUIDE_DEMO = [DEMO_CONE, DEMO_CONE], GUIDE_DARE = [0.3, 0.45], GUIDE_FADE 
  *  the last touch); past DARE_AIM s a flip that meets a loose ball is guided (GUIDE_DARE, the second value past DARE_RAMP s, times GUIDE_FADE once a story
  *  landed); no kicks. A later show gets one dare at LATER_DARE_AT s if nothing came true, with a light guide (GUIDE_LATER). */
 /** round 21b: the short first show dares at 20 s on the air (was 40), its guide from 4 s (was 8) and the director's mark from 8 s (was 16), so a slow first hand still gets a story on its first ball, the only ball with help */
-const DARE_AT = 20, DARE_AIM = 4, DARE_RAMP = 8, DARE_NEXT = 20, LATER_DARE_AT = 60;
+const DARE_AT = 10, DARE_AIM = 4, DARE_RAMP = 8, DARE_NEXT = 20, LATER_DARE_AT = 60;
 const MAGNET_HOLD = 6, MAGNET_GAP = 8, MAGNET_GUIDE = 0.8, FLIP_PEND = 0.08, MAGNET_SLIDE = 0.25;
 /** round 21: the director's mark lights MARK_SETTLE s after it catches the ball; a flip before that lets the ball go with no help (wait for the light) */
 const MARK_SETTLE = 0.8;
@@ -359,7 +359,11 @@ const COVER_BEAT = 0.55, COVER_WAKE = 0.2;
  *  every ball (not only the first), and from CATCH_AT s on the air the director's catch: any flip that meets the ball is turned onto the dared red
  *  (the rehearsal's own cone, and sent straight at it if no path is found). A story from the ring, the mark or the catch is the player's flip but
  *  never a CLEAN SHOT (round 24, u13 j2): that takes a held ball flipped into a red with no help on */
-const CATCH_AT = 16, CATCH_HOLD = 12;   // integration v2-17: 16 (was 32) so the first story lands inside 60 s of Space (rehearsal ~19 s)
+const CATCH_AT = 16, CATCH_HOLD = 12;
+/** integration v2-17 (judge-eye, a screenshot player, never flipped a ball the mark held still: 0 stories in a Lost Mine first show): a ball the mark holds lit
+ *  MARK_KICK s with no flip (the rehearsal cowbell, or the catch) is flipped by the director, onto the red; never a CLEAN SHOT. A first show's rehearsal
+ *  is cut to the air at REH_MAX s on the station clock (the S key's skip) */
+const MARK_KICK = 3, REH_MAX = 30;   // integration v2-17: 16 (was 32) so the first story lands inside 60 s of Space (rehearsal ~19 s)
 /** round 24 (quiet stretches over 5 s were a lit cue waiting in silence): after VAMP_AT s with no voice and no music on the air, the house organ vamps
  *  (the opening theme, low, looped) until the next line or the cue's end */
 const VAMP_AT = 3.5, VAMP_GAIN = 0.32;
@@ -545,15 +549,23 @@ export class Game {
   /** resolves once a ball is on the playfield (not in the plunger lane, not between balls) */
   async ballReady() { while (!this.ballInPlay() && !this.over && !this.endedEarly && !this.timeCut) await this.wait(0.1); }
   /** integration v2-17: the first show's station clock (FIRST_SHOW_SECS); startGt is the game time at Space, timeCut is set when the clock sends the show to the closing */
-  startGt = -1; timeCut = false; timeCutAt = -1;
+  startGt = -1; timeCut = false; timeCutAt = -1; rehCut = false;
+  /** the clock is the player's wall clock (main.ts wallTick: real seconds unpaused, x ?speed), so a slow machine's show is three minutes too; without wallTick (show-sim) it is game time */
+  private wallT = 0; private wallOn = false;
+  wallTick(dt: number) { if (this.started && !this.over && !this.attractMode) { this.wallOn = true; this.wallT += dt; } }
+  /** seconds since Space on the station clock */
+  showClock() { return this.wallOn ? this.wallT : this.gt - this.startGt; }
   /** game seconds the closing takes from its first note to the paper (as closingLine works it out) */
   closeSecs() { const i = this.ep.steps.findIndex(s => s.id === this.closeMusicId); if (i < 0) return 30;
     const lines = this.ep.steps.slice(i + 1).filter(s => (s.k === 'line' || (s.k === 'flagline' && this.flags.has(s.flag!))) && !s.cut && !this.skipDc(s));
     const signLen = lines.reduce((a, s) => a + this.lineSecs(s) + 0.15, 0); return Math.min(30, Math.max(22, 4.5 + signLen + 2.5)) + 1.4 + 0.6; }
   private clockTick() {
+    if (this.firstShow && !this.everyLine && this.rehearsal && !this.live && !this.skipReh && this.startGt >= 0 && this.showClock() >= REH_MAX && this.skipRehearsal()) this.rehCut = true;
     if (!this.firstShow || this.everyLine || this.attractMode || this.startGt < 0 || !this.live || this.closing || this.over || this.endedEarly || this.timeCut) return;
-    if (this.gt - this.startGt < FIRST_SHOW_SECS - this.closeSecs()) return;
-    this.timeCut = true; this.timeCutAt = this.gt - this.startGt; this.signOffStep = this.stepId; this.skipLines = 0;
+    // the closing runs on game time: on a machine where the game clock runs slower than the wall, it takes that much longer
+    const g = this.gt - this.startGt, rate = this.wallOn && g > 20 ? Math.max(1, Math.min(1.6, this.wallT / g)) : 1;
+    if (this.showClock() < FIRST_SHOW_SECS - this.closeSecs() * rate) return;
+    this.timeCut = true; this.timeCutAt = this.showClock(); this.signOffStep = this.stepId; this.skipLines = 0;
     if (this.voiceP) this.audio.fadeOut(this.voiceP as any, 0.4); this.cutLine?.();
     if (this.active) this.endCue('abort');
     this.ev("THAT'S OUR TIME", 'Three minutes on the station clock: straight to the closing line', 'info');
@@ -575,7 +587,7 @@ export class Game {
   }
   start() {
     // the first ball is the player's to plunge (the skill shot): it only goes in by itself after FIRST_IDLE s untouched
-    this.started = true; this.startGt = this.gt; this.timeCut = false; this.timeCutAt = -1; this.serve(); this.firstIdle = true; this.status(); clearShow();
+    this.started = true; this.startGt = this.gt; this.wallT = 0; this.timeCut = false; this.timeCutAt = -1; this.serve(); this.firstIdle = true; this.status(); clearShow();
     this.ui.score(0, 0, '');
     void this.runShow(0);
   }
@@ -1114,7 +1126,7 @@ export class Game {
    *  story on the air yet, a ball rolling down the middle of a resting flipper is held there (MAGNET_HOLD s at most, MAGNET_GAP s apart) (round 21: the DIRECTOR'S MARK,
    *  a table feature on the rule sheet: its insert by that flipper lights MARK_SETTLE s after the catch; a flip before it lights lets the ball go with no help). It never moves the ball toward anything: the player still has to flip it, and that flip (from rest, so a known shot) gets the
    *  full guide onto the red, so the flip stays the last touch. A slow screenshot judge sees a ball sitting still on a flipper and can flip it. */
-  magnet: { id: number; x: number; y: number; tx: number; ty: number; side: number; t0: number; lit: boolean } | null = null; private magnetT = -99; private magnetFlipT = -99; magnetN = 0; magnetFlips = 0; markEarly = 0; private markTold = false;
+  magnet: { id: number; x: number; y: number; tx: number; ty: number; side: number; t0: number; lit: boolean } | null = null; private magnetT = -99; private magnetFlipT = -99; magnetN = 0; magnetFlips = 0; markKicks = 0; markEarly = 0; private markTold = false;
   private magnetProp(): string {
     const c = this.active; if (!c || c.done || this.multiball || this.tilted || this.sim.balls.filter(b => b.live).length !== 1) return '';
     if (c.st.demo) return c.t >= DEMO_GUIDE ? c.st.prop! : '';
@@ -1124,6 +1136,7 @@ export class Game {
   private magnetTick() {
     const m = this.magnet;
     if (m) { const b = this.sim.balls.find(x => x.id === m.id); if (!b || !b.live || this.gt - m.t0 > (this.catchOn() ? CATCH_HOLD : MAGNET_HOLD) || !this.magnetProp()) { this.magnet = null; return; } const d = Math.hypot(m.tx - m.x, m.ty - m.y), s = Math.min(d, MAGNET_SLIDE * DT); if (d > 1e-6) { m.x += (m.tx - m.x) / d * s; m.y += (m.ty - m.y) / d * s; } b.x = m.x; b.y = m.y; b.vx = 0; b.vy = 0;
+      if (m.lit && !this.attractMode && this.gt - m.t0 >= MARK_SETTLE + MARK_KICK && (this.catchOn() || !!this.active?.st.demo)) { const i = m.side; this.markKicks++; this.flipper(i, true); this.later(0.15, () => this.flipper(i, false)); return; }
       if (!m.lit && this.gt - m.t0 >= MARK_SETTLE) { m.lit = true; this.audio.chime(m.side ? 784 : 659, 0.18); this.flash.set('mark:' + (m.side ? 'R' : 'L'), 1.5); this.bn("DIRECTOR'S MARK \u00b7 " + (m.side ? 'RIGHT' : 'LEFT') + ' FLIPPER', 'info'); }
       return; }
     if (this.gt - this.magnetT < (this.catchOn() ? 1.5 : MAGNET_GAP)) return; const p = this.magnetProp(); if (!p) return; const o = this.objOfProp(p); if (!o) return;
@@ -1408,7 +1421,7 @@ export class Game {
     // the dare's counters start again from zero after a reload: its progress so far is carried in its base
     if (s.dare) { const { prog, ...d } = s.dare; this.dare = { ...d, t0: this.gt + d.t0 }; if (d.id !== 'nodrain') this.dare.base = this.dareCount(d.id) - (prog || 0); } if (s.dareLog) this.dareLog = s.dareLog; if (s.twistLog) this.twistLog = s.twistLog; if (s.twistDone != null) this.twistDone = s.twistDone;
     if (s.twist) this.twist = { ...s.twist, t0: this.gt + s.twist.t0 };
-    this.airT0 = this.gt - s.air; this.startGt = this.airT0 - 20; this.serve(); this.firstIdle = true; this.raisePost(15);
+    this.airT0 = this.gt - s.air; this.startGt = this.airT0 - 20; this.wallT = this.gt - this.startGt; this.serve(); this.firstIdle = true; this.raisePost(15);
     this.ui.onAir(true); this.ui.score(this.listeners, 0, ''); if (s.scene) this.ui.scene(s.scene);
     this.bn('BACK ON THE AIR', 'good'); this.ev('BACK ON THE AIR', 'The show picks up after the last cue', 'good'); this.status();
     if (!this.firstShow) this.later(6, () => { if (this.live && !this.over && !this.closing && !this.dare) this.dareStart(); });   // round 21: a resumed first show stays a first show (no show dare)

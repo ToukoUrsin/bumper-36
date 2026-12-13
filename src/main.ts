@@ -473,7 +473,7 @@ function frame(now: number) {
   const raw = Math.max(0, (now - last) / 1000), gdt = Math.min(0.25, raw), dt = Math.min(0.1, raw); last = now;
   const a = performance.now();
   // view.timeScale: the story moment's slow motion (1 outside it; the hook is the view's, the rule play's: look-notes.md)
-  if (!paused) { game.slowTick(raw); let rem = gdt * speed * view.timeScale * game.timeScale; while (rem > 1e-6) { const s = Math.min(0.05, rem); game.update(s); rem -= s; } }
+  if (!paused) { game.wallTick(Math.min(1, raw) * speed); game.slowTick(raw); let rem = gdt * speed * view.timeScale * game.timeScale; while (rem > 1e-6) { const s = Math.min(0.05, rem); game.update(s); rem -= s; } }
   const b = performance.now();
   game.view(v); v.cuePulse = 0.5 + 0.5 * Math.sin(now / 1000 * 7);
   attractDemo(dt);
