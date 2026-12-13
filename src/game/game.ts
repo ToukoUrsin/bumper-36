@@ -529,8 +529,8 @@ export class Game {
   /** round E (u16: a first-time flailer should see a wrong sound come true on the air, not only in the rehearsal, and hear the cast cover it):
    *  in an episode's first show, for its first FORGIVE_SECS on the air and until one story has come true there, a lit red takes any hit, a stray
    *  one too; after that every red wants an aimed shot again (skill-based play from the first story on) */
-  forgiveOn() { return this.firstShow && this.live && !this.closing && !this.multiball && this.airStories === 0 && this.airT0 >= 0 && this.gt - this.airT0 < FORGIVE_SECS; }
-  forgiven = 0;
+  forgiveOn() { return !this.noForgive && this.firstShow && this.live && !this.closing && !this.multiball && this.airStories === 0 && this.airT0 >= 0 && this.gt - this.airT0 < FORGIVE_SECS; }
+  forgiven = 0; noForgive = false;   // (noForgive: tools/show-sim.mjs's A/B without it)
   catchOn() { return this.firstShow && this.live && !this.closing && !this.multiball && this.airStories === 0 && this.ball <= 1 && this.assisted === 0 && !!this.dareProp && this.airT0 >= 0 && this.gt - this.airT0 >= CATCH_AT; }
   private newBallSave() { return this.firstShow && this.helpBall ? Math.max(this.ballSave, FIRST_SAVE_MIN, this.firstSave - 12.5 * this.airStories) : this.laterSave; }
   /** round 21: a later show saves each new ball LATER_SAVE s (30; was BALL_SAVE, 20): the judge bot's later shows drained a median 8 balls at 20 s, 6 at 30 s */

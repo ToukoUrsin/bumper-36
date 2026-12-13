@@ -896,7 +896,7 @@ export class TableView {
   // and real GPUs keep the DOM for all of it)
   private glp: { scene: THREE.Scene; cam: THREE.OrthographicCamera; geo: THREE.BufferGeometry; pos: Float32Array; uv: Float32Array; al: Float32Array; tex: THREE.CanvasTexture; reg: Map<string, number[]>; n: number; font: boolean; atlas: HTMLCanvasElement } | null = null;
   /** round E: the label layer (software GL): a CPU-backed 2D canvas over the table's canvas rect, at the window's resolution (dpr capped at 1) */
-  private lbl: { cv: HTMLCanvasElement; g: CanvasRenderingContext2D; key: string; on: boolean; box: string } | null = null; private lblG: CanvasRenderingContext2D | null = null; private lblK = 1; lblDraws = 0;
+  private lbl: { wrap: HTMLElement; cv: HTMLCanvasElement; g: CanvasRenderingContext2D; key: string; on: boolean; box: string; z0: number; o0: number[]; org: number[]; tf: string } | null = null; private lblG: CanvasRenderingContext2D | null = null; private lblK = 1; lblDraws = 0;
   private lblWant() { return !NOLBL && this.softGL(); }
   private glpOn = false; lite = false;
   private glpQ: { k: string; id?: string; st?: string; a: number; r?: number[]; p?: { x: number; y: number }; fs?: number; al?: string; w?: number; c?: number }[] = [];
@@ -937,7 +937,7 @@ export class TableView {
   }
   /** writes one quad (corners TL, TR, BR, BL in window px) with an atlas region's sub-rectangle [sx0, sy0, sx1, sy1] (region px) */
   private glpQuad(c: number[], r: number[], s: number[], a: number) {
-    const L = this.lblG; if (L) { const A = this.glp!.atlas, sw = s[2] - s[0], sh = s[3] - s[1]; if (sw <= 0 || sh <= 0 || a <= 0) return; const k = this.lblK, ox = this.cx0, oy = this.cy0;
+    const L = this.lblG; if (L) { const A = this.glp!.atlas, sw = s[2] - s[0], sh = s[3] - s[1]; if (sw <= 0 || sh <= 0 || a <= 0) return; const k = this.lblK, ox = this.lbl!.org[0], oy = this.lbl!.org[1];
       // the region's sub-rectangle onto the quad TL, TR, (BR), BL: an affine map from its pixels
       L.setTransform((c[2] - c[0]) / sw * k, (c[3] - c[1]) / sw * k, (c[6] - c[0]) / sh * k, (c[7] - c[1]) / sh * k, (c[0] - ox) * k, (c[1] - oy) * k); L.globalAlpha = a;
       L.drawImage(A, r[0] * A.width + s[0], r[1] * A.height + s[1], sw, sh, 0, 0, sw, sh); return; }
@@ -968,19 +968,34 @@ export class TableView {
     G.geo.setDrawRange(0, G.n * 6); for (const k of ['position', 'uv', 'a']) (G.geo.getAttribute(k) as THREE.BufferAttribute).needsUpdate = true;
     const cam = G.cam; if (cam.left !== this.cx0 || cam.right !== this.cx0 + this.cw || cam.top !== -this.cy0 || cam.bottom !== -(this.cy0 + this.ch)) { cam.left = this.cx0; cam.right = this.cx0 + this.cw; cam.top = -this.cy0; cam.bottom = -(this.cy0 + this.ch); cam.updateProjectionMatrix(); }
   }
-  /** the label layer: placed over the table canvas's rect; false when nothing changed since the last picture of it (nothing to draw) */
+  /** the label layer: drawn in window px at the view it was drawn for, with a margin round the table canvas, then carried by a CSS transform
+   *  as the view pans, zooms and shakes (2D view: screen = zoom x fit + offset), so it is redrawn only when a plate, disc or print changes,
+   *  or the zoom has moved 4% off its drawing (tools/var-e.mjs at 1920: redrawn every picture it cost a fifth of play's frame rate).
+   *  false: nothing to draw this picture. Clipped to the table canvas's rect, as the GL copy was */
   private lblPrep(dim: boolean): boolean {
     let L = this.lbl;
-    if (!L) { const cv = document.createElement('canvas'); cv.id = 'plqc'; cv.setAttribute('aria-hidden', 'true'); Object.assign(cv.style, { position: 'fixed', left: '0', top: '0', pointerEvents: 'none', zIndex: '0' });
-      this.renderer.domElement.after(cv); L = this.lbl = { cv, g: cv.getContext('2d', { willReadFrequently: true })!, key: '', on: true, box: '' }; }
-    if (!L.on) { L.on = true; L.cv.style.display = ''; }
-    const k = this.lblK = Math.min(1, window.devicePixelRatio || 1), W = Math.round(this.cw * k), H = Math.round(this.ch * k), box = this.cx0 + ',' + this.cy0 + ',' + this.cw + ',' + this.ch;
-    if (box !== L.box) { L.box = box; L.cv.width = W; L.cv.height = H; L.cv.style.width = this.cw + 'px'; L.cv.style.height = this.ch + 'px'; L.cv.style.transform = 'translate(' + this.cx0 + 'px,' + this.cy0 + 'px)'; L.key = ''; }
-    let key = box + (dim ? 'd' : ''); for (const q of this.glpQ) { key += '|' + q.k + (q.id ?? q.c ?? '') + (q.st ?? ''); for (const n of q.r!) key += ',' + Math.round(n * 4); }
-    if (key === L.key) return false; L.key = key;
-    L.g.setTransform(1, 0, 0, 1, 0, 0); L.g.globalAlpha = 1; L.g.clearRect(0, 0, L.cv.width, L.cv.height); this.lblDraws++; return true;
+    if (!L) { const wrap = document.createElement('div'); wrap.id = 'plqw'; wrap.setAttribute('aria-hidden', 'true'); Object.assign(wrap.style, { position: 'fixed', left: '0', top: '0', overflow: 'hidden', pointerEvents: 'none', zIndex: '0' });
+      const cv = document.createElement('canvas'); cv.id = 'plqc'; Object.assign(cv.style, { position: 'absolute', left: '0', top: '0', transformOrigin: '0 0', willChange: 'transform' }); wrap.append(cv);
+      this.renderer.domElement.after(wrap); L = this.lbl = { wrap, cv, g: cv.getContext('2d', { willReadFrequently: true })!, key: '', on: true, box: '', z0: 1, o0: [0, 0], org: [0, 0], tf: '' }; }
+    if (!L.on) { L.on = true; L.wrap.style.display = ''; }
+    const box = this.cx0 + ',' + this.cy0 + ',' + this.cw + ',' + this.ch;
+    if (box !== L.box) { L.box = box; Object.assign(L.wrap.style, { width: this.cw + 'px', height: this.ch + 'px', transform: 'translate(' + this.cx0 + 'px,' + this.cy0 + 'px)' }); L.key = ''; }
+    const z = this.vz, ox = this.vox, oy = this.voy;
+    let key = dim ? 'd' : ''; for (const q of this.glpQ) { key += '|' + q.k + (q.id ?? q.c ?? '') + (q.st ?? '') + q.a; const r = q.r!; for (let i = 0; i < r.length; i++) key += ',' + Math.round((i % 2 ? (r[i] - oy) : (r[i] - ox)) / z * 2); }
+    const s = z / L.z0, redraw = key !== L.key || Math.abs(s - 1) > 0.04;
+    if (redraw) {
+      const k = this.lblK = Math.min(1, window.devicePixelRatio || 1), Mx = Math.round(this.cw * 0.06), My = Math.round(this.ch * 0.2);
+      const W = Math.round((this.cw + 2 * Mx) * k), H = Math.round((this.ch + 2 * My) * k);
+      if (L.cv.width !== W || L.cv.height !== H) { L.cv.width = W; L.cv.height = H; L.cv.style.width = (W / k) + 'px'; L.cv.style.height = (H / k) + 'px'; }
+      L.key = key; L.z0 = z; L.o0 = [ox, oy]; L.org = [this.cx0 - Mx, this.cy0 - My];
+      L.g.setTransform(1, 0, 0, 1, 0, 0); L.g.globalAlpha = 1; L.g.clearRect(0, 0, W, H); this.lblDraws++;
+    }
+    const sn = z / L.z0, tx = sn * (L.org[0] - L.o0[0]) + ox - this.cx0, ty = sn * (L.org[1] - L.o0[1]) + oy - this.cy0;
+    const tf = 'translate(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px)' + (Math.abs(sn - 1) > 1e-4 ? ' scale(' + sn.toFixed(5) + ')' : '');
+    if (tf !== L.tf) { L.tf = tf; L.cv.style.transform = tf; }
+    return redraw;
   }
-  private lblHide() { const L = this.lbl; if (!L || !L.on) return; L.on = false; L.key = ''; L.cv.style.display = 'none'; }
+  private lblHide() { const L = this.lbl; if (!L || !L.on) return; L.on = false; L.key = ''; L.wrap.style.display = 'none'; }
   private glpDraw() { const G = this.glp; if (!this.glpOn || !G || !G.n) return; const r = this.renderer, ac = r.autoClear; r.autoClear = false; r.render(G.scene, G.cam); r.autoClear = ac; }
   /** LITE (main.ts: play under 15 fps for 4 s): the table's post pass off, the cast frozen in its painted poses, the plaques in the atlas */
   setLite(on: boolean) { this.lite = on; if (on) { this.smooth = false; this.smoothAuto = false; this.sheen.visible = false; } document.documentElement.classList.toggle('lean', on || this.softGL()); document.documentElement.classList.toggle('lite', on); }
@@ -1508,7 +1523,9 @@ export class TableView {
     this.finLit = fin?.lit ?? null; this.finPhase = fin?.phase ?? '';
     this.placeLamps(hk);
     // camera: fixed 3/4 view; big hits shake the whole picture (table and studio) by a few screen pixels
-    this.shakeKick = Math.max(0, this.shakeKick - dt * 2.5); const sh = Math.min(1, Math.max(v.shake, this.shakeKick)); const amp = sh * sh * Math.min(this.w, this.h) * 0.012;
+    // (round E, tools/var-e.mjs: every shaken frame moved the whole window-sized studio layer, a full-screen re-composite on software GL: hiding the
+    // room took 1920 play from ~18 to 26 pictures a second. Software GL keeps the punches and the story moment's push-in, not the jitter)
+    this.shakeKick = Math.max(0, this.shakeKick - dt * 2.5); const sh = Math.min(1, Math.max(v.shake, this.shakeKick)); const amp = this.softGL() || this.lite ? 0 : sh * sh * Math.min(this.w, this.h) * 0.012;
     // the storm comes true on the glass: its moment centres on the upper playfield, where the rain runs first
     const stOn = v.storm > 0.02; if (stOn && !this.stormWas && !this.attractNow) this.startMoment(0, 0.78, true); this.stormWas = stOn;
     this.mom.t += dt; this.nudge.t += dt; this.updateView(v, dt); this.applyView((Math.random() - 0.5) * 2 * amp, (Math.random() - 0.5) * 2 * amp);
@@ -1749,7 +1766,7 @@ export class TableView {
   private broken(why: string) { if (this.dead) return; this.health.broken = why; if (this.onBroken) { this.dead = true; this.onBroken(why); } }
   /** removes what this view put in the page (screen-space names, the ring, edge markers) and frees its GL context */
   dispose() {
-    this.dead = true; this.onBroken = null; this.plqBox?.remove(); this.lbl?.cv.remove(); this.lbl = null; this.mkBox?.remove(); this.plqBox = this.mkBox = null; this.coEl?.classList.remove('up');
+    this.dead = true; this.onBroken = null; this.plqBox?.remove(); this.lbl?.wrap.remove(); this.lbl = null; this.mkBox?.remove(); this.plqBox = this.mkBox = null; this.coEl?.classList.remove('up');
     // the side cast is this view's DOM too: a rebuilt view (another show, a blank-frame recovery) left the old cut-outs, mics,
     // booth and APPLAUSE sign standing under the new ones, a doubled 'afterimage' (u7 judge)
     this.castFig?.destroy(); this.castFig = null; this.castLine?.classList.remove('castover'); if (this.castEl) this.castEl.className = '';

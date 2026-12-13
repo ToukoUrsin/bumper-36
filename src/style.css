@@ -563,6 +563,13 @@ html #castcap.big .said { font-size: var(--bfs, 40px); line-height: 1.1; }
    layer over the 3D canvas was blended again on every frame the table drew), and a talking head bobs in steps */
 html.softgl #title { background: none; }
 html.softgl #title::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 42%; background: linear-gradient(90deg, rgba(5,8,7,0), rgba(5,8,7,.6) 30%, rgba(5,8,7,.9)); pointer-events: none; z-index: -1; }
+/* round E (tools/var-e.mjs at 1920: hiding the title card took the title from ~18 to 26 pictures a second): on software GL the card is one plain plate,
+   no darkening band beside it and no blurred shadows, so the compositor re-blends only the card itself over the moving table */
+html.softgl #title::before { display: none !important; }
+/* (round E: the plaques' ~50 own layers were each blended over the moving table every frame on the title; on software GL they share #plq's one layer) */
+html.softgl #plq .pl, html.softgl #plq .ic, html.softgl #plq .tc, html.softgl #plq .pp { will-change: auto; }
+html.softgl .tcard { box-shadow: inset 0 0 0 4px rgba(0,0,0,.4), inset 0 0 0 5px rgba(226,189,107,.25) !important; background: rgb(11,19,17) !important; }
+html.softgl .tcard h1 { text-shadow: 0 3px 0 #3a2a10 !important; }
 html.softgl #cast .fig.lit .head { animation-timing-function: steps(3, jump-none); }
 /* software GL: a tight shadow (a 44 px blur under a scaling plate re-rasters every frame of its entrance) */
 html.softgl #castcap.big { box-shadow: 0 8px 18px rgba(0,0,0,.6), 0 0 0 1px rgba(255,200,120,.25); }
