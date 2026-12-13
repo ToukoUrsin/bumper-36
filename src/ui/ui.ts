@@ -342,7 +342,7 @@ export function howMadeHtml(): string {
   const ms = (x: number) => Math.round(x * 1000).toLocaleString('en-US') + ' ms';
   const s: string[] = [];
   if (v.lines) s.push(v.lines.total + ' recorded lines: ' + v.lines.branch + ' of them are takes for a story branch or a cover the cast only says if you set something loose.');
-  if (v.cover) s.push('The cast answers a wrong sound ' + ms(v.cover.med) + ' after the hit (median, 95% within ' + ms(v.cover.p95) + '; the wrong sound itself has the first 550 ms), measured on the audio clock to the first sound of the cover line in ' + v.cover.shows + ' bot shows.');
+  if (v.cover) s.push('The cast answers a wrong sound ' + ms(v.cover.med) + ' after the hit (median, 95% within ' + ms(v.cover.p95) + '; the wrong sound itself has the first 550 ms), measured ' + (v.cover.browser ? 'in a browser with real Web Audio to the first sound of the cover line over ' + v.cover.n + ' wrong hits.' : 'on the audio clock to the first sound of the cover line in ' + v.cover.shows + ' bot shows.'));
   if (v.highlight) s.push('The lit caption word is ' + ms(v.highlight.timestamps.med) + ' from the spoken word (median, ' + v.highlight.words.toLocaleString('en-US') + ' words) using the ElevenLabs character timestamps of each recording; spread evenly over each clip it would be ' + ms(v.highlight.even.med) + ' off.');
   return '<h3>HOW THE SHOW IS MADE</h3>' + s.map(x => '<p>' + esc(x) + '</p>').join('') + '<p class="small">Measured by tools/make-numbers.mjs; the details are in numbers.json.</p>';
 }
