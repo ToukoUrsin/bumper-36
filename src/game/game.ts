@@ -374,7 +374,7 @@ const COVER_BEAT = 0.55, COVER_WAKE = 0.2;
  *  (the rehearsal's own cone, and sent straight at it if no path is found). A story from the ring, the mark or the catch is the player's flip but
  *  never a CLEAN SHOT (round 24, u13 j2): that takes a held ball flipped into a red with no help on */
 const CATCH_AT = 16, CATCH_HOLD = 12;
-export const FORGIVE_SECS = 60;
+export const FORGIVE_SECS = 60, FORGIVE_ZONE = 0.05;
 /** integration v2-17 (judge-eye, a screenshot player, never flipped a ball the mark held still: 0 stories in a Lost Mine first show): a ball the mark holds lit
  *  MARK_KICK s with no flip (the rehearsal cowbell, or the catch) is flipped by the director, onto the red; never a CLEAN SHOT. A first show's rehearsal
  *  is cut to the air at REH_MAX s on the station clock (the S key's skip) */
@@ -945,7 +945,7 @@ export class Game {
     this.sim.plungerPull = this.plungerPull;
     // a short slow-motion while a cradled ball rolls down the flipper toward the shot guide's ring
     this.acc += this.slowT > 0 ? dt * 0.6 : dt; this.slowT = Math.max(0, this.slowT - dt); let n = 0;
-    while (this.acc >= DT && n < 96) { if (this.bot && (n & 3) === 0) this.botTick(DT * 4); this.sim.step(DT); if (this.flipPend[0] >= 0 || this.flipPend[1] >= 0) this.flipPendTick(); if (this.guidePend) this.guidePendTick(); if (this.firstShow) { this.magnetTick(); if (this.dareProp && (n & 3) === 0) this.dareZoneTick(); } if (this.rehShot()) this.rehCatchTick(); this.acc -= DT; n++; }
+    while (this.acc >= DT && n < 96) { if (this.bot && (n & 3) === 0) this.botTick(DT * 4); this.sim.step(DT); if (this.flipPend[0] >= 0 || this.flipPend[1] >= 0) this.flipPendTick(); if (this.guidePend) this.guidePendTick(); if (this.firstShow) { this.magnetTick(); if (this.dareProp && (n & 3) === 0) this.dareZoneTick(); this.forgiveZoneTick(); } if (this.rehShot()) this.rehCatchTick(); this.acc -= DT; n++; }
     if (n >= 96) this.acc = 0;
     for (const e of this.sim.drainEvents()) this.onEvent(e);
     this.bnPump();
@@ -1276,6 +1276,14 @@ export class Game {
   /** every red that came true on the air: [s on the air, the player's own unhelped shot, through the dare's ring] (tools) */
   ownRedLog: [number, number, number][] = [];
   dareZone = DARE_ZONE; dareShift = DARE_SHIFT; dareBend = false; private zoneSimT = -99; private zoneT = -99; private zoneId = ''; dareZoneHits = 0;
+  /** round E ("a wider red", u16): in the forgiving first minute (forgiveOn) a ball that rolls within FORGIVE_ZONE m of a lit red's face counts as a
+   *  hit on it, whatever touched it last (once: the first story on the air ends the forgiving minute) */
+  private forgiveZoneTick() {
+    if (!this.forgiveOn()) return; const c = this.active; if (!c || c.done || c.st.pre || c.st.demo || !c.armed.length) return;
+    for (const prop of c.armed) { const o = this.objOfProp(prop); const p = o && this.ringPos(o.id); if (!o || !p) continue;
+      if (this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < FORGIVE_ZONE)) { this.forgiveZoneHits++; this.onObject(o.id, 'zone'); return; } }
+  }
+  forgiveZoneHits = 0;
   private dareZoneTick() {
     if (!this.firstHelp || !this.live || this.closing || this.zoneSimT === this.flipSimT || this.gt - this.flipShotT > this.firstShotSecs || this.touched) return;
     const c = this.active; if (!c || c.done || !c.armed.includes(this.dareProp)) return;

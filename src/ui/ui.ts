@@ -72,7 +72,7 @@ export function buildDom(root: HTMLElement) {
 <style>${HUD_CSS}</style>
 <aside id="bg">
   <canvas id="bgArt" aria-hidden="true"></canvas>
-  <header class="marq"><div class="logo">BUMPER <span>'36</span></div><div class="onair" id="onair">ON AIR</div></header>
+  <header class="marq"><div class="logo">BUMPER <span>'36</span></div><div class="onair" id="onair">ON AIR</div><div id="clockd" aria-hidden="true"></div></header>
   <div class="scene" id="scene">Uncle Sam's Forest Rangers &middot; The Lost Mine</div>
   <div class="score"><div class="lbl">LISTENERS</div><div class="num" id="num">&mdash;</div><div class="delta" id="delta"></div></div>
   <section class="cue idle" id="cue">
@@ -85,7 +85,6 @@ export function buildDom(root: HTMLElement) {
   <section class="line" id="line"><canvas class="pt" id="whoPt" width="96" height="96" aria-hidden="true"></canvas><div class="hist" id="hist"></div><div class="who" id="who">&nbsp;</div><div class="text" id="text">&nbsp;</div><div id="storym" aria-hidden="true"><b></b><small></small></div></section>
   <section class="event" id="event"><div class="ev-t" id="evT"></div><div class="ev-s" id="evS"></div></section>
   <footer class="stat" id="stat"></footer>
-  <div id="clockd" aria-hidden="true"></div>
   <div id="qband" aria-hidden="true"><i id="qlamp"></i><div id="qmid"><canvas id="qcall" width="160" height="160"></canvas><span id="qstreak">${[1, 2, 3, 4, 5].map(n => '<i data-n="' + n + '">\u00d7' + n + '</i>').join('')}</span></div><span id="qballs"></span></div>
   <div class="keys">${KEYS_HTML}</div>
 </aside>
