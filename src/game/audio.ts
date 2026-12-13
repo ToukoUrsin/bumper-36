@@ -39,6 +39,11 @@ export class AudioEngine {
   }
   private body: GainNode;
   get now() { return this.ctx.currentTime; }
+  /** round D (u15: the title's attract line, queued while the title is muted, played on into the rehearsal): every file source started, so
+   *  stopAll() can end them; a play() still loading when stopAll() runs never starts */
+  private gen = 0; private srcs = new Set<AudioBufferSourceNode>();
+  private track(s: AudioBufferSourceNode) { this.srcs.add(s); s.addEventListener('ended', () => this.srcs.delete(s)); }
+  stopAll() { this.gen++; for (const s of this.srcs) { try { s.stop(); } catch { /* not started */ } } this.srcs.clear(); }
   resume() { if (this.ctx.state !== 'running') void this.ctx.resume(); }
   setMuted(m: boolean) { this.muted = m; this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.now, 0.02); }
   private fetchBytes(url: string): Promise<ArrayBuffer | null> {
@@ -73,13 +78,13 @@ export class AudioEngine {
   }
   /** deadline (s, wall clock): if the file is not loaded by then, give up and return null (the caller shows a caption instead) */
   async play(url: string, bus: BusName, o: { gain?: number; loop?: boolean; rate?: number; when?: number; deadline?: number; segs?: [number, number][]; offset?: number } = {}): Promise<Playing | null> {
-    let b: AudioBuffer | null | undefined;
+    let b: AudioBuffer | null | undefined; const gen = this.gen;
     const dl = o.deadline ?? (o.loop ? undefined : url.includes('/music/') ? 2 : url.includes('/sfx/') ? 0.5 : undefined);
     if (dl != null) {
       b = await Promise.race([this.load(url), new Promise<undefined>(r => setTimeout(() => r(undefined), dl * 1000))]);
       if (b === undefined) { this.late.push(url.split('/').pop()!); return null; }
     } else b = await this.load(url);
-    if (!b) return null;
+    if (!b || gen !== this.gen) return null;
     const ctx = this.ctx; let src = ctx.createBufferSource(); src.buffer = b; src.loop = !!o.loop; src.playbackRate.value = o.rate ?? 1;
     const gain = ctx.createGain(); gain.gain.value = o.gain ?? 1; gain.connect(this.buses[bus]);
     const off = Math.max(0, Math.min(o.offset ?? 0, b.duration - 0.05));
@@ -90,10 +95,10 @@ export class AudioEngine {
       o.segs.forEach(([off, len], k) => {
         const s = k ? ctx.createBufferSource() : src; if (k) s.buffer = b; const g = ctx.createGain(); s.connect(g); g.connect(gain);
         g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(1, at + 0.012); g.gain.setValueAtTime(1, at + Math.max(0.013, len - 0.012)); g.gain.linearRampToValueAtTime(0, at + len);
-        s.start(at, off, len); at += len + 0.06; src = s;
+        s.start(at, off, len); this.track(s); at += len + 0.06; src = s;
       });
       dur = at - 0.06 - t0; at = t0;
-    } else { src.connect(gain); at = Math.max(ctx.currentTime, o.when ?? 0); src.start(at, off); first = at + (bus === 'voice' ? onsetOf(b, off) : 0); }
+    } else { src.connect(gain); at = Math.max(ctx.currentTime, o.when ?? 0); src.start(at, off); this.track(src); first = at + (bus === 'voice' ? onsetOf(b, off) : 0); }
     this.played.push(url.split('/').pop()!); if (this.played.length > 400) this.played.shift();
     const ended = new Promise<void>(r => { src.onended = () => r(); });
     if (bus === 'voice') { this.voiceOn(); void ended.then(() => this.voiceOff()); }

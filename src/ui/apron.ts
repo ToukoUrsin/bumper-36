@@ -113,8 +113,16 @@ export class ApronLine {
     if (first < 0) first = ws.length - 1;
     // (a new sentence starts a new page: the row never shows the end of one and the start of the next; with more than one page,
     // three letters are kept for the ellipses)
-    const paginate = (c: number) => { const pg = [0]; let n = 0; for (let i = 0; i < ws.length; i++) { const L = ws[i].length + (n ? 1 : 0); if (n && (n + L > c || /[.!?]["'\u201d\u2019)]*$/.test(ws[i - 1]))) { pg.push(i); n = ws[i].length; } else n += L; } return pg; };
-    let pages = paginate(cap); if (pages.length > 1) pages = paginate(cap - 3);
+    // round D (u15: captions read as fragments with ellipses): a sentence too long for the row splits at its last comma, semicolon,
+    // colon or dash that fits (a whole clause a page), only else at a word; no ellipses
+    const paginate = (c: number) => { const pg = [0]; let n = 0, brk = -1; const len = (a: number, b: number) => { let s = 0; for (let j = a; j <= b; j++) s += ws[j].length + (j > a ? 1 : 0); return s; };
+      for (let i = 0; i < ws.length; i++) { const L = ws[i].length + (n ? 1 : 0);
+        if (n && /[.!?]["'\u201d\u2019)]*$/.test(ws[i - 1])) { pg.push(i); n = ws[i].length; brk = -1; }
+        else if (n && n + L > c) { const at = brk > pg[pg.length - 1] && brk <= i ? brk : i; pg.push(at); n = len(at, i); brk = -1; }
+        else n += L;
+        if (/[,;:\u2014-]["'\u201d\u2019)]*$/.test(ws[i])) brk = i + 1; }
+      return pg; };
+    const pages = paginate(cap);
     let p0 = 0;
     for (const p of pages) if (p <= first) p0 = p;
     const p1 = pages.find(p => p > p0) ?? ws.length;
@@ -123,8 +131,7 @@ export class ApronLine {
     if (pk !== this.pageKey) {
       this.pageKey = pk; let h = '';
       for (let i = p0; i < p1; i++) h += (i > p0 ? ' ' : '') + '<i' + (said[i] ? ' class="s"' : '') + '>' + ws[i].replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</i>';
-      const end = (w: string) => /[.!?]["'\u201d\u2019)]*$/.test(w);
-      this.txt.innerHTML = (p0 > 0 && !end(ws[p0 - 1]) ? '\u2026' : '') + h + (p1 < ws.length && !end(ws[p1 - 1]) ? ' \u2026' : '');
+      this.txt.innerHTML = h;
     }
     this.el.style.opacity = on ? '' : '0.7';
   }

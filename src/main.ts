@@ -84,6 +84,7 @@ const firstVisit = () => showsPlayed === 0 && !loadEndings().length;
 function startShow(resume?: SavedShow) {
   if (state === 'play') return;
   settleBeforePlay();   // (look round 23: the picture is settled before the first ball)
+  audio.stopAll();   // round D: nothing the title queued plays on into the show
   audio.resume(); audio.tableOn(true);
   game?.dispose();
   document.getElementById('title')!.classList.add('hidden'); document.getElementById('paper')!.classList.add('hidden');
@@ -373,7 +374,7 @@ function placeBanner() {
 }
 /** round 10 on the top backglass: the skill-shot strength meter takes the idle call row while a ball waits in the plunger lane
  *  (a named combo shows once, as the banner plate in the left panel) */
-let bSkill: HTMLElement | null = null; let bSkillKey = '-'; let sceneFitKey = ''; let evFitKey = ''; let rpBand: ReplayBand | null = null;
+let bSkill: HTMLElement | null = null; let bSkillKey = '-'; let sceneFitKey = ''; let evFitKey = ''; let txFitKey = ''; let rpBand: ReplayBand | null = null;
 function placeBandExtras() {
   const band = document.documentElement.classList.contains('band'), b = v.board, cue = cueCard ||= document.getElementById('cue'); if (!cue) return;
   if (!bSkill) { bSkill = document.createElement('div'); bSkill.id = 'bskill'; bSkill.setAttribute('aria-hidden', 'true'); bSkill.innerHTML = '<span class="l">SKILL<br>SHOT</span><span class="m"><u></u>' + ['A', 'I', 'R'].map(k => '<em data-k="' + k + '" style="left:' + (SKILL_BANDS[k][0] * 100).toFixed(1) + '%;width:' + ((SKILL_BANDS[k][1] - SKILL_BANDS[k][0]) * 100).toFixed(1) + '%">' + k + '</em>').join('') + '</span><span class="h">LET GO ON<br>THE GOLD LETTER</span>'; cue.appendChild(bSkill); }
@@ -387,6 +388,9 @@ function placeBandExtras() {
     const fit = (lines: number) => { evS.style.setProperty('-webkit-line-clamp', String(lines)); evS.style.fontSize = ''; let fs = parseFloat(getComputedStyle(evS).fontSize);
       while (evS.scrollHeight > evS.clientHeight + 1 && fs > (lines > 2 ? 11 : 12)) { fs -= 0.5; evS.style.fontSize = fs + 'px'; } return evS.scrollHeight <= evS.clientHeight + 1; };
     if (!fit(2)) fit(3); } }
+  // round D (u15: captions cut off with an ellipsis): the line's current sentence group always shows whole; its type steps down (to 62%) until it fits the clamp
+  const tx = document.getElementById('text'); if (tx && band) { const cs = tx.querySelector('.sent.cur'); const k = (cs?.textContent || '') + '|' + innerWidth + 'x' + innerHeight + '|' + ['band', 'slim', 'apcue', 'rpdr'].map(c => document.documentElement.classList.contains(c) ? 1 : 0).join(''); if (k !== txFitKey) { txFitKey = k; tx.style.fontSize = '';
+    if (tx.scrollHeight > tx.clientHeight + 1) { const f0 = parseFloat(getComputedStyle(tx).fontSize); let fs = f0; while (tx.scrollHeight > tx.clientHeight + 1 && fs > f0 * 0.62) { fs -= Math.max(0.5, f0 * 0.04); tx.style.fontSize = fs.toFixed(1) + 'px'; } } } }
   // the scene line never ends in an ellipsis: a long one ("UNCLE SAM'S FOREST RANGERS · THE LOST MINE") steps its type down to fit
   const scEl = document.getElementById('scene'); if (scEl) { const k = (band ? 1 : 0) + '|' + scEl.textContent + '|' + innerWidth + 'x' + innerHeight + '|' + (document.getElementById('title')?.classList.contains('hidden') ? 0 : 1); if (k !== sceneFitKey) { sceneFitKey = k; scEl.style.fontSize = ''; if (band && scEl.scrollWidth > scEl.clientWidth + 1) { const cs = getComputedStyle(scEl), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), fs = parseFloat(cs.fontSize); const f = fs * (scEl.clientWidth - pad) / Math.max(1, scEl.scrollWidth - pad) * 0.97, t = scEl.textContent || '', cut = t.indexOf(' \u00b7 ');
           // far too long for the column: the series name goes (the episode title is the part that changes), then it fits

@@ -1557,7 +1557,7 @@ export class TableView {
         else {
           let rec = this.scRec.get(o); const s = this.scTmp; this.scSig(o, s);
           if (!rec) { rec = { s: s.slice(), at: F }; this.scRec.set(o, rec); }
-          else { let same = rec.s.length === s.length; if (same) for (let i = 0; i < s.length; i++) if (rec.s[i] !== s[i]) { same = false; break; } if (!same) { rec.s = s.slice(); rec.at = F; } }
+          else { let same = rec.s.length === s.length, di = -1; if (same) { for (let i = 0; i < s.length; i++) if (rec.s[i] !== s[i]) { same = false; di = i; break; } } if (!same) { rec.s = s.slice(); rec.at = F; if (TEST) { (rec as any).di = di; (rec as any).nc = ((rec as any).nc || 0) + 1; } } }
           seen.add(o); (F - rec.at >= SC_STABLE ? stat : live).push(o);
         }
       }
@@ -1629,6 +1629,8 @@ export class TableView {
     sc.win = win; sc.w0 = ww; sc.h0 = wh; sc.members = members; sc.frame = this.scFrame; sc.glob = glob; sc.key = key;
     this.scStats.builds++; this.scStats.why = why; if (TEST) { const w = (window as any).__scWhy ||= {}; w[why] = (w[why] || 0) + 1; }
   }
+  /** test build: what is drawn live and why (the first signature slot that changed, and how often) */
+  scDebug() { return this.scLive.map(o => { const r = this.scRec.get(o) as any; let p = o.parent, path = o.name || o.type; while (p && p !== this.scene) { if (p.name) { path = p.name + '/' + path; break; } p = p.parent; } return { path, type: (o as any).material?.type || o.type, ro: o.renderOrder, di: r?.di ?? null, nc: r?.nc ?? 0, tris: (o as any).geometry?.index ? (o as any).geometry.index.count / 3 : 0 }; }); }
   private scDrop() { if (!this.sc) return; this.sc.rt.dispose(); this.scene.remove(this.sc.quad); (this.sc.quad.material as THREE.Material).dispose(); this.sc.quad.geometry.dispose(); this.sc = null; }
 
   /** software GL's edge smoother: copy the frame just drawn (tone-mapped, sRGB: what the eye judges edges on) and draw it back
