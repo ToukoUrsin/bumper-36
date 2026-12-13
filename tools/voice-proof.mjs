@@ -55,16 +55,13 @@ const waveFor = th => { const pred = WL.map(L => L.words.map(w => L.s0 + (L.ends
 const waveBy = Object.fromEntries([20, 25, 30, 35, 40, 45, 50].map(th => [th, waveFor(th)]));
 const mean = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 const bestTh = +Object.keys(waveBy).sort((x, y) => mean(waveBy[x]) - mean(waveBy[y]))[0];
-const medMs = a => { const s = [...a].sort((x, y) => x - y); const n = s.length; return n ? +((n % 2 ? s[(n - 1) >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2) * 1000).toFixed(1) : null; };
 const ids = Object.keys(dec); const branch = ids.filter(id => /^(W|G)_/.test(id) || /_(cow|horse|storm)/.test(id));
 const out = {
   lines: { total: ids.length, branch: branch.length, altTakes: ids.filter(id => !/^(W|G)_/.test(id) && /_(cow|horse|storm)/.test(id)).length, covers: ids.filter(id => /^(W|G)_/.test(id)).length },
   onsets: Object.fromEntries(ids.map(id => [id, [d3(dec[id].onset0), d3(dec[id].onsetT0)]])),
   leadFromSpeechStart: q(ids.map(id => dec[id].onsetT0).filter(x => x != null)), leadFromZero: q(ids.map(id => dec[id].onset0).filter(x => x != null)),
   highlight: { lines, words: errTs.length, timestamps: q(errTs), timestampsSigned: q(signTs), even: q(errEven), timestampsPlayedFromZero: q(errOld),
-    waveform: { what: 'no timestamps: each word by its character position over the speech span read off the waveform (start at peak - 35 dB, end at the trailing-silence threshold), plus one constant offset fitted on the other lines (leave-one-out); threshold the best of seven (20-50 dB) chosen on these same lines', thresholdDb: bestTh, meanMsByThreshold: Object.fromEntries(Object.entries(waveBy).map(([k, v]) => [k, +(mean(v) * 1000).toFixed(1)])), ...q(waveBy[bestTh]) },
-    // exact medians in ms (the mean of the two middle values; q() above takes the upper one), for the text
-    medianMs: { timestamps: medMs(errTs), waveform: medMs(waveBy[bestTh]), even: medMs(errEven) } },
+    waveform: { what: 'no timestamps: each word by its character position over the speech span read off the waveform (start at peak - 35 dB, end at the trailing-silence threshold), plus one constant offset fitted on the other lines (leave-one-out); threshold the best of seven (20-50 dB) chosen on these same lines', thresholdDb: bestTh, meanMsByThreshold: Object.fromEntries(Object.entries(waveBy).map(([k, v]) => [k, +(mean(v) * 1000).toFixed(1)])), ...q(waveBy[bestTh]) } },
   waveformCheck: { firstWordVsFirstSample: q(firstWave), scribeFirstWordVsFirstSample: q(sttWave) },
 };
 function d3(x) { return x == null ? null : +x.toFixed(3); }
