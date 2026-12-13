@@ -86,6 +86,9 @@ function glintTex() { if (_glint) return _glint; const c = document.createElemen
   return _glint = new THREE.CanvasTexture(c); }
 /** test build: ?noglp keeps the DOM plaques in play (tools/playfps.mjs A/B) */
 const NOGLP = TEST && new URLSearchParams(location.search).has('noglp');
+// round E (u16: labels and rails smeared at pr 0.43): on software GL the plates, discs and card prints the GL atlas drew into the low-res
+// table are drawn instead into one 2D canvas over it at the screen's resolution, redrawn only when they move or change (?nolbl: the old way)
+const NOLBL = TEST && new URLSearchParams(location.search).has('nolbl');
 /** test build: ?nomomcut leaves the canvas's edges unfeathered in the story moment (tools/herocap.mjs A/B) */
 const NOMOMCUT = TEST && new URLSearchParams(location.search).has('nomomcut');
 /** round D: the static-layer cache (TableView.scDraw); ?nocache turns it off in the test build, for the A/B */
@@ -708,7 +711,7 @@ export class TableView {
     if (this.glRoom) (this.glRoom.material as THREE.ShaderMaterial).uniforms.rect.value.set(this.cx0, this.cy0, this.cw, this.ch);
     this.viewSnap = true; this.roomShown(); this.applyView(0, 0);
     // setSize cleared the canvas: draw it again now, or this frame (and a skipped half-rate one) goes out blank
-    if (this.ready && !this.dead && sized) { this.draw(); this.probeSoon = 2; }
+    if (this.ready && !this.dead && sized) this.draw();
     // paint the studio in this camera's perspective (at the play zoom's resolution: the room layer is scaled with the view)
     // the studio depends on the layout, not on the canvas's pixel ratio: a quality step (setPixelRatio) must not repaint it
     // (a repaint at play zoom is a long frame on software GL, which made the ladder itself look slow)
@@ -890,7 +893,10 @@ export class TableView {
   // draw from one atlas, laid out by the same solver (the DOM copies stay, hidden, for the layout and tools/label-overlap.mjs).
   // On software GL in play, and in LITE; the names stay DOM (most are hidden in play, and type at half resolution was mush), the title
   // and real GPUs keep the DOM for all of it)
-  private glp: { scene: THREE.Scene; cam: THREE.OrthographicCamera; geo: THREE.BufferGeometry; pos: Float32Array; uv: Float32Array; al: Float32Array; tex: THREE.CanvasTexture; reg: Map<string, number[]>; n: number; font: boolean } | null = null;
+  private glp: { scene: THREE.Scene; cam: THREE.OrthographicCamera; geo: THREE.BufferGeometry; pos: Float32Array; uv: Float32Array; al: Float32Array; tex: THREE.CanvasTexture; reg: Map<string, number[]>; n: number; font: boolean; atlas: HTMLCanvasElement } | null = null;
+  /** round E: the label layer (software GL): a CPU-backed 2D canvas over the table's canvas rect, at the window's resolution (dpr capped at 1) */
+  private lbl: { cv: HTMLCanvasElement; g: CanvasRenderingContext2D; key: string; on: boolean; box: string } | null = null; private lblG: CanvasRenderingContext2D | null = null; private lblK = 1; lblDraws = 0;
+  private lblWant() { return !NOLBL && this.softGL(); }
   private glpOn = false; lite = false;
   private glpQ: { k: string; id?: string; st?: string; a: number; r?: number[]; p?: { x: number; y: number }; fs?: number; al?: string; w?: number; c?: number }[] = [];
   private glpWant(v: ViewState) { return !NOGLP && ((this.softGL() && !v.attract) || this.lite); }
@@ -926,10 +932,14 @@ export class TableView {
       fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying float vA; void main(){ vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb, t.a * vA); }' });
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; const scene = new THREE.Scene(); scene.add(mesh);
     const cam = new THREE.OrthographicCamera(0, 1, 0, -1, -1, 1);
-    this.glp = { scene, cam, geo, pos, uv, al, tex, reg, n: 0, font: this.plqFont };
+    this.glp = { scene, cam, geo, pos, uv, al, tex, reg, n: 0, font: this.plqFont, atlas: cv };
   }
   /** writes one quad (corners TL, TR, BR, BL in window px) with an atlas region's sub-rectangle [sx0, sy0, sx1, sy1] (region px) */
   private glpQuad(c: number[], r: number[], s: number[], a: number) {
+    const L = this.lblG; if (L) { const A = this.glp!.atlas, sw = s[2] - s[0], sh = s[3] - s[1]; if (sw <= 0 || sh <= 0 || a <= 0) return; const k = this.lblK, ox = this.cx0, oy = this.cy0;
+      // the region's sub-rectangle onto the quad TL, TR, (BR), BL: an affine map from its pixels
+      L.setTransform((c[2] - c[0]) / sw * k, (c[3] - c[1]) / sw * k, (c[6] - c[0]) / sh * k, (c[7] - c[1]) / sh * k, (c[0] - ox) * k, (c[1] - oy) * k); L.globalAlpha = a;
+      L.drawImage(A, r[0] * A.width + s[0], r[1] * A.height + s[1], sw, sh, 0, 0, sw, sh); return; }
     const G = this.glp!; if (G.n * 4 + 4 > G.al.length) return; const i = G.n++, P = G.pos, U = G.uv, A = G.al;
     const rw = r[8], rh = r[9], du = r[2] - r[0], dv = r[3] - r[1], u0 = r[0] + du * s[0] / rw, u1 = r[0] + du * s[2] / rw, v0 = r[1] + dv * s[1] / rh, v1 = r[1] + dv * s[3] / rh;
     for (let k = 0; k < 4; k++) { P[i * 12 + k * 3] = c[k * 2]; P[i * 12 + k * 3 + 1] = -c[k * 2 + 1]; P[i * 12 + k * 3 + 2] = 0; A[i * 4 + k] = a; }
@@ -940,6 +950,8 @@ export class TableView {
   private glpFill(dim: boolean) {
     if (!this.glp || this.glp.font !== this.plqFont) { this.glp?.tex.dispose(); this.glp?.geo.dispose(); this.glpBuild(); }
     const G = this.glp!; G.n = 0;
+    const two = this.lblWant();
+    if (two) { if (!this.lblPrep(dim)) { G.geo.setDrawRange(0, 0); return; } this.lblG = this.lbl!.g; }
     for (const q of this.glpQ) {
       const st = q.st === 'cue' ? 'cue' : q.st ? 'arm' : '';
       if (q.k === 'pp') { const R = G.reg.get('pp' + st); if (!R) continue; const [x0, y0, x1, y1] = q.r!; const h = y1 - y0, k = h / (R[7] - R[5]), m = R[4] * k, cap = (R[4] + 14) * k, cx = R[4] + 14;
@@ -951,9 +963,23 @@ export class TableView {
         this.glpRect(x0 - R[4] * sx, y0 - R[5] * sy, x0 + (R[8] - R[4]) * sx, y0 + (R[9] - R[5]) * sy, R, [0, 0, R[8], R[9]], dim && st !== 'cue' ? 0.3 : 1); } }
       else if (q.k === 'tc') { const R = G.reg.get('tc' + q.c); if (!R) continue; const c = q.r!; this.glpQuad([c[0], c[1], c[2], c[3], c[2] + c[4] - c[0], c[3] + c[5] - c[1], c[4], c[5]], R, [0, 0, R[8], R[9]], dim ? 0.45 : 1); }
     }
+    if (two) { this.lblG = null; this.lbl!.g.setTransform(1, 0, 0, 1, 0, 0); this.lbl!.g.globalAlpha = 1; G.geo.setDrawRange(0, 0); return; }
     G.geo.setDrawRange(0, G.n * 6); for (const k of ['position', 'uv', 'a']) (G.geo.getAttribute(k) as THREE.BufferAttribute).needsUpdate = true;
     const cam = G.cam; if (cam.left !== this.cx0 || cam.right !== this.cx0 + this.cw || cam.top !== -this.cy0 || cam.bottom !== -(this.cy0 + this.ch)) { cam.left = this.cx0; cam.right = this.cx0 + this.cw; cam.top = -this.cy0; cam.bottom = -(this.cy0 + this.ch); cam.updateProjectionMatrix(); }
   }
+  /** the label layer: placed over the table canvas's rect; false when nothing changed since the last picture of it (nothing to draw) */
+  private lblPrep(dim: boolean): boolean {
+    let L = this.lbl;
+    if (!L) { const cv = document.createElement('canvas'); cv.id = 'plqc'; cv.setAttribute('aria-hidden', 'true'); Object.assign(cv.style, { position: 'fixed', left: '0', top: '0', pointerEvents: 'none', zIndex: '0' });
+      this.renderer.domElement.after(cv); L = this.lbl = { cv, g: cv.getContext('2d', { willReadFrequently: true })!, key: '', on: true, box: '' }; }
+    if (!L.on) { L.on = true; L.cv.style.display = ''; }
+    const k = this.lblK = Math.min(1, window.devicePixelRatio || 1), W = Math.round(this.cw * k), H = Math.round(this.ch * k), box = this.cx0 + ',' + this.cy0 + ',' + this.cw + ',' + this.ch;
+    if (box !== L.box) { L.box = box; L.cv.width = W; L.cv.height = H; L.cv.style.width = this.cw + 'px'; L.cv.style.height = this.ch + 'px'; L.cv.style.transform = 'translate(' + this.cx0 + 'px,' + this.cy0 + 'px)'; L.key = ''; }
+    let key = box + (dim ? 'd' : ''); for (const q of this.glpQ) { key += '|' + q.k + (q.id ?? q.c ?? '') + (q.st ?? ''); for (const n of q.r!) key += ',' + Math.round(n * 4); }
+    if (key === L.key) return false; L.key = key;
+    L.g.setTransform(1, 0, 0, 1, 0, 0); L.g.globalAlpha = 1; L.g.clearRect(0, 0, L.cv.width, L.cv.height); this.lblDraws++; return true;
+  }
+  private lblHide() { const L = this.lbl; if (!L || !L.on) return; L.on = false; L.key = ''; L.cv.style.display = 'none'; }
   private glpDraw() { const G = this.glp; if (!this.glpOn || !G || !G.n) return; const r = this.renderer, ac = r.autoClear; r.autoClear = false; r.render(G.scene, G.cam); r.autoClear = ac; }
   /** LITE (main.ts: play under 15 fps for 4 s): the table's post pass off, the cast frozen in its painted poses, the plaques in the atlas */
   setLite(on: boolean) { this.lite = on; if (on) { this.smooth = false; this.smoothAuto = false; this.sheen.visible = false; } document.documentElement.classList.toggle('lean', on || this.softGL()); document.documentElement.classList.toggle('lite', on); }
@@ -991,7 +1017,7 @@ export class TableView {
     if (!this.plqFont) { const ok = !document.fonts || document.fonts.check('12px Limelight'); const mg = document.createElement('canvas').getContext('2d')!; mg.font = '100px Limelight';
       for (const L of this.plq) { L.w = mg.measureText(L.label).width / 100 + 0.045 * L.label.length; L.pk = ''; } this.plqFont = ok; }
     this.plqBox.classList.toggle('dim', v.lightsOut > 0.5);
-    const gOn = this.glpWant(v); if (gOn !== this.glpOn) { this.glpOn = gOn; this.plqBox.classList.toggle('glp', gOn); } this.glpQ.length = 0; const gN: TableView['glpQ'] = [];
+    const gOn = this.glpWant(v); if (gOn !== this.glpOn) { this.glpOn = gOn; this.plqBox.classList.toggle('glp', gOn); if (!gOn) this.lblHide(); } this.glpQ.length = 0; const gN: TableView['glpQ'] = [];
     const armed = v.cue?.armed; const live = !!v.cueId && !v.attract;
     const forceCue = TEST && (window as any).__plqDebug ? (window as any).__plqCue as string | undefined : undefined;   // tools/label-overlap.mjs calls each name in turn
     const hi = v.attract ? v.demoHi ?? null : null;
@@ -1499,7 +1525,7 @@ export class TableView {
     if (this.roomFx) { const key = Lf.toFixed(2) + v.lightsOut.toFixed(2) + v.storm.toFixed(1) + hl.toFixed(2) + al.toFixed(2) + spot.toFixed(2); if (key !== this.roomFxKey) { this.roomFxKey = key; const fl = Lf, dk = Math.min(0.85, v.lightsOut * 0.5 + v.storm * 0.25 + spot);
       this.roomFx.style.background = fl > 0.02 ? 'rgba(120,160,255,' + (fl * 0.34).toFixed(3) + ')' : al > 0.01 ? (spot > 0.05 ? 'rgba(70,10,5,' + Math.max(al * 0.22, spot).toFixed(3) + ')' : 'rgba(255,46,20,' + (al * 0.22).toFixed(3) + ')') : hl > 0.02 ? 'rgba(255,190,110,' + (hl * 0.07).toFixed(3) + ')' : 'rgba(0,0,0,' + dk.toFixed(3) + ')';
       if (this.glRoom) { const fx = (this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4; if (fl > 0.02) fx.set(120 / 255, 160 / 255, 1, fl * 0.34); else if (al > 0.01) { if (spot > 0.05) fx.set(70 / 255, 10 / 255, 5 / 255, Math.max(al * 0.22, spot)); else fx.set(1, 46 / 255, 20 / 255, al * 0.22); } else if (hl > 0.02) fx.set(1, 190 / 255, 110 / 255, hl * 0.07); else fx.set(0, 0, 0, dk); } } }
-    this.updateGuide(v, now); this.updateDare(v, now); this.updateUpPost(v); this.updateSpot(me);
+    this.updateGuide(v, now); this.updateBeam(v, now, dt); this.updateDare(v, now); this.updateUpPost(v); this.updateSpot(me);
     // the last rung of the quality ladder on software GL: draw every other frame (the game still steps and reads input on every one)
     if (this.renderEvery > 1 && (++this.frameN % this.renderEvery) !== 0) return;
     const d0 = TEST ? performance.now() : 0, dp0 = TEST ? this.renderer.info.programs?.length ?? 0 : 0;
@@ -1684,7 +1710,7 @@ export class TableView {
    *  row across the middle of the frame just drawn; two blank reads in a row, or a context that stays lost, call onBroken
    *  (main builds a fresh canvas and view). One 1-px row read every few seconds is the whole cost. */
   onBroken: ((why: string) => void) | null = null; health = { probes: 0, blank: 0, lost: 0, broken: '' };
-  private ready = false; private dead = false; private dark = false; private probeAt = 0; private probeSoon = 0; private blankRun = 0;
+  private ready = false; private dead = false; private dark = false; private probeSoon = 0; private blankRun = 0;
   private row: Uint8Array | null = null; private rowN = 0; private pbo: WebGLBuffer | null = null; private fence: WebGLSync | null = null;
   private guard() {
     const gl = this.renderer.getContext() as WebGL2RenderingContext; if (gl.isContextLost() || !('fenceSync' in gl)) return; // the lost-context timer decides
@@ -1697,9 +1723,10 @@ export class TableView {
     }
     // round C (u14: Chrome warned 'READ-usage buffer was written, then fenced, but written again before being read back' every few seconds):
     // no pixel read while a show is on (qLock); outside play the probe runs as before, and a finished fence is always read back
-    if (this.qLock && this.probeSoon <= 0) return;
-    const now = performance.now(); if (this.probeSoon <= 0 && now < this.probeAt) return;
-    this.probeAt = now + 4000; if (this.probeSoon > 0) this.probeSoon--;
+    // round E (u16: the warning still repeated on the title and early play): no pixel is read back in normal running at all, on the title,
+    // in play or on the paper; the row is read only on the few draws after the browser hands back a lost context (probeSoon)
+    if (this.probeSoon <= 0) return;
+    this.probeSoon--;
     if (this.dark) return;
     const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, x0 = Math.floor(w * 0.2), n = Math.max(1, Math.floor(w * 0.6));
     if (!this.pbo) this.pbo = gl.createBuffer();
@@ -1717,7 +1744,7 @@ export class TableView {
   private broken(why: string) { if (this.dead) return; this.health.broken = why; if (this.onBroken) { this.dead = true; this.onBroken(why); } }
   /** removes what this view put in the page (screen-space names, the ring, edge markers) and frees its GL context */
   dispose() {
-    this.dead = true; this.onBroken = null; this.plqBox?.remove(); this.mkBox?.remove(); this.plqBox = this.mkBox = null; this.coEl?.classList.remove('up');
+    this.dead = true; this.onBroken = null; this.plqBox?.remove(); this.lbl?.cv.remove(); this.lbl = null; this.mkBox?.remove(); this.plqBox = this.mkBox = null; this.coEl?.classList.remove('up');
     // the side cast is this view's DOM too: a rebuilt view (another show, a blank-frame recovery) left the old cut-outs, mics,
     // booth and APPLAUSE sign standing under the new ones, a doubled 'afterimage' (u7 judge)
     this.castFig?.destroy(); this.castFig = null; this.castLine?.classList.remove('castover'); if (this.castEl) this.castEl.className = '';
@@ -1728,6 +1755,34 @@ export class TableView {
   setRenderEvery(n: number) { this.renderEvery = Math.max(1, Math.round(this.reKnob || n)); }
 
   // shot guide (hook for the game): a ring where the ball must be when you flip again, and a faint line to the called target
+  /** round E (u16: the call must read with the sound off): a lane of light on the playfield from between the flippers to the called target,
+   *  gold chevrons running up it toward the target, for as long as the cue is open (drawn live over the cached table, additive) */
+  private beam: { arm: THREE.Group; m: THREE.Mesh; u: { t: { value: number }; len: { value: number }; op: { value: number } }; k: number; id: string } | null = null;
+  private updateBeam(v: ViewState, now: number, dt: number) {
+    const id = !v.attract && v.cueId ? v.cueId : '';
+    const T = this.table, t = id ? T.targets.find(q => q.id === id) : undefined, c = id && !t ? T.circles.find(q => q.id === id) : undefined;
+    const want = t || c ? 1 : 0; if (!this.beam && !want) return;
+    if (!this.beam) {
+      const u = { t: { value: 0 }, len: { value: 0.4 }, op: { value: 0 } };
+      const mat = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, depthTest: true, toneMapped: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform float t; uniform float len; uniform float op; varying vec2 vU; void main(){ float a = abs(vU.y - 0.5) * 2.0; float x = vU.x * len;'
+          + ' float ch = fract((x + a * 0.016) / 0.05 - t * 1.5); float chev = smoothstep(0.0, 0.1, ch) * (1.0 - smoothstep(0.28, 0.4, ch));'
+          + ' float core = 1.0 - a; float ends = smoothstep(0.0, 0.05, x) * (1.0 - smoothstep(len - 0.045, len - 0.008, x));'
+          + ' float k = (0.28 * core * core + 0.95 * chev * (1.0 - a * a)) * ends * op; gl_FragColor = vec4(1.0, 0.78, 0.36, k); }' });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.042), mat); m.rotation.x = -Math.PI / 2; m.position.x = 0.5; m.renderOrder = 6; m.name = 'cueBeam';
+      const arm = new THREE.Group(); arm.add(m); arm.renderOrder = 6; arm.visible = false; this.group.add(arm); this.beam = { arm, m, u, k: 0, id: '' };
+    }
+    const B = this.beam; B.k = want ? Math.min(1, B.k + dt * 5) : Math.max(0, B.k - dt * 6);
+    if (B.k <= 0) { B.arm.visible = false; B.id = ''; return; }
+    if (want) {
+      const x0 = 0, y0 = 0.19; let x1: number, y1: number;
+      if (t) { x1 = t.x + t.nx * 0.022; y1 = t.y + t.ny * 0.022; } else { const dx = c!.x - x0, dy = c!.y - y0, d = Math.hypot(dx, dy) || 1; x1 = c!.x - dx / d * (c!.r + 0.012); y1 = c!.y - dy / d * (c!.r + 0.012); }
+      const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+      B.arm.position.copy(P(x0, y0, 0.0035)); B.arm.rotation.y = Math.atan2(dy, dx); B.arm.scale.set(L, 1, 1); B.u.len.value = L; B.id = id;
+    }
+    B.arm.visible = true; B.u.t.value = now % 1000; B.u.op.value = B.k * (0.8 + 0.2 * Math.sin(now * 6));
+  }
   private guideObj: { root: THREE.Group; ring: THREE.Mesh; arm: THREE.Group; line: THREE.Mesh; mat: THREE.MeshBasicMaterial } | null = null;
   private updateGuide(v: ViewState, now: number) {
     const gd = v.guide;

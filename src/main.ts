@@ -13,6 +13,7 @@ import { ReplayBand, type ReplayLike } from './ui/replay.ts';
 import { AttractDirector } from './ui/attract.ts';
 import { UI, buildDom, showGallery, howMadeHtml, ENDING_ORDER, nextEnding } from './ui/ui.ts';
 import { gpuProbe } from './render/gpu.ts';
+import { drawIcon } from './render/art.ts';
 import * as platform from './platform.ts';
 
 const root = document.getElementById('root')!;
@@ -63,6 +64,8 @@ function resize() {
   const de = document.documentElement; de.classList.toggle('portrait', portrait); de.classList.toggle('band', band); de.classList.toggle('slim', slim);
   de.style.setProperty('--bgw', (portrait ? w : bw) + 'px'); de.style.setProperty('--bgh', bh + 'px');
   de.style.setProperty('--ts', (portrait ? Math.min(bh / 300, w / 420) : band ? Math.min(bhFull / 158, w / 1300) : Math.min(h / 900, bw / 330)).toFixed(3));
+  // (round E: software GL's pixel ratio follows the window's area off the air, softArea)
+  if (view && soft && !q.has('pr') && !lite && state !== 'play') { const np = prStepped ? Math.min(softFloor(), SOFT_PR_LOW * softArea()) : softFloor(); if (Math.abs(np - pr) > 0.01) { pr = np; view.pr = pr; } }
   v.backglassW = bw; view?.resize(w, h, bw, bh, band ? Math.round(bhFull * 0.6) : bh);   // (look round 19: the play band's height, so Space resizes no canvas)
 }
 
@@ -108,6 +111,23 @@ function startShow(resume?: SavedShow) {
   if (game.everyLine) ui.event('EVERY LINE', 'The whole 1936 script tonight: about ' + (ep.id === 'ep1' ? 9 : 7) + ' minutes on the air', 'info');
   platform.track('show_start', { tier, show: showId, cut: game.everyLine ? 'every' : 'director', resume: resume ? 1 : 0 });
 }
+// round E (u16: calls readable with the sound off): as a sound is called its icon flashes large at the table's centre for 0.6 s (no words);
+// the table's lane of light (TableView.updateBeam) then runs from the flippers to the called target while the cue is open
+let cflash: { el: HTMLElement; cv: HTMLCanvasElement; anim: Animation | null } | null = null;
+ui.callFlash = (prop: string) => {
+  if (state !== 'play' || !view || !game || game.attractMode) return;
+  if (!cflash) { const el = document.createElement('div'); el.id = 'cflash'; el.setAttribute('aria-hidden', 'true'); const cv = document.createElement('canvas'); cv.width = cv.height = 256; cv.style.width = cv.style.height = '100%'; cv.style.display = 'block'; el.append(cv); document.body.append(el); cflash = { el, cv, anim: null }; }
+  const { el, cv } = cflash, g = cv.getContext('2d')!, S0 = cv.width, r = S0 / 2;
+  g.clearRect(0, 0, S0, S0); const rg = g.createRadialGradient(r * 0.8, r * 0.7, r * 0.1, r, r, r); rg.addColorStop(0, '#fffaf0'); rg.addColorStop(0.7, '#f6ead0'); rg.addColorStop(1, '#c99a4a');
+  g.fillStyle = rg; g.beginPath(); g.arc(r, r, r - 12, 0, Math.PI * 2); g.fill(); g.lineWidth = 14; g.strokeStyle = '#ffd45e'; g.stroke(); drawIcon(g, prop, r, r, S0 * 0.6, '#3a1d0e');
+  const a = view.screenOf(-0.2, 0.55, 0.03), b = view.screenOf(0.2, 0.55, 0.03), c = view.screenOf(0, 0.55, 0.03);
+  const S = Math.round(Math.max(96, Math.min(280, (b.x - a.x) * 0.6, innerHeight * 0.32)));
+  Object.assign(el.style, { position: 'fixed', left: Math.round(c.x - S / 2) + 'px', top: Math.round(c.y - S / 2) + 'px', width: S + 'px', height: S + 'px', zIndex: '5', pointerEvents: 'none', display: 'block', opacity: '0' });
+  cflash.anim?.cancel();
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const an = cflash.anim = el.animate(still ? [{ opacity: 0 }, { opacity: 1, offset: 0.15 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }] : [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.08)', offset: 0.2 }, { opacity: 1, transform: 'scale(1)', offset: 0.75 }, { opacity: 0, transform: 'scale(1)' }], { duration: 600, easing: 'ease-out', fill: 'forwards' });
+  an.onfinish = () => { if (cflash?.anim === an) el.style.display = 'none'; };
+};
 // the paper ignores every input for its first 2 s, so a player still holding or plunging does not throw it away
 let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000;
 // round C (u14: mouse-button flipper clicks dismissed the paper, then Space on the title started a show nobody chose): clicks on the paper do nothing
@@ -165,7 +185,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (c === 'Escape' && closeOverlays()) return;
   if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); return; }
-  if (state === 'paper') { if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight') { toTitle(); switchShow(c === 'ArrowLeft' ? -1 : 1); } return; }
+  if (state === 'paper') { if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); startShow(); }   // (round E: Space as well, as on the title) else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight') { toTitle(); switchShow(c === 'ArrowLeft' ? -1 : 1); } return; }
   if (c === 'KeyP' || c === 'Escape') { setPaused(!paused); return; }
   if (c === 'KeyS' && game.skipRehearsal()) { ui.banner('STRAIGHT TO AIR', 'info'); return; }
   if (c === 'KeyN') { userMuted = !userMuted; audio.setMuted(userMuted); ui.banner(userMuted ? 'SOUND OFF' : 'SOUND ON', 'info'); return; }
@@ -207,6 +227,9 @@ function bindCanvas(c: HTMLCanvasElement) {
 bindCanvas(canvas);
 // clicks are flippers, so only the GO button (or Space / Enter) starts the show; a stray click on the title does nothing
 document.getElementById('go')!.addEventListener('click', e => { e.stopPropagation(); if (state === 'title') startShow(); });
+// round E (u16): on a touch screen a tap anywhere on the title goes on the air (not on its buttons and links); a mouse still needs GO, Space or Enter
+titleTap(document.getElementById('title')!);
+function titleTap(el: HTMLElement) { el.addEventListener('pointerup', e => { if (e.pointerType !== 'touch' || state !== 'title') return; const t = e.target as HTMLElement; if (t.closest('button, a, .ov:not(#title)')) return; e.preventDefault(); startShow(); }); }
 
 // ---------------- show select (title screen) ----------------
 function showTitle() {
@@ -281,7 +304,11 @@ let deep = 0;
 // (round 15: the closer camera puts the table on 1.27x the screen width, so 540 keeps the same drawn pixels across it as 680 did)
 // (round 16: no longer a sixth fewer on four cores (round 15 had it): u10's judge read the 0.42 floor as "a voxel/pixel toy", and r171 measured
 // 1366 at 0.42 no faster than at 0.5 (28.7 vs 31.5 draws a second); the frame's cost there is the page's layers, not the GL fill)
-const softFloor = () => Math.max(0.5, Math.min(0.66, 540 / Math.max(1, innerWidth - 300))) - deep * 0.05;
+// round E (u16: 1920x1080 played at 14-45 fps against 1366's): software GL's pixel ratio scales with the window, so a big window draws the same
+// number of table pixels as 1366x768 does (pr x sqrt(1366x768 / its area); never above 1366's). The labels and plates are drawn sharp
+// over the table at the screen's own resolution (TableView's label layer), so a lower ratio softens only the 3D
+const softArea = () => Math.min(1, Math.sqrt((1366 * 768) / Math.max(1, innerWidth * innerHeight)));
+const softFloor = () => (Math.max(0.5, Math.min(0.66, 540 / Math.max(1, innerWidth - 300))) - deep * 0.05) * softArea();
 let pr = q.has('pr') ? Number(q.get('pr')) : soft ? softFloor() : Math.min(devicePixelRatio || 1, PR_MAX[tier]);   // (round 15: software GL starts on its floor; u9 judge measured 4.4 fps on a 4-core VM)
 const noAdapt = q.has('pr') || q.has('noadapt'); const jsT = { upd: 0, ren: 0, n: 0 };
 // software GL keeps a resolution floor (softFloor); past it the ladder cuts effects and draw rate instead
@@ -314,7 +341,7 @@ function adapt(dt: number) {
   if (state === 'title' && dps < 99 && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
   // round D: the probe that sets software GL's pixel ratio, on the title (never in a show): a title that draws under SOFT_PR_DPS pictures a second
   // after 3 s steps the picture to SOFT_PR_LOW once (a 4-vCPU cloud host: 22-25 at 0.507 -> about a fifth faster in play)
-  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3 && titleDps < SOFT_PR_DPS) { prStepped = true; pr = Math.min(pr, SOFT_PR_LOW); view.setPixelRatio(pr); titleDps = -1; } }
+  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3 && titleDps < SOFT_PR_DPS) { prStepped = true; pr = Math.min(pr, SOFT_PR_LOW * softArea()); view.setPixelRatio(pr); titleDps = -1; } }
   // round C: the quality is fixed before play (the title's own frame rate, settleBeforePlay): in a show nothing steps the picture down or up, sharper
   // or softer, LITE included; only the half-rate trial (it draws every other frame, the picture is the same) may still run
   const locked = state === 'play'; void liteFor; void liteWant;
@@ -326,13 +353,14 @@ function adapt(dt: number) {
   // 41-44 frames a second against 23-26 at full, the same ~22 GL draws, and a third of the frames over 250 ms (7-10 vs 21-36): the
   // skipped draws leave the GPU thread room to raster the page's layers, which is what held the long frames)
   if (avg > 0.0195) { slowFor += 0.5; fastFor = 0; } else { slowFor = 0; if (avg < 0.0135) fastFor += 0.5; else fastFor = 0; }
-  if (slowFor >= 1.5 && locked) { slowFor = 0; if (soft && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } }
+  if (slowFor >= 1.5 && locked) { slowFor = 0; if (soft && SOFT_HZ >= 59 && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } }
   else if (slowFor >= 1.5 && safeStep()) {
     slowFor = 0; adaptAfter = 1.5;
     if (tier === 'high') { tier = 'mid'; view.setTier(tier); pr = Math.min(pr, PR_MAX[tier]); view.setPixelRatio(pr); }
     else if (tier === 'mid') { tier = 'low'; view.setTier(tier); pr = Math.min(Math.max(pr, PR_MIN.low), PR_MAX.low); view.setPixelRatio(pr); }   // effects go before pixels
     else if (pr > prFloor() + 0.01) { pr = Math.max(prFloor(), pr - 0.1); view.setPixelRatio(pr); }
-    else if (soft && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } // only below 30 draws a second: halving never costs drawn frames
+    // (round E: never while software GL is paced (SOFT_HZ): the pacing already leaves empty frames, and half rate on top capped the table at 20 pictures a second, title and play: tools/diag-e.mjs)
+    else if (soft && SOFT_HZ >= 59 && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } // only below 30 draws a second: halving never costs drawn frames
   } else if (fastFor >= 5 && ups < 2 && !lite && !locked && safeStep() && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
   if (TEST) (window as any).__perf = { avg, pr, tier, half: halfRate, deep, lite, prStepped, titleDps: +titleDps.toFixed(1) };
 }
@@ -487,6 +515,17 @@ function placeLaunch() {
   }
   if (sk !== skipKey) { skipKey = sk; const s = skipEl.style; if (sk === 'off') s.display = 'none'; else { const [w, top] = sk.split(',').map(Number); Object.assign(s, { display: 'block', left: '10px', top: top + 'px', width: w + 'px', fontSize: Math.max(13, Math.min(20, w * 0.085)) + 'px' }); } }
 }
+/** round E: the first show's clock dial in the band (Game.clockFrac), redrawn at most twice a second and only when its step changes (120 steps) */
+let clockEl: HTMLElement | null = null, clockKey = '', clockAt = 0;
+function placeClock(now: number) {
+  if (now - clockAt < 500) return; clockAt = now;
+  const el = clockEl ||= document.getElementById('clockd'); if (!el) return;
+  const f = state === 'play' && game ? game.clockFrac() : null; const st = f == null ? -1 : Math.round(f * 120);
+  const key = String(st); if (key === clockKey) return; clockKey = key;
+  if (st < 0) { el.classList.remove('on'); return; }
+  const left = 100 - st / 1.2, col = left <= 20 ? '#ff5a3c' : '#ffcf6a';
+  el.style.background = 'conic-gradient(' + col + ' 0 ' + left.toFixed(1) + '%, #2a1a0c ' + left.toFixed(1) + '% 100%)'; el.classList.add('on');
+}
 // the title plays the twist on a loop (src/ui/attract.ts): its lit sound, the cast's reaction and caption ride on the view state
 let demo: AttractDirector | null = null;
 function attractDemo(dt: number) {
@@ -520,7 +559,7 @@ function frame(now: number) {
   // round C (u14: frames of 120-380 ms after the paper landed, a 2.9 s hitch at the hand-off): under the paper the table is not drawn
   view.setRenderEvery(ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
   view.render(v, paused ? 0 : dt);
-  placeBanner(); placeLaunch(); placeBandExtras();
+  placeBanner(); placeLaunch(); placeBandExtras(); placeClock(now);
   const c = performance.now(); jsT.upd += b - a; jsT.ren += c - b; jsT.n++;
   if (jsT.n >= 60) { if (TEST) (window as any).__js = { upd: +(jsT.upd / jsT.n).toFixed(2), ren: +(jsT.ren / jsT.n).toFixed(2) }; jsT.upd = jsT.ren = jsT.n = 0; }
   ui.tick(gdt); adapt(dt);
