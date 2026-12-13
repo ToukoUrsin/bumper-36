@@ -329,8 +329,10 @@ export class UI implements UIHooks {
   /** round C: main.ts builds the paper unseen a second early (Game.prePaper), so its first paint is not the frame it lands on */
   prePaperCb: ((r: Result) => void) | null = null;
   prePaper(r: Result) { this.prePaperCb?.(r); }
+  /** round F: the paper's leaderboard is the episode's own (main.ts sets 'EPISODE 201') */
+  boardLabel = '';
   paperBoard(board: Promise<{ name: string; score: number; me: boolean }[] | null>) {
-    board.then(b => { const el = document.getElementById('board'); if (!el) return; el.innerHTML = b && b.length ? '<b>TOP LISTENERS</b> ' + b.map((x, i) => '<span' + (x.me ? ' class="me"' : '') + '>' + (i + 1) + '. ' + esc(x.name) + ' ' + fmt(x.score) + '</span>').join(' ') : ''; }).catch(() => {});
+    board.then(b => { const el = document.getElementById('board'); if (!el) return; el.innerHTML = b && b.length ? '<b>TOP LISTENERS' + (this.boardLabel ? ' \u00b7 ' + esc(this.boardLabel) : '') + '</b> ' + b.map((x, i) => '<span' + (x.me ? ' class="me"' : '') + '>' + (i + 1) + '. ' + esc(x.name) + ' ' + fmt(x.score) + '</span>').join(' ') : ''; }).catch(() => {});
   }
   tick(dt: number) {
     if (this.okT > 0) { this.okT -= dt; if (this.okT <= 0 && $('#cue').classList.contains('ok')) this.cue(null); }
@@ -371,11 +373,16 @@ export class UI implements UIHooks {
 </div>
 <div class="ending">${r.flail ? 'A WEAK SHOW \u00b7 YOU NEVER CAUGHT AND AIMED THE BALL. NEXT TIME HOLD A FLIPPER UP TO CATCH IT, THEN FLIP IT AT THE LIT TARGET' : r.tier === 'good' ? (r.weak ? 'A SHAKY SHOW \u00b7 ' + esc(r.weak.toUpperCase()) + ' \u00b7 ' : 'A GOOD SHOW \u00b7 ') + (r.ending && r.endingsFound.includes(r.ending) ? 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>' : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ' STAYS LOCKED' + (r.tease ? ' \u00b7 NEXT TIME ' + esc(r.tease.toUpperCase()) + ' OPENS IT' : ': ' + esc(r.why || '')) + (r.how ? ' (' + esc(r.how) + ')' : '')) : r.tier === 'flop' ? 'ENDING ' + ENDING_ORDER.length + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(ENDINGS.rough.name) + '</b> \u00b7 ENDING ' + n + ' STAYS LOCKED: ' + (r.why ? esc(r.why + (r.how ? ' (' + r.how + ')' : '')) : !(r.clean + r.wrong) || (r.clean + r.wrong) < 0.5 * (r.clean + r.wrong + r.missed) ? 'answer half the cues' : r.standby ? 'it needs a show with no stand-by ball' : 'it needs three clean cues in a row') : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>'}</div>
 ${(() => { const nx = r.tier === 'good' || r.tier === 'flop' ? null : nextEnding(r.endingsFound); return nx ? '<div class="next">NEXT: <b>ENDING ' + nx.n + '</b> &middot; ' + esc(nx.text) + '</div>' : ''; })()}
+<div class="galh">ENDINGS FOUND <b>${r.endingsFound.filter(k => ENDING_ORDER.includes(k)).length} OF ${ENDING_ORDER.length}</b>${(() => { const nx = nextEnding(r.endingsFound); return nx ? ' \u00b7 NEXT: ENDING ' + nx.n + (r.tier === 'good' || r.tier === 'flop' || r.flail ? ' \u00b7 ' + esc(nx.text) : '') : ' \u00b7 ALL FOUND'; })()}</div>
 <div class="gal small">${galleryHtml(r.endingsFound, r.tier === 'flop' ? 'rough' : r.ending)}</div>
 <div class="board" id="board">Leaderboard: checking&hellip;</div>
 <div class="pbtn"><button id="again" class="go">BACK ON THE AIR (SPACE)</button><button id="pCred">CREDITS</button></div>`;
-    board.then(b => { const el = document.getElementById('board'); if (!el) return; el.innerHTML = b && b.length ? '<b>TOP LISTENERS</b> ' + b.map((x, i) => '<span' + (x.me ? ' class="me"' : '') + '>' + (i + 1) + '. ' + esc(x.name) + ' ' + fmt(x.score) + '</span>').join(' ') : ''; }).catch(() => {});
+    this.paperBoard(board);
   }
+}
+/** round F: the nine endings as lamps (title and paper): lit and named when found, the next one ringed */
+export function endingCells(found: string[], next: string) {
+  return ENDING_ORDER.map((k, i) => { const has = found.includes(k); const nm = has ? (ENDINGS[k]?.name || '') : ''; return '<i class="ec' + (has ? ' has' : '') + (k === next ? ' nx' : '') + '" title="' + esc(has ? nm : 'Ending ' + (i + 1) + ': not found yet') + '">' + (i + 1) + '</i>'; }).join('');
 }
 export function galleryHtml(found: string[], cur?: string) {
   return ENDING_ORDER.map((k, i) => { const e = ENDINGS[k]; const has = found.includes(k); return '<div class="gcell' + (has ? ' has' : '') + (k === cur ? ' cur' : '') + '"><span class="gn">' + (i + 1) + '</span>' + (has ? esc(e.name) : '? ? ?') + '</div>'; }).join('');

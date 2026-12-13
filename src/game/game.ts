@@ -343,7 +343,8 @@ const DEMO_AIM = 0, DEMO_GUIDE = 2, DEMO_END = 60;   // round D: the cue holds (
  *  catches the ball (a ball slower than REH_CATCH_SPD on a raised flipper is slowed to rest), after REH_HELD s held the red cowbell pulses, and a flip of
  *  that caught ball is carried onto the bell (the guide's full cone, sent straight if no path). A loose flip only rattles it. The cue waits for the shot;
  *  REH_DIRECT s after GO the director rings it himself. Later shows have no rehearsal and none of this */
-const REH_DIRECT = 30, REH_HELD = 0.25, REH_CATCH_SPD = 2.2, REH_DAMP = 0.985;
+const REH_DIRECT = 20,   // round F: 20 (was 30): with the cow ending the rehearsal, a player who never lands the shot is on the air ~24 s after GO (was ~41)
+  REH_HELD = 0.25, REH_CATCH_SPD = 2.2, REH_DAMP = 0.985;
 /** round 21c (coordinator: judge-eye at 0.4-0.5 frames a second never rang the cowbell itself): in the rehearsal any flip that touches the ball sends it to
  *  the red cowbell: the guide may turn it up to DEMO_CONE rad and speed it up to x1.6, and if no path is found the ball is sent straight at the cowbell and
  *  rings it if it arrives within DEMO_SEND s; the director's mark holds the ball from DEMO_GUIDE s */
@@ -375,6 +376,9 @@ const COVER_BEAT = 0.55, COVER_WAKE = 0.2;
  *  never a CLEAN SHOT (round 24, u13 j2): that takes a held ball flipped into a red with no help on */
 const CATCH_AT = 16, CATCH_HOLD = 12;
 export const FORGIVE_SECS = 60, FORGIVE_ZONE = 0.05;
+/** round F: the first show's set pieces (Game.setPieceTick): the dared red stays forgiving SET_SECS s on the air, the next dare FIRST_DARE_NEXT s after a story,
+ *  the SIREN lights the multiball at FIRE_AT s on the air at the latest, and the director rings it himself FIRE_LEAD s before the closing if no multiball ran */
+const SET_SECS = 150, FIRST_DARE_NEXT = 8, FIRE_AT = 70, FIRE_LEAD = 25, SET_GRACE = 12;   // SET_GRACE: a dared red (or the lit SIREN) is the player's own shot for its first 12 s, forgiving after
 /** integration v2-17 (judge-eye, a screenshot player, never flipped a ball the mark held still: 0 stories in a Lost Mine first show): a ball the mark holds lit
  *  MARK_KICK s with no flip (the rehearsal cowbell, or the catch) is flipped by the director, onto the red; never a CLEAN SHOT. A first show's rehearsal
  *  is cut to the air at REH_MAX s on the station clock (the S key's skip) */
@@ -945,7 +949,7 @@ export class Game {
     this.sim.plungerPull = this.plungerPull;
     // a short slow-motion while a cradled ball rolls down the flipper toward the shot guide's ring
     this.acc += this.slowT > 0 ? dt * 0.6 : dt; this.slowT = Math.max(0, this.slowT - dt); let n = 0;
-    while (this.acc >= DT && n < 96) { if (this.bot && (n & 3) === 0) this.botTick(DT * 4); this.sim.step(DT); if (this.flipPend[0] >= 0 || this.flipPend[1] >= 0) this.flipPendTick(); if (this.guidePend) this.guidePendTick(); if (this.firstShow) { this.magnetTick(); if (this.dareProp && (n & 3) === 0) this.dareZoneTick(); this.forgiveZoneTick(); } if (this.rehShot()) this.rehCatchTick(); this.acc -= DT; n++; }
+    while (this.acc >= DT && n < 96) { if (this.bot && (n & 3) === 0) this.botTick(DT * 4); this.sim.step(DT); if (this.flipPend[0] >= 0 || this.flipPend[1] >= 0) this.flipPendTick(); if (this.guidePend) this.guidePendTick(); if (this.firstShow) { this.magnetTick(); if (this.dareProp && (n & 3) === 0) this.dareZoneTick(); this.forgiveZoneTick(); this.setZoneTick(); } if (this.rehShot()) this.rehCatchTick(); this.acc -= DT; n++; }
     if (n >= 96) this.acc = 0;
     for (const e of this.sim.drainEvents()) this.onEvent(e);
     this.bnPump();
@@ -967,8 +971,10 @@ export class Game {
     // a ball left in the lane goes in by itself after LANE_IDLE s (the cue clocks wait for it meanwhile)
     if (this.laneIdle > (this.firstIdle ? FIRST_IDLE : LANE_IDLE) && this.autoLaunchAt < 0 && !this.over && (!this.rehearsal || this.bot || this.live || this.skipReh)) { this.laneIdle = 0; this.release2(); }
     // the rehearsal ball is the player's to plunge: after REH_NAG s the director calls for it and the launch prompt pulses (main.ts reads plungeNag); after REH_AUTO s it goes in by itself
-    const rehWait = this.rehearsal && !this.live && !this.skipReh && !this.bot && !this.over && this.started && !this.attractMode;
-    if (rehWait && this.laneIdle > REH_NAG && !this.plungeNag) { this.plungeNag = true; this.plungeNags++; const p = this.dirWords(/Thirty seconds to air/i, /^Thirty$/, 4); if (p && !this.audio.speaking) void this.audio.play('audio/lines/' + p.f + '.mp3', 'voice', { gain: 0.8, segs: [p.seg] }); this.ui.line('DIRECTOR', (p ? p.text : 'Thirty seconds to air.') + ' Launch the ball, kid.', '', 'director'); this.nagShown = true; this.bn(COARSE_HINT ? 'HOLD THE BOTTOM RIGHT CORNER · LET GO TO LAUNCH' : 'HOLD SPACE · LET GO TO LAUNCH', 'info'); }
+    const rehWait = this.rehearsal && !this.live && !this.skipReh && !this.rehCow && !this.bot && !this.over && this.started && !this.attractMode;
+    // round F (u17: "Thirty seconds to air." and HOLD SPACE came back after every relaunch, even after the cow): the director calls for the ball by voice once a rehearsal;
+    // a later wait only pulses the prompt, and once the cow has come true there is no wait at all (rehCow: the show goes on the air at once)
+    if (rehWait && this.laneIdle > REH_NAG && !this.plungeNag) { this.plungeNag = true; this.plungeNags++; if (this.plungeNags === 1) { const p = this.dirWords(/Thirty seconds to air/i, /^Thirty$/, 4); if (p && !this.audio.speaking) void this.audio.play('audio/lines/' + p.f + '.mp3', 'voice', { gain: 0.8, segs: [p.seg] }); this.ui.line('DIRECTOR', (p ? p.text : 'Thirty seconds to air.') + ' Launch the ball, kid.', '', 'director'); this.nagShown = true; } this.bn(COARSE_HINT ? 'HOLD THE BOTTOM RIGHT CORNER · LET GO TO LAUNCH' : 'HOLD SPACE · LET GO TO LAUNCH', 'info'); }
     if (rehWait && this.laneIdle > REH_AUTO && this.autoLaunchAt < 0) { this.laneIdle = 0; this.release2(); }
     if (this.plungeNag && (!this.sim.ballOnPlunger() || this.plungerHeld || !rehWait)) this.plungeNag = false;
     // cue clock
@@ -986,6 +992,7 @@ export class Game {
       if (c.st.demo ? c.t >= DEMO_END : c.t >= c.T + CUE_GRACE) this.endCue('miss');
     }
     if (this.dareOn && this.live && !this.closing && !this.wizard && !this.endedEarly && !this.over && this.airT0 >= 0) this.storyDare();
+    this.setPieceTick();
     this.dareCardTick();
     // round 16: a cue the director has words for (phone, knock) is called by voice as it lights, once the line leading into it is done (within its first 4 s)
     // round C: the call waits for a ball the player controls (in play, past the launch), and after a drain mid-cue the director says it once more for the new ball
@@ -1191,7 +1198,9 @@ export class Game {
   }
   /** round D: the rehearsal's one aimed shot is open (the red cowbell cue, before the air) */
   rehShot() { const c = this.active; return !!c && !c.done && !!c.st.demo && this.rehearsal && !this.live && !this.skipReh && !this.over && !this.attractMode; }
-  rehCatches = 0; rehDirected = false; private rehCaughtT = -99; private rehHintT = -99; private rehPulseT = 0;
+  rehCatches = 0; rehDirected = false; rehCow = false; rehDirect = REH_DIRECT; markOwn = false;   // (markOwn: tools/show-sim.mjs variant; A/B 16 shows per bot and episode: no change in own aimed shots, so off)
+  /** round F: the director's stand-by line, the only rehearsal step said after the cow (its last words, "We're on the air.") */
+  get rehOutId() { const s = [...this.ep.steps].reverse().find(x => x.pre && x.k === 'line' && /on the air/i.test(x.text || '')); return s ? s.id : ''; } private rehCaughtT = -99; private rehHintT = -99; private rehPulseT = 0;
   /** every physics step: a ball coming onto a flipper the player holds up is slowed to rest there (a generous catch) */
   private rehCatchTick() {
     for (const b of this.sim.balls) { if (!b.live || b.inLane) continue;
@@ -1204,7 +1213,7 @@ export class Game {
     if (held) { this.rehPulseT += dt; const on = Math.floor(this.rehPulseT * 5) % 2 === 0; if (on) { this.flash.set('arrow:' + o.id, 1.6); this.flash.set(o.id, 0.8); }
       if (this.gt - this.rehCaughtT > 4) { this.rehCatches++; if (!this.bot && this.gt - this.rehHintT > 5) { this.rehHintT = this.gt; this.bn('CAUGHT \u00b7 LET GO, THEN FLIP IT AT THE RED COWBELL', 'info'); } } this.rehCaughtT = this.gt; }
     else this.rehPulseT = 0;
-    if (this.startGt >= 0 && this.showClock() >= REH_DIRECT && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); }
+    if (this.startGt >= 0 && this.showClock() >= this.rehDirect && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); }
   }
   /** a flip that meets a ball: in the rehearsal cowbell cue past DEMO_AIM s, or a loose ball (a cradled ball is the player's own aim) during a dare past DARE_AIM s */
   private guideOnFlip(i: number) {
@@ -1240,7 +1249,7 @@ export class Game {
       if (!ok && p.send) { const q = this.objPos(p.id); if (q) { const dx = q[0] - b.x, dy = q[1] - b.y, d = Math.hypot(dx, dy), sp = Math.max(Math.hypot(b.vx, b.vy), DEMO_SEND_SPD); if (d > 1e-6) { b.vx = dx / d * sp; b.vy = dy / d * sp; this.guided++; this.guidedT = this.gt; ok = bent = true; this.demoSendT = this.gt; } } }
       if (bent) { if (p.demo) this.demoAssists++; else { this.dareAssists++; if (p.send) this.catches++; } }
       // round 21: a dare red counts only for a flip that left the flipper inside the dare's aim cone (this look found it on the way, bent or not)
-      if (ok && !p.demo) this.dareAimSimT = this.flipSimT; if (bent || p.mag) this.helpSimT = this.flipSimT;
+      if (ok && !p.demo) this.dareAimSimT = this.flipSimT; if (bent || (p.mag && !this.markOwn)) this.helpSimT = this.flipSimT;   // (round F: a ball the mark only held, flipped by the player with no bend, is the player's own aim)
       this.guideLog.push([+this.gt.toFixed(1), p.mag ? 1 : 0, bent ? 'bent' : ok ? 'natural' : 'miss']); }
   }
   /** round 19: the on-air story dare (see DARE_AT) */
@@ -1254,8 +1263,10 @@ export class Game {
       return;
     }
     if (!this.firstShow) { if (this.airStories >= 1 || this.dareN >= 1 || onAir < LATER_DARE_AT) return; }
-    else { if (this.airStories >= 2 || onAir < this.dareAt || this.gt - this.dareDoneT < DARE_NEXT || (this.dareN >= 1 && !this.dareOwn)) return;
-      if (this.airStories === 1 && this.dareN === 0 && onAir < this.dareAt * 2) return; }
+    // round F (u17: a first show must show the storm, the horse and the fire truck): the dares go on until the horse and the storm are both on the air,
+    // FIRST_DARE_NEXT s apart; then the SIREN lights the fire truck multiball (setPieceTick)
+    else { if ((this.flags.has('horse') && this.flags.has('storm')) || onAir < this.dareAt || this.gt - this.dareDoneT < (this.setPieces ? FIRST_DARE_NEXT : DARE_NEXT) || (!this.setPieces && (this.airStories >= 2 || (this.dareN >= 1 && !this.dareOwn)))) return;
+      if (!this.setPieces && this.airStories === 1 && this.dareN === 0 && onAir < this.dareAt * 2) return; }
     // THUNDER first in one episode, HOOVES first in the other, the cowbell (the rehearsal's story) last
     // round 22: HOOVES first in both (the centre red: a judge bot put THUNDER, on the orbit wall, on the air in 4 of 12 Pine Cone shows inside 90 s, HOOVES in 11 of 12)
     const order = ['coconuts', 'thunder', 'cowbell'];
@@ -1281,16 +1292,49 @@ export class Game {
   private forgiveZoneTick() {
     if (!this.forgiveOn()) return; const c = this.active; if (!c || c.done || c.st.pre || c.st.demo || !c.armed.length) return;
     for (const prop of c.armed) { const o = this.objOfProp(prop); const p = o && this.ringPos(o.id); if (!o || !p) continue;
-      if (this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < FORGIVE_ZONE)) { this.forgiveZoneHits++; this.onObject(o.id, 'zone'); return; } }
+      if (this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < FORGIVE_ZONE)) { this.forgiveZoneHits++; this.zoneHit(o.id); return; } }
   }
+  /** round F: the set pieces' forgiving zone (setForgiveOn): the dared red while a cue is lit, the lit SIREN at any time */
+  private setZoneTick() {
+    if (!this.setPieces || !this.firstShow || this.forgiveOn() || this.gt - this.setZoneT < 1) return; const c = this.active;
+    for (const prop of [this.dareProp, 'siren']) { if (!prop || !this.setForgiveOn(prop)) continue; if (prop === this.dareProp && (!c || c.done || c.st.pre || c.st.demo || !c.armed.includes(prop))) continue;
+      const o = this.objOfProp(prop); const p = o && (prop === 'siren' ? this.objPos(o.id) : this.ringPos(o.id)); if (!o || !p) continue;
+      if (this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < FORGIVE_ZONE)) { this.setZoneT = this.gt; this.setForgiven++; this.zoneHit(o.id); return; } }
+  }
+  private setZoneT = -9;
   forgiveZoneHits = 0;
+  /** round F: in an episode's first show, for SET_SECS s on the air, the dared red (and the SIREN once the multiball is lit) keep the forgiving
+   *  minute's rule after the first story, SET_GRACE s after it lights: any hit, or a ball rolling within FORGIVE_ZONE m of its face, puts it on the air (setPieces off: v2-20's rules) */
+  setPieces = true; setForgiven = 0; fireDrill = false;
+  setForgiveOn(prop: string) { return this.setPieces && this.firstShow && this.live && !this.closing && !this.multiball && !this.everyLine && this.airT0 >= 0 && this.gt - this.airT0 < SET_SECS && ((prop === this.dareProp && this.gt - this.dareT0 >= SET_GRACE) || (prop === 'siren' && this.mbLit && this.fireLitT >= 0 && this.gt - this.fireLitT >= SET_GRACE)); }
+  /** round F: when setPieceTick lit the SIREN (its forgiving rule waits SET_GRACE s, so the player's own shot gets the first go) */
+  fireLitT = -1;
+  /** round F: the first show's set pieces, every frame on the air: with the horse and the storm on (or FIRE_AT s on the air) the SIREN lights the fire truck
+   *  multiball; if no multiball has run FIRE_LEAD s before the station clock's closing, the director rings the siren himself (the fire drill) */
+  private setPieceTick() {
+    if (!this.setPieces || !this.firstShow || this.everyLine || !this.live || this.closing || this.over || this.wizard || this.endedEarly || this.timeCut || this.multiball || this.multiUsed || this.airT0 < 0) return;
+    const onAir = this.gt - this.airT0; if (this.mbLit && this.fireLitT < 0) this.fireLitT = this.gt;
+    if (!this.mbLit && ((this.flags.has('horse') && this.flags.has('storm')) || onAir >= FIRE_AT)) { this.mbLit = true; this.fireLitT = this.gt; this.ev('MULTIBALL IS LIT', 'Shoot the flashing SIREN: the fire brigade joins the show', 'good'); this.status(); }
+    if (!this.fireDrill && this.ballInPlay() && this.showClock() >= FIRST_SHOW_SECS - this.closeSecs() - FIRE_LEAD) {
+      this.fireDrill = true; this.ev('FIRE ON THE RIDGE', 'The director rings the siren himself: fire truck multiball', 'chaos'); void this.audio.play('audio/sfx/siren.mp3', 'onair', { gain: 0.6 }); this.flash.set('arrow:t_siren', 2); this.comeTrue('fire', 'SIREN'); }
+  }
   private dareZoneTick() {
     if (!this.firstHelp || !this.live || this.closing || this.zoneSimT === this.flipSimT || this.gt - this.flipShotT > this.firstShotSecs || this.touched) return;
     const c = this.active; if (!c || c.done || !c.armed.includes(this.dareProp)) return;
     const o = this.objOfProp(this.dareProp); const p = o && this.ringPos(o.id); if (!o || !p) return;
     if (!this.sim.balls.some(b => b.live && !b.inLane && Math.hypot(b.x - p[0], b.y - p[1]) < this.dareZone)) return;
     this.zoneSimT = this.flipSimT; this.zoneT = this.gt; this.zoneId = o.id; this.dareZoneHits++;
-    this.dareAimSimT = this.flipSimT; this.flipLast = true; this.shotClean = true; this.onObject(o.id, 'zone');
+    // round F (u17: the player's own aimed shot never counted in the first minute): a held ball flipped with nothing on the way that is heading onto the red's face is the player's own shot, ring or not
+    const own = this.ownFlip(o.id); this.dareAimSimT = this.flipSimT; this.flipLast = true; this.shotClean = true; this.onObject(o.id, own ? 'aim' : 'zone');
+  }
+  /** round F: the last touch was the player's flip of a held ball (no bumper, sling or toy since, no guide or catch), inside SHOT_SECS, and the ball is on line for the red */
+  private ownFlip(id: string) { return this.flipSlow && !this.touched && this.gt - this.flipShotT < SHOT_SECS && this.helpSimT !== this.flipSimT && this.onLine(id); }
+  /** a zone (the forgiving minute's, the set pieces') reached by the ball: the player's own aimed shot when it is one (ownFlip), else a forgiven hit */
+  private zoneHit(id: string) { if (this.ownFlip(id)) { this.shotClean = true; this.onObject(id, 'aim'); } else this.onObject(id, 'zone'); }
+  /** round F: a live ball whose straight path from here meets the red's face (its centre within the face's half width plus the ball's radius of the line) */
+  private onLine(id: string) {
+    const p = this.objPos(id); if (!p) return false; const R = this.sim.table.ballR;
+    return this.sim.balls.some(b => { if (!b.live || b.inLane) return false; const sp = Math.hypot(b.vx, b.vy); if (sp < 0.3) return false; const ux = b.vx / sp, uy = b.vy / sp, dx = p[0] - b.x, dy = p[1] - b.y, along = dx * ux + dy * uy; return along > 0 && Math.abs(dx * uy - dy * ux) < 0.018 + R; });
   }
   private demoHit() { const c = this.active; if (c && !c.done && c.st.demo && this.demoDrop) { this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); } }
   /** how fast the cast answers: audio-clock seconds from a wrong-target hit to the first audible sample of the cover line */
@@ -1300,7 +1344,7 @@ export class Game {
   private nearFlipper(b: { x: number; y: number }, i: number) { const f = this.sim.flippers[i]; const along = (b.x - f.px) * (i === 0 ? 1 : -1); const dy = b.y - f.py; return along > -0.015 && along < f.len + 0.02 && dy > -0.045 && dy < 0.06; }
   private onObject(id: string, via = '') {
     const info = this.propOf(id); if (!info) return;
-    if (via !== 'zone' && id === this.zoneId && this.gt - this.zoneT < 2) return;   // the ball that went through the dare's ring reaches the red itself a moment later
+    if (via !== 'zone' && via !== 'aim' && id === this.zoneId && this.gt - this.zoneT < 2) return;   // the ball that went through the dare's ring reaches the red itself a moment later
     if (this.wizard) { if (this.finale?.lit === id) this.finaleHit(id); else { this.audio.chime(880 + this.sim.rng() * 600, 0.25); if (this.finalOn && this.finalLog) (this.finalLog.other ||= []).push(id); } return; }
     if (this.live && !this.closing) {
       this.objHits[id] = (this.objHits[id] || 0) + 1; this.twistObject(id);
@@ -1327,6 +1371,7 @@ export class Game {
       // a scripted wrong sound with no toy is a cast ad-lib
       if (c.armed.includes(info.prop)) this.redHits.push([+this.gt.toFixed(2), info.prop, this.cueN, +(this.gt - this.flipShotT).toFixed(2), this.shotClean ? 1 : 0, +this.flipSpd.toFixed(2), +this.flipHeld.toFixed(2)]);
       if (c.armed.includes(info.prop) && !this.shotClean && this.forgiveOn()) this.forgiven++;   // (round E: the first on-air minute's forgiving red, forgiveOn)
+      else if (c.armed.includes(info.prop) && !this.shotClean && this.setForgiveOn(info.prop)) this.setForgiven++;   // (round F: the dared set piece keeps the forgiving rule)
       else if (c.armed.includes(info.prop) && !this.shotClean && !(this.firstHelp && info.prop === this.dareProp && ((this.flipLast && this.dareAimSimT === this.flipSimT) || (this.catchOn() && this.gt - this.demoSendT < DEMO_SEND)))) { this.rattle(info); return; }
       if (c.armed.includes(info.prop)) { this.redClean = this.cleanShot(info.prop, via); this.shotId = id; this.shotN++; this.flash.set('arrow:' + id, 2); this.flash.set(id, 1); this.announceShot(info); const fresh = !this.flags.has(info.toy || ''); this.redLog.push([this.gt - this.flipShotT < 2.2 && !this.bounced ? 1 : 0, +this.flipSpd.toFixed(2), fresh ? 1 : 0, this.shotClean ? 1 : 0, +(this.gt - (this.rung.get(info.prop) ?? -99)).toFixed(2)]); this.coverHitAt = this.audio.now; this.endCue('wrong', info.prop, this.direct ? 'direct' : this.bounced ? 'bounce' : 'flip'); return; }
       // any other prop: a stray noise the cast ignores
@@ -1381,8 +1426,8 @@ export class Game {
    *  aimHeld s) flipped straight into the red with nothing but rubber on the way, and no help on: not through the dare's ring, not off the mark,
    *  not turned by a guide or the catch, and not at a red the dare's ring is round */
   private cleanShot(prop: string, via: string) {
-    const ring = this.firstShow && this.firstHelp && prop === this.dareProp;
-    return this.shotClean && this.flipSlow && this.helpSimT !== this.flipSimT && via !== 'zone' && !ring && this.gt - this.demoSendT >= DEMO_SEND;
+    // round F: a red with the dare's ring round it is a clean shot too when the held ball was flipped onto it with no help (the ring's own catch is via 'zone')
+    return this.shotClean && this.flipSlow && this.helpSimT !== this.flipSimT && via !== 'zone' && this.gt - this.demoSendT >= DEMO_SEND;
   }
   private announceShot(info: PropInfo) {
     const tt = info.toy && (info.toy === 'fire' || !this.flags.has(info.toy)) ? TOY_TEXT[info.toy] : null; const what = tt ? tt.banner : 'THE CAST COVERS';
@@ -1855,7 +1900,9 @@ export class Game {
       if (st.pre && (this.live || this.skipReh)) continue;   // rehearsal steps never run once the show is on the air
       // nothing that needs eyes on the table starts while the ball sits in the plunger lane or is draining: cue calls and the switch to air wait for a ball in play
       const callsCue = st.k === 'cue' && !(st.flag && !this.flags.has(st.flag)) && !this.skipDc(st) && !(this.earlyCue && this.earlyCue.id === st.id);
-      if (callsCue || st.k === 'tour' || (this.rehearsal && !st.pre)) { await this.ballReady(); if (tok !== this.runToken || this.over) return; }
+      // round F: once the rehearsal cow has come true the show goes on the air without waiting for a ball in play (the ball waits in the lane, on the air)
+      if (st.pre && this.rehCow && st.k === 'line' && st.id !== this.rehOutId) continue;
+      if (callsCue || st.k === 'tour' || (this.rehearsal && !st.pre && !this.rehCow)) { await this.ballReady(); if (tok !== this.runToken || this.over) return; }
       if (this.rehearsal && !st.pre) { await this.goOnAir(); if (tok !== this.runToken) return; }
       if (this.ride && st.id === this.ride.until) this.stopRide();
       if (this.pendingDrop) { const d = this.pendingDrop; this.pendingDrop = null; await this.say(d.file, d.who, d.text, 'adlib'); }
@@ -1876,6 +1923,8 @@ export class Game {
         if (this.skipLines > 0) { this.skipLines--; continue; }
         const ak = this.altKey(st); const nx = st.pre ? null : this.nextCue(i);
         const fid = st.file || st.id;
+        // round F: after the rehearsal cow only the director's "We're on the air." is said (the last words of his stand-by line), then the show is on
+        if (st.pre && this.rehCow && st.id === this.rehOutId) { await this.say(fid, st.who!, st.text!, 'director', { keep: [[4, 7]] }); continue; }
         await this.say(ak ? fid + '_' + ak : fid, st.who!, ak ? st.alt![ak] : st.text!, st.pre ? 'director' : 'line',
           { keep: st.trim || (!ak && !this.everyLine ? st.keep : undefined), mute: st.mute, onLead: nx ? () => this.armEarly(nx, tok) : undefined });
         if (st.id === this.closeId) { await this.finish(); return; }
@@ -1910,7 +1959,7 @@ export class Game {
     // round 18: the rehearsal's launch nag never stays on the strip under ON THE AIR (judge u9)
     if (this.nagShown) { this.nagShown = false; this.ui.line('DIRECTOR', "We're on the air.", '', 'director'); this.ui.lineEnd(); }
     // round 21 (u11): the rehearsal's cow never carries over, so the switch says so in one word
-    this.ui.onAir(true); this.bn(this.firstShow ? 'ON THE AIR \u00b7 NOW IT COUNTS' : 'ON THE AIR', 'good'); this.ev('ON THE AIR', '10,000 listeners tuned in. Every cue counts now.', 'good');
+    this.ui.onAir(true); this.bn(this.firstShow ? 'ON THE AIR \u00b7 NOW IT COUNTS' : 'ON THE AIR', 'good'); this.ev('ON THE AIR', '10,000 listeners tuned in. Every cue counts now.' + (this.firstShow ? ' Thunder, hooves and the siren come true too.' : ''), 'good');
     void this.audio.play('audio/sfx/onair.mp3', 'onair', { gain: 0.7 });
     // the ball save starts with the ball in play: going on the air with it still in the plunger lane arms it for the launch
     if (this.ballsTotal < 99) this.ballsTotal = ballsFor(this.showCues());   // (99: the tools' endless-ball runs)
@@ -1972,6 +2021,8 @@ export class Game {
       const winfo = this.objOfProp(st.prop!); if (winfo?.toy && winfo.toy !== 'fire') this.comeTrue(winfo.toy, winfo.label); this.demoAt = this.gt;
       // round 18: the bell the player just rang is the first red on the air too (the cow is led off before the air)
       this.keepCowbell = this.demoKeep;
+      // round F: the rehearsal ends as soon as the cow has landed (runShow skips its last teaching line and says only "We're on the air.")
+      this.rehCow = true; this.plungeNag = false;
       await this.cover(st.demo.file, st.demo.who, st.demo.text, beat);
     } else if (r.outcome === 'wrong') {
       // a wrong sound is always the player's choice now (an aimed shot at a lit red), so it breaks the run; the 'bounce' branch is kept for saved shows
