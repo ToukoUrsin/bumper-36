@@ -31,6 +31,12 @@ function sweetOf(A: AimTable) {
 const AIMS = { dry: AIM_DRY as unknown as AimTable, wet: AIM_WET as unknown as AimTable, slow: AIM_SLOW as unknown as AimTable, slowwet: AIM_SLOW_WET as unknown as AimTable };
 type AimKey = keyof typeof AIMS;
 const SWEETS = Object.fromEntries(Object.entries(AIMS).map(([k, v]) => [k, sweetOf(v)])) as Record<AimKey, ReturnType<typeof sweetOf>>;
+/** round G: when (s after letting go of a cradled ball) the flip at the ring is: the middle of the same run of good delays the ring comes from */
+function sweetRun(A: AimTable, id: string, side: number): [number, number, number] | null {
+  const rows = ((A as unknown as Record<string, number[][]>)[id] || []).filter(o => o[0] === side && o.length >= 4).sort((a, b) => a[1] - b[1]); let best: number[][] = [], cur: number[][] = [];
+  for (const o of rows) { if (cur.length && o[1] - cur[cur.length - 1][1] > 5) cur = []; cur.push(o); if (cur.length > best.length) best = cur.slice(); }
+  return best.length ? [best[0][1] / 1000, best[best.length - 1][1] / 1000, best[Math.floor(best.length / 2)][1] / 1000] : null;
+}
 
 export interface Step { k: string; id: string; who?: string; text?: string; file?: string; trim?: number[][]; mute?: boolean; demo?: { file: string; who: string; text: string }; prop?: string; label?: string; pre?: boolean; first?: boolean; pencil?: boolean; toy?: string; toys?: string[]; cut?: boolean; dc?: boolean; fc?: boolean; keep?: number[][]; flag?: string; track?: string; under?: number; stopBeds?: boolean; title?: string;
   miss?: { who: string; text: string; skip?: number }; wrong?: Record<string, { who: string; text: string; flag?: string; skip?: number }>; alt?: Record<string, string>;
@@ -347,7 +353,8 @@ const DEMO_AIM = 0, DEMO_GUIDE = 2, DEMO_END = 60;   // round D: the cue holds (
  *  with that flipper's key; held up, the ball sits in the cradle, the red cowbell pulses and the shot guide shows; let go and flip at the ring: a flip of the
  *  caught ball within REH_CONE rad of a path onto the bell is carried there. Nothing rings it but the player's flip, as often as it takes (no director's
  *  ring, no time cut; S still skips). After REH_SLOW_AT s of play the table runs at REH_SLOW in its lower part and any flip of the caught ball reaches the bell */
-const REH_CONE = 0.6, REH_SLOW_AT = 45, REH_SLOW = 0.5, REH_GAP = 3, REH_ROLL_SLOW = 0.45, REH_ROLL_SECS = 1.4, REH_SLIDE = 0.8;
+const REH_CONE = 0.6, REH_SLOW_AT = 45, REH_SLOW = 0.5, REH_GAP = 3, REH_ROLL_SLOW = 0.45, REH_ROLL_SECS = 1.8, REH_SLIDE = 0.8, REH_WIN = 0.22;
+/** (REH_WIN: the rehearsal's flip window, s of table time either side of the ring's moment; the FLIP lamp lights through it and a flip in it is carried to the bell) */
 /** round G: on the air a first show catches generously (a ball slower than REH_CATCH_SPD on a raised, still flipper comes to rest), its cue clock waits while a
  *  ball is held, and the roll from the cradle plays at AIR_ROLL_SLOW for AIR_ROLL_SECS (bullet time while you aim) */
 const AIR_ROLL_SLOW = 0.5, AIR_ROLL_SECS = 1.0;
@@ -650,7 +657,7 @@ export class Game {
       // round 21: the director's mark. Flipped after it lights: the shot gets the mark's aim. Any flip before it lights: the mark lets the ball go, no help
       if (down && this.magnet && !this.magnet.lit) { this.magnet = null; this.markEarly++; if (!this.markTold && !this.bot) { this.markTold = true; this.ev("DIRECTOR'S MARK", 'Too soon: wait for the mark to light, then flip that flipper', 'info'); } }
       else if (down && this.magnet && this.magnet.side === i) { this.magnet = null; this.magnetFlipT = this.sim.t; this.magnetFlips++; }
-      if (down) this.flipPend[i] = this.sim.t + FLIP_PEND;
+      if (down) { this.flipPend[i] = this.sim.t + FLIP_PEND; this.pressT[i] = this.gt; }
       if (down) { // lane change: lit lanes shift with the flipper press
         const order = ['A', 'I', 'R'];
         if (this.lanes.size && this.lanes.size < 3) { const lit = order.map(l => this.lanes.has(l)); const sh = i === 0 ? [...lit.slice(1), lit[0]] : [lit[2], ...lit.slice(0, 2)]; this.lanes = new Set(order.filter((_, k) => sh[k])); }
@@ -1028,7 +1035,7 @@ export class Game {
       const k = this.stillT.get(b.id) ?? 0; this.stillT.set(b.id, still ? k + dt : 0);
       // a held ball: resting (under 0.3 m/s) on a raised flipper, a cradle; an aimed shot starts from one or within a second of letting one go (round 12)
       const h = this.sim.flippers.some((f, i) => f.pressed && this.nearFlipper(b, i)) && Math.hypot(b.vx, b.vy) < 0.3; const hk = this.heldT.get(b.id) ?? 0;
-      if (h) this.heldT.set(b.id, hk + dt); else if (hk > 0) { this.heldT.set(b.id, 0); this.heldLast.set(b.id, [hk, this.gt]); }
+      if (h) this.heldT.set(b.id, hk + dt); else if (hk > 0) { this.heldT.set(b.id, 0); this.heldLast.set(b.id, [hk, this.gt]); this.relSimT = this.sim.t; }
       if (still && k > 4 && this.rehHold?.id !== b.id) { b.vx += (b.x > 0 ? -0.5 : 0.5); b.vy += 0.6; this.stillT.set(b.id, 0); this.audio.knocker(); this.bn('BALL SEARCH', 'info'); }
     }
     // tilt bob
@@ -1236,66 +1243,79 @@ export class Game {
   private rehHoldTick() {
     const h = this.rehHold;
     if (h) { const b = this.sim.balls.find(x => x.id === h.id); if (!b || !b.live || b.inLane) { this.rehHold = null; return; }
-      const f = this.sim.flippers[h.side];
+      const f = this.sim.flippers[h.side], d = Math.hypot(h.tx - h.x, h.ty - h.y), there = d < 1e-4;
+      if (!there) { const s = Math.min(d, REH_SLIDE * DT); h.x += (h.tx - h.x) / d * s; h.y += (h.ty - h.y) / d * s; b.x = h.x; b.y = h.y; b.vx = (h.tx - h.x) / Math.max(d, 1e-6) * REH_SLIDE; b.vy = (h.ty - h.y) / Math.max(d, 1e-6) * REH_SLIDE; return; }   // (the glide to the cradle: no lamp, a press waits)
       if (f.pressed) { if (h.phase === 'wait') { h.phase = 'held'; h.heldT = 0; this.rehHolds++; } h.heldT += DT; }
       else if (h.phase === 'held') {
-        if (h.heldT >= REH_HELD && Math.hypot(h.tx - h.x, h.ty - h.y) < 1e-4) { this.rehHold = null; this.rehRollT = this.gt; this.rehRollSimT = this.sim.t; this.rehRollSide = h.side; this.heldLast.set(b.id, [Math.max(REH_HELD, h.heldT), this.gt]); this.heldT.set(b.id, 0);
+        if (h.heldT >= REH_HELD) { this.rehHold = null; this.rehRollT = this.gt; this.rehRollSimT = this.sim.t; this.rehRollSide = h.side; this.heldLast.set(b.id, [Math.max(REH_HELD, h.heldT), this.gt]); this.heldT.set(b.id, 0);
           this.rollK = REH_ROLL_SLOW; this.slowT = Math.max(this.slowT, REH_ROLL_SECS); return; }
         h.phase = 'wait'; }
-      const d = Math.hypot(h.tx - h.x, h.ty - h.y), s = Math.min(d, REH_SLIDE * DT); if (d > 1e-6) { h.x += (h.tx - h.x) / d * s; h.y += (h.ty - h.y) / d * s; }
       b.x = h.x; b.y = h.y; b.vx = 0; b.vy = 0; return; }
-    if (this.sim.t - this.rehRollSimT < 0.55 || this.sim.balls.filter(b => b.live && !b.inLane).length !== 1) return;
-    for (const b of this.sim.balls) { if (!b.live || b.inLane || b.vy > 0.05 || b.y > 0.27 || b.y < 0.1 || Math.abs(b.x) > 0.19) continue;
-      const i = b.x < 0 ? 0 : 1, p = this.cradlePos(i);
-      this.rehHold = { id: b.id, side: i, x: b.x, y: b.y, tx: p[0], ty: p[1], phase: this.sim.flippers[i].pressed ? 'held' : 'wait', t0: this.gt, heldT: 0 }; this.rehParks++;
+    if (this.sim.t - this.rehRollSimT < 0.15 || this.sim.t - this.flipSimT < 0.6 || this.sim.balls.filter(b => b.live && !b.inLane).length !== 1) return;   // (never the ball a flip just met: it is on its way)
+    const rolling = this.gt - this.rehRollT < REH_GAP && this.flipShotT < this.rehRollT;   // let go and not flipped yet: the ball is the player's to flip while it rolls down the flipper
+    for (const b of this.sim.balls) { if (!b.live || b.inLane || b.vy > 0.05) continue;
+      const onFlip = this.nearFlipper(b, 0) || this.nearFlipper(b, 1);
+      // a ball coming down over the flippers (not one rolling on a flipper the player just let go), or one that rolled off a tip unflipped (brought back)
+      const inZone = b.y <= 0.27 && b.y >= 0.1 && Math.abs(b.x) <= 0.19 && !(rolling && onFlip), offTip = rolling && !onFlip && b.y < 0.125 && b.y > 0.06 && Math.abs(b.x) < 0.07;
+      if (!inZone && !offTip) continue;
+      // the flipper that can reach the bell (its shot guide has a ring there); the ball glides over to it if it came down on the other side
+      const tgt = this.active?.objId || '', sw = SWEETS[this.aimKey][tgt]; let i = b.x < 0 ? 0 : 1; if (sw && !sw[i] && sw[1 - i]) i = 1 - i; const p = this.cradlePos(i);
+      this.rehHold = { id: b.id, side: i, x: b.x, y: b.y, tx: p[0], ty: p[1], phase: 'wait', t0: this.gt, heldT: 0 }; this.rehParks++;
       b.vx = 0; b.vy = 0; this.audio.post(1); return; }
   }
+  /** round G: the rehearsal's flip window after letting go, in table seconds: the ring's moment ± REH_WIN, or any time once the slow-motion help is on */
+  rehWindow(side: number): [number, number] { if (this.rehSlowOn) return [0.12, 99]; const id = this.active?.objId || ''; const r = sweetRun(this.aimT, id, side); return r == null ? [0.25, 0.7] : [Math.max(0.12, r[2] - REH_WIN), r[2] + REH_WIN]; }
+  private rehInWindow() { if (this.rehRollSide < 0 || this.gt - this.rehRollT >= REH_GAP || this.flipShotT >= this.rehRollT) return false; const w = this.rehWindow(this.rehRollSide), rt = this.sim.t - this.rehRollSimT; return rt >= w[0] && rt <= w[1]; }
   /** round G: the table's speed in the rehearsal after REH_SLOW_AT s of play with no bell (lower half of the table only) */
   private rehSlowK() { return this.rehSlowOn && this.rehShot() && this.sim.balls.some(b => b.live && !b.inLane && b.y < 0.45) ? REH_SLOW : 1; }
   /** round G: a first show's ball held on a raised flipper on the air (the cue clock waits) */
   private heldNow() { return this.earned && this.firstShow && this.live && !this.closing && this.sim.balls.some(b => b.live && (this.heldT.get(b.id) ?? 0) > 0.2); }
   /** round G: the HOLD lamp (main.ts draws it by the flipper, the judge bot reads it): which flipper, and what to do now. In the rehearsal while the bell waits;
    *  on the air in an episode's first show while a dared red (or the lit SIREN) waits, until the player has made two CLEAN SHOTs */
-  holdLamp(): { side: number; phase: 'hold' | 'held' | 'roll' } | null {
+  holdLamp(): { side: number; phase: 'hold' | 'held' | 'roll' | 'flip' } | null {
     if (!this.earned || this.attractMode || this.over || this.paused || this.tilted || !this.started) return null;
     if (this.rehShot()) {
-      const h = this.rehHold; if (h) return { side: h.side, phase: h.phase === 'wait' ? 'hold' : 'held' };
-      if (this.rehRollSide >= 0 && this.gt - this.rehRollT < REH_GAP && this.flipShotT < this.rehRollT && this.ballInPlay()) return { side: this.rehRollSide, phase: 'roll' };
+      const h = this.rehHold; if (h) return Math.hypot(h.tx - h.x, h.ty - h.y) > 1e-4 ? null : { side: h.side, phase: h.phase === 'wait' ? 'hold' : 'held' };
+      if (this.rehRollSide >= 0 && this.gt - this.rehRollT < REH_GAP && this.flipShotT < this.rehRollT && this.ballInPlay()) return { side: this.rehRollSide, phase: this.rehInWindow() ? 'flip' : 'roll' };
       return null; }
     if (!this.firstShow || !this.live || this.closing || this.multiball || this.wizard || this.cleanReds >= 2 || this.sim.balls.length !== 1) return null;
     const c = this.active; if (!((c && !c.done && !!this.dareProp && c.armed.includes(this.dareProp)) || this.mbLit)) return null;
     const b = this.sim.balls[0]; if (!b.live || b.inLane) return null;
     if ((this.heldT.get(b.id) ?? 0) > 0.15) { const side = this.sim.flippers.findIndex((f, i) => f.pressed && this.nearFlipper(b, i)); if (side >= 0) return { side, phase: 'held' }; }
-    const hl = this.heldLast.get(b.id); if (hl && hl[0] >= this.aimHeld && this.gt - hl[1] < HELD_GAP && this.flipShotT < hl[1]) return { side: b.x < 0 ? 0 : 1, phase: 'roll' };
+    const hl = this.heldLast.get(b.id); if (hl && hl[0] >= this.aimHeld && this.gt - hl[1] < HELD_GAP && this.flipShotT < hl[1]) { const side = b.x < 0 ? 0 : 1, tg = this.guideTarget(), run = tg ? sweetRun(this.aimT, tg, side) : null, rt = this.sim.t - this.relSimT;
+      return { side, phase: run && rt >= run[0] - 0.02 && rt <= run[1] + 0.02 ? 'flip' : 'roll' }; }
     if (b.vy < -0.1 && b.y < 0.3 && b.y > 0.12 && Math.abs(b.x) < 0.19) return { side: b.x < 0 ? 0 : 1, phase: 'hold' };
     return null;
   }
   /** tools (round G): the judge bot follows the HOLD lamp: always in the rehearsal (it reads the lamp after judgeRead s), on the air on judgeFollow of the
    *  balls it lights for (it learned the catch in the rehearsal). It sees the ball judgeFps times a second, 150-250 ms late; held judgeHoldS s, it lets go
    *  and flips when the ball it saw is at the shot guide's ring (no ring: a guess 0.15-0.45 s after letting go) */
-  judgeFollow = 0.5; judgeRead = [0.5, 1.0]; private jl = { mode: '' as '' | 'follow' | 'skip', t: 0, wait: 0, hold: 0, flipT: -1, side: -1, phase: '' };
+  judgeFollow = 0.5; judgeRead = [0.5, 1.0]; private jl = { mode: '' as '' | 'follow' | 'skip', t: 0, wait: 0, hold: 0, flipT: -1, side: -1, phase: '', flipSeen: -1 };
   private judgeLampTick(dt: number): boolean {
     const L = this.holdLamp(), fl = this.sim.flippers, rng = () => this.sim.rng(), J = this.jl;
     if (J.flipT >= 0) { J.flipT -= dt; if (J.flipT < 0 && J.side >= 0 && fl[J.side].pressed) this.flipper(J.side, false); }
     if (!L) { if (J.mode === 'follow' && J.side >= 0 && fl[J.side].pressed && J.flipT < 0) this.flipper(J.side, false); J.mode = ''; J.phase = ''; return J.flipT >= 0; }
     if (J.mode === '') { J.mode = this.rehearsal || rng() < this.judgeFollow ? 'follow' : 'skip'; J.t = 0; J.wait = this.rehearsal ? this.judgeRead[0] + rng() * this.judgeRead[1] : 0.15 + rng() * 0.1; J.hold = 0.5 + rng() * 0.9; }
     if (J.mode !== 'follow') return false;
-    if (L.phase !== J.phase) { J.phase = L.phase; J.t = 0; }
+    if (L.phase !== J.phase) { if (L.phase === 'hold' || L.phase === 'held') J.flipSeen = -1; if (!(J.phase === 'roll' && L.phase === 'flip')) J.t = 0; J.phase = L.phase; }
     J.t += dt; const s = L.side; J.side = s;
     this.jT += dt; if (this.jT >= 1 / this.judgeFps) { this.jT = 0; this.jHist.push({ t: this.gt, b: this.sim.balls.map(b => [b.x, b.y, b.vx, b.vy]) }); if (this.jHist.length > 16) this.jHist.shift(); }
     if (L.phase === 'hold') { if (J.t >= J.wait && !fl[s].pressed) this.flipper(s, true); return true; }
     if (L.phase === 'held') { if (!fl[s].pressed && J.flipT < 0) this.flipper(s, true); if (J.t >= J.hold && fl[s].pressed) this.flipper(s, false); return true; }
     // the roll: flip once, when the ball it saw (150-250 ms ago) is at the ring
-    if (J.flipT >= 0 || fl[s].pressed) return true;
+    if (J.flipT >= 0 || fl[s].pressed || J.t < 0.12) return true;   // (no one flips again in under 0.12 s of letting go)
+    if (!this.rehearsal && L.phase === 'roll' && !this.guide && J.t >= 0.12 + rng() * 0.25) { this.flipper(s, true); J.flipT = 0.2; return true; }
+    if (L.phase === 'flip' || L.phase === 'roll') { if (L.phase === 'flip' && J.flipSeen < 0) J.flipSeen = this.gt; if (J.flipSeen >= 0 && this.gt - J.flipSeen >= this.jReact[s]) { this.flipper(s, true); J.flipT = 0.2; J.flipSeen = -1; this.jReact[s] = 0.15 + rng() * 0.1; } return true; }
     const g = this.guide, r = this.jReact[s]; let seen = this.jHist[0]; for (const hh of this.jHist) if (hh.t <= this.gt - r) seen = hh;
     const sb = seen?.b[0]; const at = g && sb ? Math.hypot(sb[0] - g.x, sb[1] - g.y) < 0.012 : false;
-    if (at || (!g && J.t >= 0.15 + rng() * 0.3) || J.t > 1.2) { this.flipper(s, true); J.flipT = 0.2; this.jReact[s] = 0.15 + rng() * 0.1; }
+    if (at || (!g && J.t >= 0.12 + rng() * 0.25) || J.t > 0.6) { this.flipper(s, true); J.flipT = 0.2; this.jReact[s] = 0.15 + rng() * 0.1; }
     return true;
   }
   /** every physics step: a ball coming onto a flipper the player holds up is slowed to rest there (a generous catch) */
   private rehCatchTick() {
+    const air = this.live;   // (round G: on the air only a deliberate hold catches: the flipper up REH_HOLD_AIR s already; a tap never does)
     for (const b of this.sim.balls) { if (!b.live || b.inLane) continue;
-      for (let i = 0; i < 2; i++) { const f = this.sim.flippers[i]; if (!f.pressed || Math.abs(f.w) > 0.5 || !this.nearFlipper(b, i)) continue; const sp = Math.hypot(b.vx, b.vy); if (sp < REH_CATCH_SPD && b.vy < 0.6) { b.vx *= REH_DAMP; b.vy *= REH_DAMP; } } }
+      for (let i = 0; i < 2; i++) { const f = this.sim.flippers[i]; if (!f.pressed || (air && this.gt - this.pressT[i] < 0.3) || Math.abs(f.w) > 0.5 || !this.nearFlipper(b, i)) continue; const sp = Math.hypot(b.vx, b.vy); if (sp < REH_CATCH_SPD && b.vy < 0.6) { b.vx *= REH_DAMP; b.vy *= REH_DAMP; } } }
   }
   /** every frame: a caught ball makes the red cowbell pulse (and says so once a catch); REH_DIRECT s after GO the director rings it himself */
   private rehTick(dt: number) {
@@ -1310,12 +1330,13 @@ export class Game {
   /** a flip that meets a ball: in the rehearsal cowbell cue past DEMO_AIM s, or a loose ball (a cradled ball is the player's own aim) during a dare past DARE_AIM s */
   private guideOnFlip(i: number) {
     const c = this.active; if (!c || c.done) return; let id = '', da = 0, keep = '', send = false;
-    if (c.st.demo) { if (c.t < DEMO_AIM) return; id = this.objOfProp(c.st.prop!)?.id || ''; da = this.earned && !this.rehSlowOn ? REH_CONE : GUIDE_DEMO[1]; }
+    const inWin = !!c.st.demo && this.earned && this.rehInWindow();
+    if (c.st.demo) { if (c.t < DEMO_AIM) return; id = this.objOfProp(c.st.prop!)?.id || ''; da = this.earned && !inWin ? REH_CONE : GUIDE_DEMO[1]; }
     else if (this.dareProp && c.armed.includes(this.dareProp) && this.catchOn()) { id = this.objOfProp(this.dareProp)?.id || ''; keep = c.objId || ''; da = DEMO_CONE; send = true; }
     else if (this.firstHelp && this.dareProp && this.gt - this.dareT0 >= DARE_AIM && c.armed.includes(this.dareProp)) { id = this.objOfProp(this.dareProp)?.id || ''; keep = c.objId || ''; da = !this.firstShow ? this.guideLater : !this.dareBend ? 0 : this.guideDare[this.gt - this.dareT0 >= DARE_RAMP ? 1 : 0] * (this.airStories ? GUIDE_FADE : 1); }
     if (!id) return; const mag = this.sim.t - this.magnetFlipT < FLIP_PEND + 0.01; if (mag) da = c.st.demo || send ? Math.max(da, MAGNET_GUIDE) : this.firstShow && !this.dareBend ? 0 : MAGNET_GUIDE;
     const b = this.sim.balls.find(x => x.live && !x.inLane && this.nearFlipper(x, i) && (c.st.demo || send || this.heldFor(x.id) < this.aimHeld));
-    const rehSend = !!c.st.demo && (!this.earned || this.rehSlowOn); if (!b) { this.guideLog.push([+this.gt.toFixed(1), mag ? 1 : 0, 'noball']); return; }
+    const rehSend = !!c.st.demo && (!this.earned || inWin); if (!b) { this.guideLog.push([+this.gt.toFixed(1), mag ? 1 : 0, 'noball']); return; }
     if (c.st.demo && this.heldFor(b.id, this.earned ? REH_GAP : HELD_GAP) < REH_HELD) { this.guideLog.push([+this.gt.toFixed(1), 0, 'loose']); return; }   // (round D: only a caught ball's flip is carried to the bell)
     this.guidePend = { b, id, da, keep, c, demo: !!c.st.demo, send: send || rehSend, until: this.sim.t + 0.12, mag };
   }
@@ -1338,7 +1359,7 @@ export class Game {
   private guidePendTick() {
     const p = this.guidePend!; const { b, c } = p;
     if (!b.live || this.active !== c || c.done || this.sim.t > p.until) { this.guidePend = null; this.guideLog.push([+this.gt.toFixed(1), p.mag ? 1 : 0, 'timeout']); return; }
-    if (b.vy > 0.3 && Math.hypot(b.vx, b.vy) > 1) { this.guidePend = null; let ok = this.guideFlip(b, p.id, p.da, p.keep, p.send ? DEMO_SPEEDS : undefined), bent = ok && this.guidedT === this.gt;
+    if (p.send ? b.vy > 0.05 && Math.hypot(b.vx, b.vy) > 0.15 : b.vy > 0.3 && Math.hypot(b.vx, b.vy) > 1) { this.guidePend = null; let ok = this.guideFlip(b, p.id, p.da, p.keep, p.send ? DEMO_SPEEDS : undefined), bent = ok && this.guidedT === this.gt;
       if (!ok && p.send) { const q = this.objPos(p.id); if (q) { const dx = q[0] - b.x, dy = q[1] - b.y, d = Math.hypot(dx, dy), sp = Math.max(Math.hypot(b.vx, b.vy), DEMO_SEND_SPD); if (d > 1e-6) { b.vx = dx / d * sp; b.vy = dy / d * sp; this.guided++; this.guidedT = this.gt; ok = bent = true; this.demoSendT = this.gt; } } }
       if (bent) { if (p.demo) this.demoAssists++; else { this.dareAssists++; if (p.send) this.catches++; } }
       // round 21: a dare red counts only for a flip that left the flipper inside the dare's aim cone (this look found it on the way, bent or not)
@@ -1458,6 +1479,7 @@ export class Game {
         // round C: a direct hit: a held ball flipped straight into the call inside 2.2 s, no bumper, sling or toy on the way (aimed, not a ricochet)
         // (an aimed shot: the ball caught on a raised flipper and flipped from there, as a CLEAN SHOT is aimed; a flail never holds a ball)
         this.cueDirect = !c.st.pre && this.live && this.gt - this.flipShotT < 2.2 && !this.bounced && this.flipSlow && via !== 'zone';
+        this.cueOwn = (this.shotClean || (this.flipLast && this.flipHeld >= 0.2)) && this.gt - this.flipShotT < SHOT_SECS;   // (round G: the gold SIREN starts the fire truck for the player's own shot only)
         if (this.cueDirect) { this.audio.directHit(); }
         this.endCue('hit', undefined, via); return; }
       // only the armed temptations (lit red, named on the cue card) can come true, and only on purpose: one aimed shot puts it on the air.
@@ -1466,7 +1488,7 @@ export class Game {
       if (c.armed.includes(info.prop)) this.redHits.push([+this.gt.toFixed(2), info.prop, this.cueN, +(this.gt - this.flipShotT).toFixed(2), this.shotClean ? 1 : 0, +this.flipSpd.toFixed(2), +this.flipHeld.toFixed(2)]);
       if (c.armed.includes(info.prop) && !this.shotClean && this.forgiveOn()) this.forgiven++;   // (round E: the first on-air minute's forgiving red, forgiveOn)
       else if (c.armed.includes(info.prop) && !this.shotClean && this.setForgiveOn(info.prop)) this.setForgiven++;   // (round F: the dared set piece keeps the forgiving rule)
-      else if (c.armed.includes(info.prop) && !this.shotClean && !(this.earned ? this.firstShow && info.prop === this.dareProp && this.flipLast && this.gt - this.flipShotT < SHOT_SECS && this.helpSimT !== this.flipSimT : this.firstHelp && info.prop === this.dareProp && ((this.flipLast && this.dareAimSimT === this.flipSimT) || (this.catchOn() && this.gt - this.demoSendT < DEMO_SEND)))) { this.rattle(info); return; }   // (round G: a dared red also takes a direct clean hit: the player's flip the last touch, nothing hit on the way)
+      else if (c.armed.includes(info.prop) && !this.shotClean && !(this.earned ? this.firstShow && info.prop === this.dareProp && this.flipLast && this.flipSpd < AIM_SPD && this.flipHeld >= 0.2 && this.gt - this.flipShotT < SHOT_SECS && this.helpSimT !== this.flipSimT : this.firstHelp && info.prop === this.dareProp && ((this.flipLast && this.dareAimSimT === this.flipSimT) || (this.catchOn() && this.gt - this.demoSendT < DEMO_SEND)))) { this.rattle(info); return; }   // (round G: a dared red also takes a direct clean hit: the player's flip the last touch, nothing hit on the way)
       if (c.armed.includes(info.prop)) { this.redClean = this.cleanShot(info.prop, via); this.shotId = id; this.shotN++; this.flash.set('arrow:' + id, 2); this.flash.set(id, 1); this.announceShot(info); const fresh = !this.flags.has(info.toy || ''); this.redLog.push([this.gt - this.flipShotT < 2.2 && !this.bounced ? 1 : 0, +this.flipSpd.toFixed(2), fresh ? 1 : 0, this.shotClean ? 1 : 0, +(this.gt - (this.rung.get(info.prop) ?? -99)).toFixed(2)]); this.coverHitAt = this.audio.now; this.endCue('wrong', info.prop, this.direct ? 'direct' : this.bounced ? 'bounce' : 'flip'); return; }
       // any other prop: a stray noise the cast ignores
       this.flash.set('arrow:' + id, 1);
@@ -1479,7 +1501,7 @@ export class Game {
     // the siren is the multiball start shot once it is lit
     if (info.toy === 'fire' && this.mbLit && this.live && !this.closing && !this.multiball) {
       // round G: in an episode's first show the lit SIREN starts the multiball for the player's own shot only (a flipper shot with nothing hit on the way, or a caught-and-aimed one)
-      if (this.earned && this.firstShow && !this.shotClean && !(this.flipLast && this.gt - this.flipShotT < SHOT_SECS)) { this.sirenRattles++; this.rattle(info, this.gt - this.rattleT > 8 ? 'SIREN RATTLES \u00b7 FLIP THE BALL STRAIGHT AT IT TO START THE FIRE TRUCK MULTIBALL' : undefined); return; }
+      if (this.earned && this.firstShow && !this.shotClean && !(this.flipLast && this.flipHeld >= 0.2 && this.gt - this.flipShotT < SHOT_SECS)) { this.sirenRattles++; this.rattle(info, this.gt - this.rattleT > 8 ? 'SIREN RATTLES \u00b7 CATCH THE BALL, THEN FLIP IT STRAIGHT AT THE SIREN: FIRE TRUCK MULTIBALL' : undefined); return; }
       this.sirenShots++; this.shotId = id; this.shotN++;
       void this.audio.play('audio/sfx/siren.mp3', 'onair', { gain: 0.6 });
       this.comeTrue('fire', 'SIREN');
@@ -1487,7 +1509,7 @@ export class Game {
   }
   /** a lit red a stray ball rattled this cue: its arrow blinks (the view's rung flag) */
   private isRung(p: string) { return this.rung.has(p); }
-  sirenRattles = 0; sirenShots = 0;
+  sirenRattles = 0; sirenShots = 0; cueOwn = false; relSimT = -99; pressT = [-9, -9];
   /** round G: the payoffs the player's own shots put on the air this show, in order (the paper prints them: YOUR SHOT: THE COW) */
   ownPay: string[] = [];
   private redWhat(info: PropInfo) { const W: Record<string, string> = { cow: 'THE COW', storm: 'THE STORM', horse: 'THE HORSE', fire: 'THE FIRE' }; return info.toy && !this.flags.has(info.toy) ? W[info.toy] || 'IT' : 'AN AD-LIB'; }
@@ -1517,7 +1539,7 @@ export class Game {
     void this.audio.play('audio/sfx/' + st.prop + '.mp3', 'onair'); this.flash.set('onair', 1); this.status();
   }
   private endCue(outcome: 'hit' | 'wrong' | 'miss' | 'abort', prop?: string, via?: string) {
-    const c = this.active; if (!c || c.done) return; c.done = true; if (!c.st.pre) this.cueLog.push([c.st.id, +c.t.toFixed(2), outcome, outcome !== 'wrong' ? '' : via === 'bounce' ? 'r' : via === 'direct' ? 'd' : '']); if (outcome === 'hit' && HURRY.has(c.st.id)) this.lastHurry = this.hurryValue(c); if (outcome === 'hit') this.lastHitSecs = c.t; this.active = null; this.ui.cue(null); c.res({ outcome, prop, via });
+    const c = this.active; if (!c || c.done) return; c.done = true; if (!c.st.pre) this.cueLog.push([c.st.id, +c.t.toFixed(2), outcome, outcome === 'hit' ? (this.cueDirect ? 'D' : '') : outcome !== 'wrong' ? '' : via === 'bounce' ? 'r' : via === 'direct' ? 'd' : '']); if (outcome === 'hit' && HURRY.has(c.st.id)) this.lastHurry = this.hurryValue(c); if (outcome === 'hit') this.lastHitSecs = c.t; this.active = null; this.ui.cue(null); c.res({ outcome, prop, via });
   }
   /** round 18: the red the player's shot put on the air (the view's gold set piece starts from it: v.shot) */
   shotId = ''; shotN = 0;
@@ -2106,7 +2128,7 @@ export class Game {
         // a clean cue relights both outlane kickers: good play keeps its balls, flailing does not
         if (!this.kick.L || !this.kick.R) { this.kick.L = this.kick.R = true; this.flash.set('kick:L', 1.5); this.flash.set('kick:R', 1.5); }
         if (!this.mbLit && !this.multiball && this.cleanSinceMb >= (this.multiUsed ? 4 : 2)) { this.mbLit = true; this.ev('MULTIBALL IS LIT', 'Shoot the flashing SIREN: the fire brigade joins the show', 'good'); }
-        if (info?.toy === 'fire') this.comeTrue('fire', info.label);
+        if (info?.toy === 'fire' && (!(this.earned && this.firstShow) || this.cueOwn)) this.comeTrue('fire', info.label);
         if (this.combo >= 3 && !this.extraLit && !this.xballGiven) { this.extraLit = true; this.xballGiven = true; this.ev('EXTRA BALL IS LIT', 'Shoot the sponsor orbit', 'good'); }
         this.flash.set('onair', 1);
       }
@@ -2485,6 +2507,8 @@ export class Game {
     const human = this.botSkill === 'human';
     if (this.sim.balls.length === 1 && !this.attractMode && (this.botSkill === 'aim' || human || this.curiousNow())) {
       const b = this.sim.balls[0];
+      // round G: a rehearsal ball parked on a flipper (HOLD lit): hold that flipper up, then cradle and aim as usual
+      if (bs.mode === 'free' && this.rehHold && this.holdLamp()?.phase === 'hold') { const s = this.rehHold.side; this.flipper(s, true); this.flipper(1 - s, false); bs.mode = 'cradle'; bs.side = s; bs.t = 0; bs.still = 0; return; }
       // a decent player never lets a ball fall between the flipper tips without a swing at it
       if (bs.mode !== 'aim' && bs.mode !== 'catch' && b.y > 0.085 && b.y < 0.15 && Math.abs(b.x) < 0.045 && b.vy < -0.15) {
         const i = b.x < 0 ? 0 : 1; if (!fl[i].pressed) { this.flipper(i, true); this.botHold[i] = 0.15; this.botCool[i] = 0.3; } bs.mode = 'free'; return;

@@ -62,10 +62,10 @@ const HUD_CSS = `
 #holdlamp b { display: inline-block; font-weight: 400; letter-spacing: .08em; text-shadow: 0 0 12px rgba(255,180,60,.9); vertical-align: middle; }
 #holdlamp kbd { display: inline-block; vertical-align: middle; margin-left: .3em; min-width: 1.1em; padding: .04em .18em; border: 3px solid #ffd45e; border-radius: 6px; background: #fff3d0; color: #2a1206; font-family: 'Courier Prime', monospace; font-weight: 700; }
 #holdlamp i { display: block; font-style: normal; font-family: 'Courier Prime', monospace; font-weight: 700; font-size: .36em; letter-spacing: .08em; color: #ffd9a0; margin-top: .3em; }
-#holdlamp.hold { animation: cuepulse .7s infinite; } #holdlamp.held { border-color: #ff5a3c; } #holdlamp.roll { border-color: #7fe6d6; animation: cuepulse .35s infinite; }
+#holdlamp.hold { animation: cuepulse .7s infinite; } #holdlamp.held { border-color: #ff5a3c; } #holdlamp.roll { border-color: #7fe6d6; opacity: .85; } #holdlamp.flip { border-color: #7fe6d6; background: rgba(8,64,54,.94); animation: cuepulse .3s infinite; }
 #holdlamp.small { font-size: 18px !important; } #holdlamp.small i { display: none; }
 html.softgl #holdlamp { box-shadow: none; } html.softgl #holdlamp b { text-shadow: none; }
-@media (prefers-reduced-motion: reduce) { #holdlamp.hold, #holdlamp.roll { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #holdlamp.hold, #holdlamp.flip { animation: none; } }
 /* round G (u18: at 390 px the paper's buttons fell off the bottom): the card scrolls inside the window and its button row stays pinned at its foot */
 .paper { max-height: calc(100dvh - 12px); box-sizing: border-box; }
 .paper .pbtn { position: sticky; bottom: 0; z-index: 2; flex-wrap: wrap; gap: 6px 10px; padding: 6px 0 4px; background: #ece1c5; border-top: 1px solid rgba(27,22,15,.35); }

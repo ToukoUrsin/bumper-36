@@ -55,7 +55,7 @@ export function fromLog(log, cueLog, labelOf) {
   }
   // a ricochet ('r': the ball touched a bumper, sling or toy after the last flip) comes true but keeps the clean run; only aimed ones ('d') count as wrong shots
   for (const [, , out, via] of cueLog) {
-    if (out === 'hit' || out === 'hit2') { L.clean++; if (out === 'hit2') L.both++; run++; L.bestCombo = Math.max(L.bestCombo, Math.min(5, run + 1)); }
+    if (out === 'hit' || out === 'hit2') { L.clean++; if (out === 'hit2') L.both++; run += via === 'D' ? 2 : 1; /* (round G: a direct hit steps the run two lamps, as the game does) */ L.bestCombo = Math.max(L.bestCombo, Math.min(5, run + 1)); }
     else if (out === 'wrong') { L.wrong++; if (via === 'd') L.wrongShots++; if (via !== 'r') run = 0; } else if (out === 'miss') { L.missed++; run = 0; }
   }
   return L;

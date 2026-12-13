@@ -551,8 +551,8 @@ function placeHold() {
   const k = [L.side, L.phase, reh ? 1 : 0, Math.round(a.x), Math.round(a.y), Math.round(fs)].join(',');
   if (k === hlKey) return; hlKey = k;
   const key = coarse ? (L.side ? 'RIGHT' : 'LEFT') : (L.side ? '/' : 'Z');
-  const word = L.phase === 'hold' ? 'HOLD' : L.phase === 'held' ? 'LET GO' : 'FLIP';
-  const sub = L.phase === 'hold' ? 'HOLD THE FLIPPER UP: THE BALL STAYS' : L.phase === 'held' ? 'THEN FLIP AS IT CROSSES THE GOLD RING' : 'AT THE GOLD RING';
+  const word = L.phase === 'hold' ? 'HOLD' : L.phase === 'held' ? 'LET GO' : L.phase === 'flip' ? 'FLIP' : reh ? 'LET IT ROLL' : 'FLIP';
+  const sub = L.phase === 'hold' ? 'HOLD THE FLIPPER UP: THE BALL STAYS' : L.phase === 'held' ? 'THEN FLIP AS IT CROSSES THE GOLD RING' : L.phase === 'flip' ? 'NOW: IT IS ON THE GOLD RING' : reh ? 'FLIP WHEN THIS LAMP SAYS FLIP' : 'AT THE GOLD RING';
   holdEl.innerHTML = '<b>' + word + '</b><kbd>' + key + '</kbd><i>' + sub + '</i>'; holdEl.className = L.phase + (reh ? '' : ' small');
   const s = holdEl.style; s.display = 'block'; s.left = a.x.toFixed(0) + 'px'; s.top = a.y.toFixed(0) + 'px'; s.fontSize = fs.toFixed(0) + 'px';
 }
