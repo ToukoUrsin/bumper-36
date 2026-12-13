@@ -10,11 +10,12 @@
 
 ## In thirty seconds
 
-- **GO** (Space or Enter), then hold Space and let go. An episode's first show opens with a rehearsal that teaches one aimed shot: hold a flipper up to catch the ball, the red cowbell pulses, flip it at the bell and the cow comes true (S skips it; after 30 s the director rings it himself). The show lasts three minutes from GO to the paper.
+- **GO** (Space or Enter; on a touch screen tap anywhere on the title), then hold Space and let go. An episode's first show opens with a rehearsal that teaches one aimed shot: hold a flipper up to catch the ball, the red cowbell pulses, flip it at the bell and the cow comes true (S skips it; after 30 s the director rings it himself). The show lasts three minutes from GO to the paper: the round clock lamp in the band's corner is the playing time left (gold, red in its last fifth).
 - **Shoot the lit sound.** Hit the target the director calls before its clock runs out: listeners up, one more streak lamp (to ×5). A held ball flipped straight into it is a direct hit: its own bell run, double pay, two lamps.
-- **Or shoot the red one.** Catch the ball on a raised flipper and flip it at a lit red target: a cow walks in, a storm soaks the table, the stranger's car becomes a horse, the siren brings fire-truck multiball. Your own clean aimed shot gets the slow beat, the bell run and the studio's applause.
+- **Or shoot the red one.** Catch the ball on a raised flipper and flip it at a lit red target: a cow walks in, a storm soaks the table, the stranger's car becomes a horse, the siren brings fire-truck multiball. Your own clean aimed shot gets the slow beat, the bell run and the studio's applause. In an episode's first show the first minute on the air is forgiving: until one story is on the air, any hit on a lit red puts it there.
 - **The close.** Every show ends on the director's final shot ("Stand by." ... "Now.": one target, one shot), then the closing line and the morning paper with the show you played.
 - **Keys:** flippers Z and / (or Shift, ← →, mouse buttons), plunger Space, nudge X C, pause P or Esc, mute N. Touch: tap the left or right half, hold the bottom right corner to launch.
+- **With the sound off:** each call flashes its sound's icon large at the table's centre, and a lane of gold chevrons runs on the playfield from the flippers to the called target while the cue is open.
 
 <!-- numbers: measured by tools/make-numbers.mjs (numbers.json), written here by tools/make-docs.mjs -->
 - **19 ms** from each spoken word to its lit caption word (median over 2,158 words, checked against a separate ElevenLabs Scribe transcript of the same recordings), using the ElevenLabs character timestamps of each line; the same words spaced evenly over each clip would be 206 ms off. The same timestamps move the tin figures' mouths.
@@ -29,7 +30,7 @@ The full rules, the controls and both rule sheets are in [docs/rules.md](docs/ru
 
 ## History
 
-Bumper '36 is this entry rebuilt. Its first version, *Live from Studio B* (a sound-cue game), was made in this jam from 2026-12-06; the voices, scripts and on-air sound effects were made for that version during the jam and are reused here. The pinball game was built from 2026-12-11.
+Bumper '36 is an update of the same entry, not a second one: it replaces the release of the same OpenGame game, whose first version, *Live from Studio B* (a sound-cue game), was made in this jam from 2026-12-06. The voices, scripts and on-air sound effects were made for that version during the jam and are reused here. The pinball game was built from 2026-12-11.
 
 ## Sources, credits and licences
 
