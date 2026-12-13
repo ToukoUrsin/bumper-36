@@ -21,8 +21,8 @@
 - **308 recorded lines** of cast, 96 of them heard only if you set something loose (covers and alternate takes).
 <!-- /numbers -->
 
-<!-- perf: numbers.json "perf", measured by tools/perfnums.mjs, written here by tools/make-docs.mjs -->
-On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws 14.2 pictures a second on average in play (median 59.5, 5.5 for the slowest tenth), 15.4 on the air with a ball in play (median 15, slowest tenth 10) and 16.2 in multiball (median 15). The picture is chosen on the title (a machine whose title already draws slowly gets fewer effects) and never changes during a show.
+<!-- perf: numbers.json "perf", measured by tools/perf-d.mjs (tools/perf-numbers.mjs), written here by tools/make-docs.mjs -->
+On a 4-vCPU cloud machine with software rendering (SwiftShader) at 1366×768 the table draws 26 pictures a second in play (mean; median frame 16.7 ms, 90th percentile 75.1 ms), 17.1 on the title and 20.1 through the closing; the longest frame around the paper is 383 ms. On the same host the previous build (v2-18) drew 14.6 in play (90th percentile 133.3 ms), 7.3 on the title and 13.4 at the close, 491.5 ms at the paper. The still parts of the table are drawn once into a texture and reused, the page moves at most 40 times a second, and the picture is chosen on the title and never changes during a show.
 <!-- /perf -->
 
 The full rules, the controls and both rule sheets are in [docs/rules.md](docs/rules.md); every measured number is in [docs/numbers.md](docs/numbers.md) (from [numbers.json](numbers.json), written by `tools/make-numbers.mjs`).
