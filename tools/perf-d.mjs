@@ -44,5 +44,5 @@ for (const item of LIST.split(',')) {
   console.log('PERFD ' + JSON.stringify(R)); all.push(R);
   await browser.close(); srv.close();
 }
-fs.writeFileSync('test-out/perf-d/perf-d.json', JSON.stringify({ size: SIZE, cpus: os.cpus().length, cpuMax: rd('/sys/fs/cgroup/cpu.max').trim(), date: new Date().toISOString(), runs: all }, null, 1));
+const OUTJ = JSON.stringify({ size: SIZE, cpus: os.cpus().length, cpuMax: rd('/sys/fs/cgroup/cpu.max').trim(), date: new Date().toISOString(), runs: all }, null, 1); fs.writeFileSync('test-out/perf-d/perf-d.json', OUTJ); fs.writeFileSync('test-out/perf-d/perf-d-' + Date.now() + '.json', OUTJ);
 process.exit(0);

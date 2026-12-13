@@ -1,0 +1,14 @@
+// round D: numbers.json "perf" from tools/perf-d.mjs runs (test-out/perf-d/perf-d*.json): the same-host A/B of v2-18 against this build,
+// 1366x768 on drun daytona-large (4 vCPU quota, SwiftShader). Frame = a new picture of the table; fps = pictures a second (mean over the sample),
+// p50/p90 = the median and 90th-percentile time between pictures (ms). node tools/perf-numbers.mjs [label-of-old=v2-18] [label-of-new=v2-19]
+import fs from 'node:fs';
+const [OLD = 'v2-18', NEW = 'v2-19'] = process.argv.slice(2);
+const files = fs.readdirSync('test-out/perf-d').filter(f => /^perf-d-\d+\.json$/.test(f)).map(f => JSON.parse(fs.readFileSync('test-out/perf-d/' + f, 'utf8')));
+const runs = files.flatMap(f => f.runs.map(r => ({ ...r, host: f.date })));
+const pick = r => ({ title: r.title?.table && { fps: r.title.table.fps, p50: r.title.table.p50, p90: r.title.table.p90 }, play: r.play?.table && { fps: r.play.table.fps, p50: r.play.table.p50, p90: r.play.table.p90, max: r.play.table.max }, closing: r.closing && { fps: r.closing.fps, p50: r.closing.p50, p90: r.closing.p90 }, paperMaxMs: r.paper?.maxMs != null ? Math.round(r.paper.maxMs) : null, pr: r.play?.perf?.pr != null ? +r.play.perf.pr.toFixed(2) : null });
+const old = runs.filter(r => /v218/.test(r.build)).map(pick), neu = runs.filter(r => !/v218/.test(r.build) && !/[?&]/.test(r.build)).map(pick);
+const med = (a, f) => { const v = a.map(f).filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+const sum = a => ({ runs: a.length, title: { fps: med(a, x => x.title?.fps), p50: med(a, x => x.title?.p50), p90: med(a, x => x.title?.p90) }, play: { fps: med(a, x => x.play?.fps), p50: med(a, x => x.play?.p50), p90: med(a, x => x.play?.p90) }, closing: { fps: med(a, x => x.closing?.fps), p50: med(a, x => x.closing?.p50), p90: med(a, x => x.closing?.p90) }, paperMaxMs: med(a, x => x.paperMaxMs), pr: med(a, x => x.pr) });
+const perf = { what: 'tools/perf-d.mjs: the test build in headless Chromium on SwiftShader, 1366x768, drun daytona-large (4 vCPU quota). A frame is a new picture of the table, timed at the animation frame it lands in: fps = pictures a second over the sample (mean), p50 and p90 = the median and 90th-percentile time between pictures in ms. title: 10 s of the title after its probe; play: 10 s on the air with the bot; closing: the sign-off to the paper; paperMaxMs: the longest frame in the 2.5 s before and 3 s after the paper lands. Each pair ran on one host, old build first; the values are medians over the pairs', size: '1366x768', date: new Date().toISOString().slice(0, 10), [OLD]: sum(old), [NEW]: sum(neu), pairs: Math.min(old.length, neu.length) };
+const n = JSON.parse(fs.readFileSync('numbers.json', 'utf8')); n.perf = perf; fs.writeFileSync('numbers.json', JSON.stringify(n, null, 1) + '\n');
+console.log('PERFNUM ' + JSON.stringify(perf));

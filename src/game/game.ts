@@ -2153,7 +2153,7 @@ export class Game {
     // celebrated ending and gets the weak headline and its plain line on the paper
     const flail = this.airT0 >= 0 && this.aimedFlips < 2 && this.directHits === 0 && this.cleanReds === 0;
     const tier0 = endingTier(tin), tier = flail && tier0 !== 'flop' ? 'good' : tier0;
-    const found = loadEndings(); const unlock = tier === 'flop' ? 'rough' : tier === 'good' ? (key && !flail ? key : null) : key;   // round D (u15: the paper printed a story's headline and its slot stayed ? ? ?): a good show keeps the ending its paper prints, unless it was flipped at random if (unlock !== null && !found.includes(unlock)) { found.push(unlock); try { localStorage.setItem(SHOW.lsKey, JSON.stringify(found)); } catch { /* private mode */ } }
+    const found = loadEndings(); const unlock = tier === 'flop' ? 'rough' : tier === 'good' ? (key && !flail ? key : null) : key; /* round D (u15: the paper printed a story's headline and its slot stayed ? ? ?): a good show keeps the ending its paper prints, unless it was flipped at random */ if (unlock !== null && !found.includes(unlock)) { found.push(unlock); try { localStorage.setItem(SHOW.lsKey, JSON.stringify(found)); } catch { /* private mode */ } }
     const weak = flail || (tier === 'good' && !key && weakShow(tin));
     const txt = tier === 'wild' ? WILDS[key] : tier === 'great' ? ENDINGS[key] : tier === 'good' ? (flail ? FLAIL_PAPER : key ? ENDINGS[key] : weak ? GOODS.weak : GOODS['']) : FLOPS[key];
     clearShow();
