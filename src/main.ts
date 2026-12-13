@@ -164,6 +164,8 @@ function paperButtons() {
     // round F (u17: offer the other episode straight after the paper, one key): while the other episode is unplayed this visit, SPACE (or Enter, the
     // arrows, the first button) puts it on the air at once, and AGAIN is A; after both, SPACE is AGAIN and the arrows the other episode
     const o = SHOWS[otherShow()], fresh = offerOther(), ag = document.getElementById('again') as HTMLButtonElement | null;
+    // round H (judges: Space must do what the button that says SPACE does): the key's action is fixed here, with the labels (paperSpace)
+    paperSpace = fresh ? 'other' : 'again';
     const b = document.createElement('button'); b.id = 'pOther'; b.textContent = (fresh ? '\u25b6 NOW: EPISODE ' + o.no + ', ' + o.ep.title.toUpperCase() + ' (SPACE)' : 'EPISODE ' + o.no + ' (\u2192)'); if (fresh) b.className = 'go';
     b.onclick = () => { if (paperClick()) playOther(); };
     const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperClick()) toTitle(); };
@@ -171,6 +173,8 @@ function paperButtons() {
   }
 }
 /** round F: the episode the paper offers next, and whether it is still new this visit */
+/** round H: what Space and Enter do on the paper, set with the button labels (paperButtons): 'other' (the button that says SPACE is the other episode) or 'again' (BACK ON THE AIR (SPACE)) */
+let paperSpace: 'other' | 'again' = 'again';
 function otherShow() { return SHOW_ORDER[(SHOW_ORDER.indexOf(showId) + 1) % SHOW_ORDER.length]; }
 function offerOther() { return !epPlayed.has(otherShow()); }
 /** round F: straight from the paper to the other episode's show (its own first show: no rehearsal, the newcomer's help) */
@@ -201,7 +205,11 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (c === 'Escape' && closeOverlays()) return;
   if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); return; }
-  if (state === 'paper') { if (wasDown || paperHeld.has(c)) return; if (paperLive()) paperArmed = true; if (!paperLive()) return; if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (offerOther()) playOther(); else startShow(); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
+  if (state === 'paper') { if (c === 'Enter' || c === 'NumpadEnter') e.preventDefault();   /* (round H: never a focused button's own click as well) */
+    if (wasDown || paperHeld.has(c)) return; if (paperLive()) paperArmed = true; if (!paperLive()) return;
+    // round H: with CREDITS open over the paper, Space and Enter close it (as Esc does): never a new show behind a panel that does not say so
+    if ((c === 'Enter' || c === 'NumpadEnter' || c === 'Space') && closeOverlays()) return;
+    if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (paperSpace === 'other') playOther(); else startShow(); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
   if (c === 'KeyP' || c === 'Escape') { setPaused(!paused); return; }
   if (c === 'KeyS' && game.skipRehearsal()) { ui.banner('STRAIGHT TO AIR', 'info'); return; }
   if (c === 'KeyN') { userMuted = !userMuted; audio.setMuted(userMuted); ui.banner(userMuted ? 'SOUND OFF' : 'SOUND ON', 'info'); return; }
@@ -471,20 +479,21 @@ function apronRect(): ApronRect | null {
   if (!view || !game || state !== 'play' || game.attractMode || game.over || !(cl.contains('band') || cl.contains('portrait'))) return null;
   const tl = view.screenOf(-0.215, 0.062, 0.018), br = view.screenOf(0.215, -0.052, 0.018);
   // (round 15, phones: the line's row under the flippers too, on the card's top edge; the cue stays in the top panel)
-  if (cl.contains('portrait')) { const hP = Math.round(Math.max(11.5, Math.min(15, innerWidth * 0.03)) * 1.42), dP = view.screenOf(0, 0.096, 0).y + 1;
-    const yP = Math.max(dP, tl.y - 1 - hP); if (yP + hP > innerHeight - 3) return null;
-    const lx = view.screenOf(-0.232, 0.08, 0).x, rx = view.screenOf(0.229, 0.08, 0).x; apLineR = { x: lx, y: yP, w: rx - lx, h: hP }; return null; }
+  // (round H: the row is two lines tall, its type bigger; one line, as before, where two do not fit)
+  if (cl.contains('portrait')) { const hP1 = Math.round(Math.max(11.5, Math.min(15, innerWidth * 0.03)) * 1.42), dP = view.screenOf(0, 0.096, 0).y + 1;
+    let hP = hP1 * 2, yP = Math.max(dP, tl.y - 1 - hP); if (yP + hP > innerHeight - 3) { hP = hP1; yP = Math.max(dP, tl.y - 1 - hP); } if (yP + hP > innerHeight - 3) return null;
+    const lx = view.screenOf(-0.232, 0.08, 0).x, rx = view.screenOf(0.229, 0.08, 0).x; apLineR = { x: lx, y: yP, w: rx - lx, h: hP, n: hP > hP1 ? 2 : 1 }; return null; }
   const top = tl.y + 2, bot = Math.min(br.y, innerHeight - 3), h = Math.min(bot - top, 110);
   if (top < innerHeight * 0.5 || h < 30) return null;
   const r = { x: tl.x + 4, y: top, w: br.x - tl.x - 8, h };
   // the line on the air gets one row above it, in the dead space under the flipper tips and the centre post (table y 0.096,
   // only a draining ball passes there); short of room the card steps down for it, never below a 30 px card
-  const dr = view.screenOf(0, 0.096, 0).y + 1, hL = Math.round(Math.max(13, Math.min(24, innerHeight * 0.02)) * 1.42);
-  let y = top - 3 - hL;
+  const dr = view.screenOf(0, 0.096, 0).y + 1, hL1 = Math.round(Math.max(13, Math.min(24, innerHeight * 0.02)) * 1.42);
+  let hL = hL1 * 2, y = top - 3 - hL; if (y < dr && bot - top - (dr - y) < 30) { hL = hL1; y = top - 3 - hL; }
   if (y < dr) { const push = dr - y; if (bot - top - push < 30) return r; y = dr; r.y += push; r.h = Math.min(bot - r.y, 110); }
   // between the table's left wall and the plunger lane's inner wall: never over the ball waiting in the lane
   const lx = view.screenOf(-0.232, 0.08, 0).x, rx = view.screenOf(0.229, 0.08, 0).x;
-  apLineR = { x: lx, y, w: rx - lx, h: hL };
+  apLineR = { x: lx, y, w: rx - lx, h: hL, n: hL > hL1 ? 2 : 1 };
   return r;
 }
 let ballUp = false; let quietOn = false; let nagAnim: Animation | null = null; let launchEl: HTMLElement | null = null; let skipEl: HTMLElement | null = null; let launchKey = ''; let skipKey = ''; let skillKey = '-';
@@ -540,21 +549,38 @@ function placeLaunch() {
   if (sk !== skipKey) { skipKey = sk; const s = skipEl.style; if (sk === 'off') s.display = 'none'; else { const [w, top] = sk.split(',').map(Number); Object.assign(s, { display: 'block', left: '10px', top: top + 'px', width: w + 'px', fontSize: Math.max(13, Math.min(20, w * 0.085)) + 'px' }); } }
 }
 /** round G (u18: teach the catch): the HOLD lamp over the flipper the ball came to (Game.holdLamp): HOLD + its key, then LET GO, then FLIP. Big in the
- *  rehearsal, small on the air (a first show, while a dared red waits) */
+ *  rehearsal; round H: on the air (a first show, while the catch-and-flip assist is on) two thirds of that, with its key and no sub line */
 let holdEl: HTMLElement | null = null, hlKey = '-';
 function placeHold() {
   holdEl ||= document.getElementById('holdlamp'); if (!holdEl || !view) return;
   const L = state === 'play' && game && !paused ? game.holdLamp() : null;
+  placeSkip();
   if (!L) { if (hlKey !== 'off') { hlKey = 'off'; holdEl.style.display = 'none'; } return; }
   const reh = game.rehearsal && !game.live, a = view.screenOf(L.side ? 0.055 : -0.055, 0.215, 0.02), e0 = view.screenOf(-0.1, 0.2, 0.02), e1 = view.screenOf(0.1, 0.2, 0.02);
-  const fs = reh ? Math.max(22, Math.min(46, (e1.x - e0.x) / 5)) : 18;
+  const big = Math.max(22, Math.min(46, (e1.x - e0.x) / 5)), fs = reh ? big : Math.max(18, big * 0.66);
   const k = [L.side, L.phase, reh ? 1 : 0, Math.round(a.x), Math.round(a.y), Math.round(fs)].join(',');
   if (k === hlKey) return; hlKey = k;
   const key = coarse ? (L.side ? 'RIGHT' : 'LEFT') : (L.side ? '/' : 'Z');
-  const word = L.phase === 'hold' ? 'HOLD' : L.phase === 'held' ? 'LET GO' : L.phase === 'flip' ? 'FLIP' : reh ? 'LET IT ROLL' : 'FLIP';
-  const sub = L.phase === 'hold' ? 'HOLD THE FLIPPER UP: THE BALL STAYS' : L.phase === 'held' ? 'THEN FLIP AS IT CROSSES THE GOLD RING' : L.phase === 'flip' ? 'NOW: IT IS ON THE GOLD RING' : reh ? 'FLIP WHEN THIS LAMP SAYS FLIP' : 'AT THE GOLD RING';
-  holdEl.innerHTML = '<b>' + word + '</b><kbd>' + key + '</kbd><i>' + sub + '</i>'; holdEl.className = L.phase + (reh ? '' : ' small');
+  const word = L.phase === 'hold' ? 'HOLD' : L.phase === 'held' ? 'LET GO' : L.phase === 'flip' ? 'FLIP' : 'GET READY';
+  const sub = L.phase === 'hold' ? 'HOLD THE FLIPPER UP: THE BALL STAYS' : L.phase === 'held' ? 'THEN FLIP WHEN THIS LAMP SAYS FLIP' : L.phase === 'flip' ? (game.rehHold ? 'ANY FLIP NOW RINGS THE BELL' : 'NOW: IT GOES TO THE RED') : 'FLIP WHEN THIS LAMP SAYS FLIP';
+  holdEl.innerHTML = '<b>' + word + '</b><kbd>' + key + '</kbd>' + (reh ? '<i>' + sub + '</i>' : ''); holdEl.className = L.phase;
   const s = holdEl.style; s.display = 'block'; s.left = a.x.toFixed(0) + 'px'; s.top = a.y.toFixed(0) + 'px'; s.fontSize = fs.toFixed(0) + 'px';
+}
+/** round H (u19: "the S skip is never shown": #rehskip hid whenever the ball was up): after REH_SKIP_MISSES failed tries in the rehearsal a gold
+ *  S · SKIP lamp stays lit at the screen's left edge, ball up or not; on a touch screen it is a button */
+let skip2: HTMLElement | null = null, skip2Key = '';
+function placeSkip() {
+  const g = game; const on = state === 'play' && !paused && !!g && g.rehearsal && !g.live && !g.skipReh && !g.rehCow && g.rehSkipAt >= 0;
+  const k = on ? [innerWidth, innerHeight, coarse ? 1 : 0].join(',') : 'off'; if (k === skip2Key) return; skip2Key = k;
+  if (!skip2) { skip2 = document.createElement('button'); skip2.id = 'rehskip2';
+    Object.assign(skip2.style, { position: 'fixed', zIndex: '6', left: '12px', boxSizing: 'border-box', padding: '.35em .7em .45em', background: 'rgba(40,8,4,.92)', border: '3px solid #ffd45e', borderRadius: '12px', color: '#ffd45e', fontFamily: "'Limelight', serif", textAlign: 'center', lineHeight: '1.05', boxShadow: '0 0 22px rgba(255,190,60,.55)', cursor: 'pointer', userSelect: 'none' });
+    const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); if (game?.skipRehearsal()) ui.banner('STRAIGHT TO AIR', 'info'); };
+    skip2.addEventListener('click', go); skip2.addEventListener('touchstart', go, { passive: false }); document.body.appendChild(skip2); }
+  if (!on) { skip2.style.display = 'none'; return; }
+  const fs = Math.max(20, Math.min(40, innerHeight / 20));
+  skip2.innerHTML = (coarse ? 'TAP · SKIP' : 'S \u00b7 SKIP') + '<div style="font-family:\'Courier Prime\',monospace;font-weight:700;font-size:.42em;letter-spacing:.06em;color:#fff3d0;margin-top:.3em">STRAIGHT TO THE SHOW</div>';
+  Object.assign(skip2.style, { display: 'block', top: Math.round(innerHeight * 0.42) + 'px', fontSize: fs.toFixed(0) + 'px', pointerEvents: 'auto' });
+  skip2.style.setProperty('visibility', 'visible', 'important');
 }
 /** round E: the first show's clock dial in the band (Game.clockFrac), redrawn at most twice a second and only when its step changes (120 steps) */
 let clockEl: HTMLElement | null = null, clockKey = '', clockAt = 0;
@@ -584,9 +610,32 @@ function attractDemo(dt: number) {
 // round D: software GL paces the page (tools/trace-d.mjs: on a 4-vCPU host the rasteriser threads used the whole CPU quota and the container stalled
 // for the rest of each 100 ms period, the 67-100 ms frames). The game, the DOM and the table move together at most SOFT_HZ times a second; the
 // animation frames between them do nothing, so the compositor has nothing to redraw. The sim catches up in the next one (inputs land at once)
-const SOFT_HZ = Number(q.get('hz')) || 40; let paceAcc = 1, paceLast = 0; const NO_BALLS: unknown[] = [], NO_FLIP: number[] = [];
+// round H (judges: 40 pictures a second at 1366 where the host could do 60): the rate adapts (softHzAdapt). It starts at 40, tries 60 for 2 s after 3 s of play
+// and keeps it while the drawn frames hold (p90 interval <= 22 ms, under 8% of them over 40 ms, per 2 s window); a window that fails drops to 40 (the pacing
+// above), and 60 is tried again after 15 s (30, then 60 s after each failed try). ?hz= fixes the rate; the test build shows it as window.__softHz
+const HZ_Q = Number(q.get('hz')) || 0; let SOFT_HZ = HZ_Q || 40; let paceAcc = 1, paceLast = 0; const NO_BALLS: unknown[] = [], NO_FLIP: number[] = [];
+const hzA = { last: 0, t0: 0, iv: [] as number[], trial: false, retry: 0, back: 15000 };
+function softHzSet(hz: number, now: number, why: string) {
+  SOFT_HZ = hz; paceAcc = 1; paceLast = now; hzA.iv.length = 0; hzA.t0 = now;
+  // (never paced and half rate at once: 20 pictures a second, round E)
+  if (hz < 59 && halfRate && !q.has('half')) { halfRate = false; halfDone = true; view.setRenderEvery(1); }
+  if (TEST) { (window as any).__softHz = hz; ((window as any).__softHzLog ||= []).push(Math.round(now) + ' ' + hz + ' ' + why); }
+}
+function softHzAdapt(now: number) {
+  if (!soft || HZ_Q) return;
+  const dt = now - hzA.last; hzA.last = now;
+  if (state !== 'play' || paused || document.hidden || dt > 250) { hzA.iv.length = 0; hzA.t0 = now; return; }
+  if (!hzA.retry) hzA.retry = now + 3000;
+  if (SOFT_HZ < 59) { if (now >= hzA.retry) { hzA.trial = true; softHzSet(60, now, 'try'); } return; }
+  hzA.iv.push(dt); if (now - hzA.t0 < 2000 || hzA.iv.length < 20) return;
+  const s = hzA.iv.slice().sort((a, b) => a - b), p90 = s[Math.floor(s.length * 0.9)], long = s.filter(x => x > 40).length / s.length;
+  if (p90 > 22 || long > 0.08) { hzA.retry = now + hzA.back; hzA.back = Math.min(60000, hzA.back * 2); hzA.trial = false; softHzSet(40, now, 'p90 ' + p90.toFixed(1) + ' long ' + long.toFixed(2)); }
+  else { if (hzA.trial) { hzA.trial = false; hzA.back = 15000; if (TEST) ((window as any).__softHzLog ||= []).push(Math.round(now) + ' 60 kept p90 ' + p90.toFixed(1)); } hzA.iv.length = 0; hzA.t0 = now; }
+}
+if (TEST) (window as any).__softHz = SOFT_HZ;
 function frame(now: number) {
   if (soft && SOFT_HZ < 59) { paceAcc = Math.min(2, paceAcc + Math.min(0.1, Math.max(0, now - paceLast) / 1000) * SOFT_HZ); paceLast = now; if (paceAcc < 1) { requestAnimationFrame(frame); return; } paceAcc -= 1; }
+  softHzAdapt(now);
   // round 22 (u12: a first show took 5 min on software GL): the game's clock keeps wall time down to 4 frames a second (it was capped at 0.1 s a
   // frame, so under 10 fps the show ran slow); the picture's own step stays capped at 0.1 s
   const raw = Math.max(0, (now - last) / 1000), gdt = Math.min(0.25, raw), dt = Math.min(0.1, raw); last = now;

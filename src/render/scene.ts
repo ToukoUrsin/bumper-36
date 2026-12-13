@@ -1089,7 +1089,9 @@ export class TableView {
     if (!v.attract && nowS >= this.namesUntil) for (const q of PQs) if (!q.cls) q.bare = q.quiet = true;
     // round C (nothing to read while the ball is live): on the air with a ball in play every plate is its disc and icon only; the call is the lamp, the voice and the icon
     // round G (u18: muted, a judge could not tell what the lit icon was): the called target keeps its name, cut to one word, while the ball is live
-    if (!v.attract && !forceCue && document.documentElement.classList.contains('quiet')) for (const q of PQs) { if (q.cls === 'cue') { q.short = true; q.bare = false; box(q); } else q.bare = q.quiet = true; }   // (tools/label-overlap.mjs's forced call checks the names' layout for the times they show)
+    // round H: while the call lamp is lit beside the target (the callout in html.quiet, placeCallout) it carries the word and every plate is its disc only
+    const lampOn = !!this.coEl && !this.coEl.classList.contains('hidden') && !!v.cueId;
+    if (!v.attract && !forceCue && document.documentElement.classList.contains('quiet')) for (const q of PQs) { if (q.cls === 'cue' && !lampOn) { q.short = true; q.bare = false; box(q); } else q.bare = q.quiet = true; }   // (tools/label-overlap.mjs's forced call checks the names' layout for the times they show)
     const clash = (q: PQ) => oob(q) || PQs.some(o => o !== q && !o.bare && near(q, o)) || discs.some(d => d !== q.d && hit(q, d));
     for (let it = 0; it < 12; it++) { let ch = false;
       for (const q of PQs) if (!q.quiet && q.fs > q.min && clash(q)) { q.fs = Math.max(q.min, q.fs - 0.5); box(q); ch = true; }
@@ -1359,11 +1361,15 @@ export class TableView {
     // a compact lit tag, icon and name, its pointer on the target, placed by the same side solver as the full pill
     const tag = document.documentElement.classList.contains('apcue');
     if (tag !== el.classList.contains('tag') || el.classList.contains('mini')) { el.classList.toggle('tag', tag); el.classList.remove('mini'); this.coMid = ''; this.coKey = ''; this.coSide = ''; this.coPick = ''; }
+    // round H (judges: the call readable while watching the ball): with the ball live (html.quiet) the callout is the call lamp, a big lit roundel with the
+    // prop's icon and its one word beside it (style.css); gold for a cue, red for a red temptation (a toy's target, or the rehearsal's wrong one)
+    const quiet = document.documentElement.classList.contains('quiet'), red = !!this.props.find(p => p.id === this.coId)?.toy;
+    if (red && !el.classList.contains('red')) el.classList.add('red');
     const T = this.table; const t = T.targets.find(q => q.id === this.coId); const b = T.circles.find(q => q.id === this.coId);
     let x: number, y: number; if (t) { x = t.x + t.nx * 0.07; y = t.y + t.ny * 0.07; } else if (b) { x = b.x; y = b.y + 0.03; } else return;
     const p = this.screenOf(x, y, 0.05); const f = this.fit!;
     // clamp by the pill's real size: a target near the top edge (the camera is down with the ball) keeps its whole callout on screen
-    if (this.coMid !== this.coId || !this.coH) { this.coMid = this.coId; this.coH = el.offsetHeight || 48; this.coW = el.offsetWidth || 140; }
+    const mid = this.coId + (quiet ? '|q' : ''); if (this.coMid !== mid || !this.coH) { this.coMid = mid; this.coH = el.offsetHeight || 48; this.coW = el.offsetWidth || 140; this.coKey = ''; }
     const hw = Math.max(70, this.coW / 2 + 6);
     // the target itself above the frame: the pill pins to the top edge with its pointer turned up at it
     const q = this.objXY(this.coId, 0.01)!; const tp = this.screenOf(q.x, q.y, 0.02); const up = tp.y < f.ay + 6;   // same test as the edge markers
@@ -1382,12 +1388,14 @@ export class TableView {
     for (const L of this.plq) { if (!L.el || L.hid || L.fs == null) continue; const fs = L.fs, w = L.w * fs, p0 = L.sp ?? this.screenOf(L.x, L.y, 0.001), al = L.al ?? L.align;
       const x0 = al === 'center' ? p0.x - w / 2 : al === 'left' ? p0.x : p0.x - w; obs.push([x0 - fs * 1.6, p0.y - fs * 0.9, x0 + w + fs * 1.6, p0.y + fs * 0.9]); }
     const tr = 26; const tb = [A.x - tr, A.y - tr, A.x + tr, A.y + tr];
+    // (round H: never over the flippers and the lower playfield the ball comes down to: below table y 0.27, where the HOLD lamp and the flippers are)
+    const yF = this.screenOf(0, 0.27, 0).y, low = [-1e5, yF, 1e5, 1e5];
     const cands: [string, number, number, number][] = [];   // side, left, top, pointer offset
     for (const s of [0, -0.3, 0.3]) { cands.push(['a', A.x - W / 2 + s * W, A.y - G - H, -s * W]); cands.push(['b', A.x - W / 2 + s * W, A.y + G, -s * W]); }
     for (const s of [0, -0.35, 0.35]) { cands.push(['l', A.x - G - W, A.y - H / 2 + s * H, 0]); cands.push(['r', A.x + G, A.y - H / 2 + s * H, 0]); }
     let best = -1, bestC = 1e18, curC = 1e18;
     cands.forEach(([sd, x0, y0, po], i) => {
-      const x1 = x0 + W, y1 = y0 + H; let c = ov(x0, y0, x1, y1, tb) * 6;
+      const x1 = x0 + W, y1 = y0 + H; let c = ov(x0, y0, x1, y1, tb) * 6 + ov(x0, y0, x1, y1, low) * 10;
       for (const b of obs) c += ov(x0, y0, x1, y1, b);
       const inside = ov(x0, y0, x1, y1, [f.ax + 4, f.ay + 4, f.ax + f.aw - 4, f.ay + f.ah - 4]); c += (W * H - inside) * 8;
       c += Math.abs(po) * 2 + (sd === 'a' ? 0 : 60);

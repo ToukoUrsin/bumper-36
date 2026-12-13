@@ -2,7 +2,7 @@
  *  name in big type and the clock (bar and seconds). It mirrors the band's cue card (ui.ts keeps #cue current), so the
  *  band can carry the dialogue alone. main.ts places it each frame; the launch prompt takes the same plate while a ball
  *  waits in the plunger lane. */
-export interface ApronRect { x: number; y: number; w: number; h: number }
+export interface ApronRect { x: number; y: number; w: number; h: number; /** round H: the line row's lines (2: two lines, bigger type) */ n?: number }
 
 export class ApronCue {
   readonly el: HTMLElement;
@@ -81,9 +81,9 @@ export class ApronLine {
       const rw = this.rw && Math.abs(r.w - this.rw) < 6 ? this.rw : (this.rw = Math.round(r.w)), t = this.fl.text;
       const pos = 'translate(' + Math.round(r.x + (r.w - rw) / 2) + 'px,' + Math.round(r.y) + 'px)'; if (pos !== this.pos) { this.pos = pos; this.el.style.transform = pos; }
       const k = 'fl|' + rw + '|' + t;
-      if (k !== this.key) { this.key = k; this.pageKey = ''; const fs = Math.min(r.h / 1.3, (rw - r.h) / (t.length * 0.62 + 1));
+      if (k !== this.key) { this.key = k; this.pageKey = ''; const fs = Math.min(r.h / ((r.n ?? 1) > 1 ? 1.75 : 1.3), (rw - r.h) / (t.length * 0.62 + 1));
         Object.assign(this.el.style, { display: 'flex', width: rw + 'px', height: r.h + 'px', fontSize: fs.toFixed(1) + 'px', opacity: '' });
-        this.el.className = 'story ' + this.fl.kind; this.who.textContent = ''; this.txt.textContent = t; if (!this.shown) document.documentElement.classList.add('apl'); this.shown = true; }
+        this.el.className = 'story ' + this.fl.kind + ((r.n ?? 1) > 1 ? ' two' : ''); this.who.textContent = ''; this.txt.textContent = t; if (!this.shown) document.documentElement.classList.add('apl'); this.shown = true; }
       return;
     }
     const on = s.line.classList.contains('on');
@@ -92,16 +92,17 @@ export class ApronLine {
     if (!words.length || (!on && now - this.endT > 2500)) { this.hide(); return; }
     const who = (s.who.textContent || '').replace(/\s+\u00b7 AD-LIB$/, '').trim();
     const kind = / director\b/.test(s.line.className) ? 'director' : / adlib\b/.test(s.line.className) ? 'adlib' : '';
-    const fs = r.h / 1.42;
+    // round H (judges: the caption too small to read beside the ball): a two-line row (r.n 2) is twice as tall, its type 1.3x, and a page is two lines of words
+    const two = (r.n ?? 1) > 1, fs = two ? r.h / 2.2 : r.h / 1.42;
     // (round 16 stall hunt: the row followed the camera with a new box, and new pages, several times a second, each a fresh raster
     // on software GL: it moves by transform, and keeps its width while within 6 px of the apron's)
     const rw = this.rw && Math.abs(r.w - this.rw) < 6 ? this.rw : (this.rw = Math.round(r.w));
     const pos = 'translate(' + Math.round(r.x + (r.w - rw) / 2) + 'px,' + Math.round(r.y) + 'px)'; if (pos !== this.pos) { this.pos = pos; this.el.style.transform = pos; }
-    const k = [rw, Math.round(r.h)].join(',') + '|' + who + '|' + kind;
+    const k = [rw, Math.round(r.h), two ? 2 : 1].join(',') + '|' + who + '|' + kind;
     if (k !== this.key) {
       this.key = k; this.pageKey = '';
       Object.assign(this.el.style, { display: 'flex', width: rw + 'px', height: r.h + 'px', fontSize: fs.toFixed(1) + 'px' });
-      this.el.className = kind; this.who.textContent = who; if (!this.shown) document.documentElement.classList.add('apl'); this.shown = true;
+      this.el.className = kind + (two ? ' two' : ''); this.who.textContent = who; if (!this.shown) document.documentElement.classList.add('apl'); this.shown = true;
       this.emW = this.who.getBoundingClientRect().width;
     }
     // pages of whole words, each one row: Courier Prime's advance is 0.6 em; the name takes its own width first
@@ -122,7 +123,8 @@ export class ApronLine {
         else n += L;
         if (/[,;:\u2014-]["'\u201d\u2019)]*$/.test(ws[i])) brk = i + 1; }
       return pg; };
-    const pages = paginate(cap);
+    // (two lines: the words wrap at a space, so each line can leave up to the longest word's letters unused)
+    const longest = ws.reduce((m, w) => Math.max(m, w.length), 0), pages = paginate(two ? Math.max(12, cap * 2 - longest - 1) : cap);
     let p0 = 0;
     for (const p of pages) if (p <= first) p0 = p;
     const p1 = pages.find(p => p > p0) ?? ws.length;

@@ -8,13 +8,15 @@ const pl = (n, w) => w + (n === 1 ? '' : 's');
 /** the paper's words, as ui.ts paper() writes them (head, sub, the facts column and the ending line) */
 export function paperText(r) {
   const facts = [
-    (r.clean - (r.both || 0)) + ' ' + pl(r.clean - (r.both || 0), 'cue') + ' on the mark',
+    (r.clean - (r.both || 0)) + ' ' + pl(r.clean - (r.both || 0), 'cue') + ' on the mark' + (r.direct ? ' · ' + r.direct + ' of them ' + pl(r.direct, 'direct hit') + ' (double pay)' : ''),
     (r.wrong - (r.both || 0)) + ' wrong ' + pl(r.wrong - (r.both || 0), 'sound') + ' on the air' + (r.both ? ' · ' + r.both + ' wrong ' + pl(r.both, 'sound') + ' the cast saved' : ''),
     r.missed + ' ' + pl(r.missed, 'cue') + ' missed · ' + (r.drains ?? 0) + ' ' + pl(r.drains ?? 0, 'drain') + (r.standby ? ' · ' + r.standby + ' stand-by' : ''),
     r.story + ' ' + pl(r.story, 'thing') + ' came true' + (r.came?.length ? ': ' + r.came.join(', ') : ''),
-    'best clean run ×' + r.bestCombo + ' · ' + r.adlibs + ' ' + pl(r.adlibs, 'ad-lib'),
+    'top streak lamp ×' + r.bestCombo + ' · ' + r.adlibs + ' ' + pl(r.adlibs, 'ad-lib'),
   ];
   if (r.finale?.steps) facts.push('gold run at the close ' + r.finale.hits + ' of ' + r.finale.steps);
+  // round H: the final shot is not one of the cues (the cue count never includes it, and its line says so)
+  if (r.finale && r.finale.final != null) facts.push("the director's final shot " + (r.finale.final ? 'HIT' : 'MISSED') + ' · not one of the cues above');
   // round 12: the director's dare and the twist
   if (r.dare) facts.push("director's dare " + (r.dare.made ? 'MADE' : 'missed') + ' · ' + (r.dare.short || r.dare.text));
   if (r.twist) facts.push('twist ' + r.twist.name + ' · ' + (r.twist.pts ? '+' + r.twist.pts.toLocaleString('en-US') : 'not paid'));
@@ -123,7 +125,10 @@ export function checkPaper(r, log, cueLog, g) {
   eq('drains', num(/(\d+) drains?/, f), L.drains);
   eq('stand-by', num(/(\d+) stand-by/, f) ?? 0, L.standby);
   eq('came true', num(/(\d+) things? came true/, f), L.story);
-  eq('best clean run', num(/best clean run ×(\d+)/, f), L.bestCombo);
+  eq('top streak lamp', num(/top streak lamp ×(\d+)/, f), L.bestCombo);
+  // round H (judges: "0 cues on the mark" beside "the director's final shot ON THE MARK"): no line but the cue count says "on the mark", and the direct hits are some of those cues
+  if (/final shot ON THE MARK/.test(f)) bad.push('the final shot is worded as a cue on the mark');
+  { const dh = num(/(\d+) of them direct hits?/, f) ?? 0; if (dh > (num(/(\d+) cues? on the mark/, f) ?? 0)) bad.push('more direct hits (' + dh + ') than cues on the mark'); }
   eq('ad-libs', num(/(\d+) ad-libs?/, f), L.adlibs);
   if (r.finale?.steps) { eq('gold run hits', num(/gold run at the close (\d+)/, f), L.goldHits); eq('gold run steps', num(/gold run at the close \d+ of (\d+)/, f), L.goldSteps); }
   eq('listeners', P.listeners, L.listeners);

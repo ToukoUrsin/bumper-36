@@ -7,6 +7,7 @@ import NUM from '../data/proof.json';
 const pl = (n: number, w: string) => (n === 1 ? w : w + 's');
 import { drawIcon, paintBackglass, paintGlassFrame } from '../render/art.ts';
 import { paintPortrait } from '../render/cast.ts';
+import { shortName } from '../render/scene.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -82,7 +83,7 @@ export function buildDom(root: HTMLElement) {
 <div id="castL" aria-hidden="true"></div>
 <div id="flashfx" aria-hidden="true"><i class="g"></i><i class="c"></i></div>
 <div id="castcap" aria-hidden="true"><div class="who"></div><div class="said"></div></div>
-<div id="callout" class="hidden" aria-hidden="true"><canvas id="coIcon" width="96" height="96"></canvas><span class="co-t"><b id="coText"></b><i id="coSub"></i></span></div>
+<div id="callout" class="hidden" aria-hidden="true"><canvas id="coIcon" width="96" height="96"></canvas><span class="co-t"><b id="coText"></b><i id="coSub"></i></span><b class="cw" id="coWord"></b></div>
 <div id="banner" aria-live="polite"></div>
 <div id="launch" aria-hidden="true"><b>${COARSE ? 'HOLD BOTTOM RIGHT' : 'HOLD SPACE'}</b><i>LET GO ON THE GOLD LETTER: SKILL SHOT</i><span class="lm"><u></u>${['A', 'I', 'R'].map(k => '<em data-k="' + k + '" style="left:' + (SKILL_BANDS[k][0] * 100).toFixed(0) + '%;width:' + ((SKILL_BANDS[k][1] - SKILL_BANDS[k][0]) * 100).toFixed(0) + '%">' + k + '</em>').join('')}</span><s>S SKIPS THE REHEARSAL</s></div>
 <div id="holdlamp" aria-hidden="true"><b>HOLD</b><kbd>Z</kbd><i></i></div>
@@ -235,7 +236,7 @@ export class UI implements UIHooks {
     if (!c && this.okT > 0) return; if (c) { this.okT = 0; this.lastProp = c.prop; }
     // round E: a new call flashes its icon at the table's centre (main.ts callFlash), once per call
     if (c && c.prop && c.prop !== 'all') { const fk = c.prop + '|' + c.label + '|' + (c.rehearsal ? 1 : 0); if (fk !== this.flashKey) { this.flashKey = fk; this.callFlash?.(c.prop); } } else if (!c) this.flashKey = '';
-    this.cueIcon(c ? c.prop : ''); this.qCall(c ? c.prop : '', !!c); this.callout(c ? c.prop : '', c ? c.objLabel : '', c ? (c.demo ? 'THE WRONG ONE \u00b7 SHOOT IT' : c.rehearsal ? 'PRACTICE \u00b7 SHOOT IT' : c.hurry ? 'HURRY-UP \u00b7 SHOOT IT' : 'SHOOT IT') : '', c ? 'live' + (c.rehearsal ? ' reh' : '') : '');
+    this.cueIcon(c ? c.prop : ''); this.qCall(c ? c.prop : '', !!c); this.callout(c ? c.prop : '', c ? c.objLabel : '', c ? (c.demo ? 'THE WRONG ONE \u00b7 SHOOT IT' : c.rehearsal ? 'PRACTICE \u00b7 SHOOT IT' : c.hurry ? 'HURRY-UP \u00b7 SHOOT IT' : 'SHOOT IT') : '', c ? 'live' + (c.rehearsal ? ' reh' : '') + (c.demo ? ' red' : '') : '');
     if (!c) { el.className = 'cue idle'; $('#cueProp').textContent = 'STAND BY'; $('#cueLabel').textContent = "Wait for the director's call"; $('#cueSecs').textContent = ''; $('#cueHint').textContent = ''; $('#cueSub').textContent = ''; ($('#cueBar') as HTMLElement).style.transform = 'scaleX(0)'; return; }
     el.className = 'cue live' + (c.rehearsal ? ' reh' : '') + (c.hurry ? ' hurry' : '') + (c.pencil ? ' pencil' : '');
     $('#cueProp').textContent = c.objLabel;
@@ -264,7 +265,8 @@ export class UI implements UIHooks {
   /** the cue callout over the called target on the playfield (the view positions it every frame) */
   private callout(prop: string, text: string, sub: string, cls: string) {
     const co = $('#callout'); this.coBase = ''; if (!prop || prop === 'all') { co.className = 'hidden'; return; }
-    co.className = cls; $('#coText').textContent = text; $('#coSub').textContent = sub; this.coBase = cls.startsWith('live') ? sub : ''; this.lastCo = sub;
+    // round H: the call lamp's one word (html.quiet: the callout is a big lit lamp and this word beside the target; scene.ts placeCallout)
+    co.className = cls; $('#coText').textContent = text; $('#coSub').textContent = sub; $('#coWord').textContent = shortName(text.replace(/\s*\(.*$/, '')).replace(/[^A-Z]/g, ''); this.coBase = cls.startsWith('live') ? sub : ''; this.lastCo = sub;
     const cv = $('#coIcon') as HTMLCanvasElement; const g = cv.getContext('2d')!; g.clearRect(0, 0, 96, 96);
     g.fillStyle = cls === 'ok' ? '#e9ffef' : '#f6ead0'; g.beginPath(); g.arc(48, 48, 44, 0, Math.PI * 2); g.fill(); g.strokeStyle = cls === 'ok' ? '#8ff0a8' : '#d9b25a'; g.lineWidth = 5; g.stroke();
     drawIcon(g, prop, 48, 48, 62, '#3a1d0e');
@@ -383,11 +385,11 @@ ${r.own && r.own.length ? '<div class="own">YOUR SHOT: <b>' + esc(r.own.filter((
 <div class="cols">
   <div class="big"><div class="k">LISTENERS</div><div class="v">${fmt(r.listeners)}</div><div class="k2">tuned in at sign-off</div></div>
   <div class="facts">
-    <div><b>${r.clean - (r.both || 0)}</b> ${pl(r.clean - (r.both || 0), 'cue')} on the mark</div>
+    <div><b>${r.clean - (r.both || 0)}</b> ${pl(r.clean - (r.both || 0), 'cue')} on the mark${r.direct ? ' &middot; <b>' + r.direct + '</b> of them ' + pl(r.direct, 'direct hit') + ' (double pay)' : ''}</div>
     <div><b>${r.wrong - (r.both || 0)}</b> wrong ${pl(r.wrong - (r.both || 0), 'sound')} on the air${r.both ? ' &middot; <b>' + r.both + '</b> wrong ' + pl(r.both, 'sound') + ' the cast saved' : ''}</div>
     <div><b>${r.missed}</b> ${pl(r.missed, 'cue')} missed &middot; <b>${r.drains ?? 0}</b> ${pl(r.drains ?? 0, 'drain')}${r.standby ? ' &middot; <b>' + r.standby + '</b> stand-by' : ''}</div>
     <div><b>${r.story}</b> ${pl(r.story, 'thing')} came true${r.came?.length ? ': ' + esc(r.came.join(', ')) : ''}${r.cleanReds ? ' &middot; <b>' + r.cleanReds + '</b> clean ' + pl(r.cleanReds, 'shot') : ''}</div>
-    <div>best clean run <b>\u00d7${r.bestCombo}</b> &middot; <b>${r.adlibs}</b> ${pl(r.adlibs, 'ad-lib')}${r.combos ? ' &middot; <b>' + r.combos + '</b> ' + pl(r.combos, 'combo') : ''}${r.skill ? ' &middot; <b>' + r.skill + '</b> skill ' + pl(r.skill, 'shot') : ''}</div>${r.finale?.steps ? '<div>gold run at the close <b>' + r.finale.hits + '</b> of ' + r.finale.steps + '</div>' : ''}${r.finale && r.finale.final != null ? '<div>the director\'s final shot <b>' + (r.finale.final ? 'ON THE MARK' : 'missed') + '</b>' + (r.direct ? ' &middot; <b>' + r.direct + '</b> direct ' + pl(r.direct, 'hit') + ' on the call (double pay)' : '') + '</div>' : ''}${r.dare ? '<div>director\'s dare <b>' + (r.dare.made ? 'MADE' : 'missed') + '</b> &middot; ' + esc(r.dare.short || r.dare.text) + '</div>' : ''}${r.twist ? '<div>twist <b>' + esc(r.twist.name) + '</b> &middot; ' + (r.twist.pts ? '+' + fmt(r.twist.pts) : 'not paid') + '</div>' : ''}
+    <div>top streak lamp <b>\u00d7${r.bestCombo}</b> &middot; <b>${r.adlibs}</b> ${pl(r.adlibs, 'ad-lib')}${r.combos ? ' &middot; <b>' + r.combos + '</b> ' + pl(r.combos, 'combo') : ''}${r.skill ? ' &middot; <b>' + r.skill + '</b> skill ' + pl(r.skill, 'shot') : ''}</div>${r.finale?.steps ? '<div>gold run at the close <b>' + r.finale.hits + '</b> of ' + r.finale.steps + '</div>' : ''}${r.finale && r.finale.final != null ? '<div>the director\'s final shot <b>' + (r.finale.final ? 'HIT' : 'MISSED') + '</b> &middot; not one of the cues above</div>' : ''}${r.dare ? '<div>director\'s dare <b>' + (r.dare.made ? 'MADE' : 'missed') + '</b> &middot; ' + esc(r.dare.short || r.dare.text) + '</div>' : ''}${r.twist ? '<div>twist <b>' + esc(r.twist.name) + '</b> &middot; ' + (r.twist.pts ? '+' + fmt(r.twist.pts) : 'not paid') + '</div>' : ''}
   </div>
 </div>
 <div class="ending">${r.flail ? 'A WEAK SHOW \u00b7 YOU NEVER CAUGHT AND AIMED THE BALL. NEXT TIME HOLD A FLIPPER UP TO CATCH IT, THEN FLIP IT AT THE LIT TARGET' : r.tier === 'good' && r.verdict === 'weak' ? 'A WEAK SHOW \u00b7 NO CUE ON THE MARK AND NOTHING SET LOOSE BY YOUR OWN SHOT \u00b7 ' + esc((r.weak || '').toUpperCase()) : r.tier === 'good' ? (r.verdict === 'shaky' || (!r.verdict && r.weak) ? 'A SHAKY SHOW \u00b7 ' + esc((r.weak || '').toUpperCase()) + ' \u00b7 ' : 'A GOOD SHOW \u00b7 ') + (r.ending && r.endingsFound.includes(r.ending) ? 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>' : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ' STAYS LOCKED' + (r.tease ? ' \u00b7 NEXT TIME ' + esc(r.tease.toUpperCase()) + ' OPENS IT' : ': ' + esc(r.why || '')) + (r.how ? ' (' + esc(r.how) + ')' : '')) : r.tier === 'flop' ? 'ENDING ' + ENDING_ORDER.length + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(ENDINGS.rough.name) + '</b> \u00b7 ENDING ' + n + ' STAYS LOCKED: ' + (r.why ? esc(r.why + (r.how ? ' (' + r.how + ')' : '')) : !(r.clean + r.wrong) || (r.clean + r.wrong) < 0.5 * (r.clean + r.wrong + r.missed) ? 'answer half the cues' : r.standby ? 'it needs a show with no stand-by ball' : 'it needs three clean cues in a row') : 'ENDING ' + n + ' OF ' + ENDING_ORDER.length + ': <b>' + esc(e.name) + '</b>'}</div>
