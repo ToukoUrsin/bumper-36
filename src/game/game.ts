@@ -602,6 +602,7 @@ export class Game {
    *  up to the moment the station clock sends it to the closing; null when this show has no clock (later shows, every line, the title) */
   clockFrac(): number | null {
     if (!this.firstShow || this.everyLine || this.attractMode || this.startGt < 0 || !this.started) return null;
+    if (this.earned && this.rehearsal && !this.live) return null;   // (round G: the station clock starts at ON THE AIR; no dial in the rehearsal)
     if (this.timeCut || this.closing || this.over || this.endedEarly) return 1;
     const g = this.gt - this.startGt, rate = this.wallOn && g > 20 ? Math.max(1, Math.min(1.6, this.wallT / g)) : 1;
     if (!(this.clockEndAt > 0) || this.gt - this.clockEndT > 2) { this.clockEndAt = this.showSecs() - this.closeSecs() * rate; this.clockEndT = this.gt; }

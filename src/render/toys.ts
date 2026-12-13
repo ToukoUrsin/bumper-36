@@ -6,7 +6,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { paintTin } from './art.ts';
 
 function tinMat(kind: 'cow' | 'horse' | 'truck' | 'cowhead' | 'horsehead') {
-  const t = new THREE.CanvasTexture(paintTin(kind)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  const t = new THREE.CanvasTexture(paintTin(kind)); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = LOW ? 1 : 4;
+  if (LOW) t.minFilter = THREE.LinearMipmapNearestFilter;   // (round G: software GL reads one mip level, no anisotropic taps, as the table's own textures do there)
   const m = new THREE.MeshStandardMaterial({ map: t, metalness: 0.55, roughness: 0.3 }); m.userData.cap = 'tin'; return m;
 }
 const paint = (color: number, cap: 'tin' | 'brass' | 'chrome' | 'dark', metal = 0.6, rough = 0.3) => { const m = new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough }); m.userData.cap = cap; return m; };
