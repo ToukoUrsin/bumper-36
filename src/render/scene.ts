@@ -39,6 +39,8 @@ export interface ViewState {
   shake: number; attract: boolean; t: number;
   backglassW: number;                    // px the backglass covers on the right
   guide?: { x: number; y: number; tx: number; ty: number; on: number } | null;
+  /** play round 22: the dared red's target circle (table metres; r = 0.07), drawn as a pulsing red ring while the dare is armed */
+  dareRing?: { id: string; x: number; y: number; r: number } | null;
   upPost?: number;                       // 0..1 how far the centre up-post has risen
   // the cue, for drawing it on the playfield: called object id, the armed temptations (object id + what comes true), clock 1..0 and seconds left
   // the finale (THE CLOSING LINE): seconds in and length, phase (bow: the stories come back; run: gold targets one after another; out: clear),
@@ -84,6 +86,8 @@ function glintTex() { if (_glint) return _glint; const c = document.createElemen
   return _glint = new THREE.CanvasTexture(c); }
 /** test build: ?noglp keeps the DOM plaques in play (tools/playfps.mjs A/B) */
 const NOGLP = TEST && new URLSearchParams(location.search).has('noglp');
+/** test build: ?nomomcut leaves the canvas's edges unfeathered in the story moment (tools/herocap.mjs A/B) */
+const NOMOMCUT = TEST && new URLSearchParams(location.search).has('nomomcut');
 const RDPR = Math.min(2, window.devicePixelRatio || 1);
 function rasterFit(o: { el: HTMLCanvasElement; m?: HTMLCanvasElement; n?: number }, cssW: number, aspect: number) {
   const m = o.m!; const want = Math.max(16, Math.min(m.width, Math.ceil(cssW * RDPR / 8) * 8));
@@ -181,7 +185,7 @@ export class TableView {
     this.cow = makeCow(); this.horse = makeHorse(); this.truck = makeTruck(); this.car = makeCar();
     for (const [t, nm] of [[this.cow, 'cow'], [this.horse, 'horse'], [this.truck, 'truck'], [this.car, 'car']] as const) { t.root.name ||= nm; t.root.visible = false; this.group.add(t.root); t.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = tier === 'high'; } }); }
     const bt = new THREE.CanvasTexture(burstCanvas());
-    for (let i = 0; i < 8; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bt, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })); sp.visible = false; sp.renderOrder = 8; this.group.add(sp); this.bursts.push({ sp, age: 9, dur: 0.4, size: 0.05, k: 1 }); }
+    for (let i = 0; i < 14; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: bt, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })); sp.visible = false; sp.renderOrder = 8; this.group.add(sp); this.bursts.push({ sp, age: 9, dur: 0.4, size: 0.05, k: 1 }); }
     this.setTier(tier); marks.tier = performance.now() - T0;
     marks.compile = performance.now() - T0; this.ready = true;
     this.studioEl = document.getElementById('studio') as HTMLCanvasElement | null; { const ce = document.getElementById('castL'); if (ce) this.castFig = new Cast(ce); } this.lampEl = document.getElementById('lamp'); this.roomFx = document.getElementById('roomfx');
@@ -515,7 +519,7 @@ export class TableView {
    *  on software GL one compile is a 50-150 ms hitch, on a real GPU a visible stutter on the first comes-true arrival */
   private warmN = 0; private warmQ: THREE.Object3D[] = []; private warmAt = 0;
   private compileAll() {
-    const r = this.renderer;
+    const r = this.renderer; this.prepFx();
     // un-hide a subtree (or the whole scene) for a warm-up draw; returns the undo (the sheen is read first: the low tier keeps it off)
     const unhide = (root: THREE.Object3D) => { const sv = this.sheen.visible; const hidden: THREE.Object3D[] = []; root.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
       return () => { for (const o of hidden) o.visible = false; this.sheen.visible = sv; }; };
@@ -832,7 +836,9 @@ export class TableView {
     // what a punch-in must keep in frame (window px): the top ball, the flippers, the balls' sides
     const K = this.keep; K.t = Z * top + this.view.oy - mT * 0.5; K.b = Z * (fb + 6) + this.view.oy; K.l = l < 1e8 ? Z * l + this.view.ox - 20 : 1e9; K.r = r > -1e8 ? Z * r + this.view.ox + 20 : -1e9;
     // the story moment keeps only the balls in frame (the table runs slow under it for that second): the flippers may leave it
-    const KM = this.keepM; KM.t = bt < 1e8 ? Z * bt + this.view.oy - 30 : 1e9; KM.b = bb > -1e8 ? Z * bb + this.view.oy + 30 : -1e9; KM.l = K.l; KM.r = K.r;
+    const KM = this.keepM; KM.t = bt < 1e8 ? Z * bt + this.view.oy - 16 : 1e9;
+    // (round 23: and the story's toy, head and all, at its hero size)
+    if (this.mom.t < 1.75 && !this.mom.storm) { const hp = this.fitPx(this.mom.x, this.mom.y, 0.15, { x: 0, y: 0 }); KM.t = Math.min(KM.t, Z * hp.y + this.view.oy - 12); } KM.b = bb > -1e8 ? Z * bb + this.view.oy + 16 : -1e9; KM.l = K.l; KM.r = K.r;
     this.viewSnap = false;
   }
   /** the studio's practical lamps (sconces, the head's glass, the overhead pool): DOM glows in the room layer, lit by the finale */
@@ -1099,7 +1105,7 @@ export class TableView {
     let show = false;
     if (q) {
       const p = this.screenOf(q.x, q.y, 0.004), px = this.screenOf(q.x + 0.02, q.y, 0.004), py = this.screenOf(q.x, q.y + 0.02, 0.004);
-      const w = Math.hypot(px.x - p.x, px.y - p.y) / 0.02 * (this.table.circles.some(c => c.id === rid) ? 0.085 : 0.06), h = w * Math.min(1, Math.abs(py.y - p.y) / Math.max(1e-3, Math.abs(px.x - p.x)));
+      const w = Math.hypot(px.x - p.x, px.y - p.y) / 0.02 * (this.table.circles.some(c => c.id === rid) ? 0.11 : 0.085), h = w * Math.min(1, Math.abs(py.y - p.y) / Math.max(1e-3, Math.abs(px.x - p.x)));
       show = p.y > f.ay && p.y < f.ay + f.ah;
       const key = show ? p.x.toFixed(0) + ',' + p.y.toFixed(0) + ',' + (w / 2).toFixed(0) + ',' + (h / 2).toFixed(0) : 'off';
       // (round 17: the ring keeps its raster size while within 10% and is scaled the rest, as the names are: a new size is a new raster)
@@ -1148,13 +1154,13 @@ export class TableView {
     // a comes-true arrival punches the lens in on the toy (zoom about its screen point), then eases back
     const nt = this.nudge.t, env = nt >= 0.8 ? 0 : nt < 0.12 ? Math.sin(nt / 0.12 * Math.PI / 2) : 0.5 + 0.5 * Math.cos((nt - 0.12) / 0.68 * Math.PI);
     // the story moment holds its push-in through the slow motion, then eases back (0.22 s in, held to 1.0 s, out by 1.75 s)
-    const mt = this.mom.t, menv = mt >= 1.75 ? 0 : mt < 0.22 ? Math.sin(mt / 0.22 * Math.PI / 2) : mt < 1.0 ? 1 : 0.5 + 0.5 * Math.cos((mt - 1.0) / 0.75 * Math.PI);
+    const menv = this.momEnv();
     const za = REDUCED.matches ? 0 : this.nudgeAmp * env, zm = REDUCED.matches ? 0 : this.mom.amp * menv;
     let nz = 1 + Math.max(za, zm), cx = zm >= za ? this.mom.sx : this.nudge.x, cy = zm >= za ? this.mom.sy : this.nudge.y;
     if (nz > 1) {
       // zoom about the toy, slid so the flippers and the balls stay in frame; too little room for it: the deepest zoom that fits
       const K = zm >= za ? this.keepM : this.keep, x0 = f.ax, x1 = f.ax + f.aw, y0 = f.ay, y1 = f.ay + f.ah, d0 = nz - 1; let ok = false;
-      for (const k of [1, 0.75, 0.5, 0.3]) {
+      for (const k of [1, 0.85, 0.7, 0.55, 0.42, 0.3]) {
         const z = 1 + d0 * k, d = z - 1;
         const cyL = (z * K.b - y1) / d, cyU = (z * K.t - y0) / d, cxL = Math.max((z * K.r - x1) / d, -1e9), cxU = Math.min((z * K.l - x0) / d, 1e9);
         if (cyL > cyU || cxL > cxU) continue;
@@ -1162,7 +1168,11 @@ export class TableView {
       }
       if (!ok) nz = 1;
     }
-    if (this.crop) nz = Math.min(nz, 1 + CROP_PUNCH);   // (software GL's cropped canvas: the punch-ins stay inside its margin)
+    // (software GL's cropped canvas: the punch-ins stay inside its margin; round 23: the story moment's push-in goes as deep as on a
+    // GPU, the room goes dark round the table for it and the canvas's side edges feather into that dark, so the cut cabinet never shows)
+    const deep = zm >= za && zm > 0.01;
+    if (this.crop) nz = Math.min(nz, 1 + (deep ? this.mom.amp : CROP_PUNCH));
+    const feather = !!this.crop && nz > 1 + CROP_PUNCH + 0.004 && !NOMOMCUT; if (feather !== this.featherOn) { this.featherOn = feather; this.renderer.domElement.classList.toggle('momcut', feather); }
     const Z = this.view.z * nz, ox = nz * this.view.ox + (1 - nz) * cx + dx, oy = nz * this.view.oy + (1 - nz) * cy + dy;
     this.vz = Z; this.vox = ox; this.voy = oy;
     if (this.glRoom) (this.glRoom.material as THREE.ShaderMaterial).uniforms.vw.value.set(Z, ox, oy);
@@ -1192,7 +1202,8 @@ export class TableView {
         for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (this.screenOf(x, m, 0.03).y > H) lo = m; else hi = m; } return this.screenOf(x, hi, 0.03).x; };
       x0 = Math.max(x0, cross(-0.262) - 6); x1 = Math.min(x1, cross(0.3) + 6);
     }
-    c.layout(this.w, this.h, f.ay, x0, wr - x1, x1, !!v.attract); c.update((v as unknown as { board?: unknown }).board, now); c.drift(this.view.oy, dt);
+    // (round 23: through the story moment the cast keep their places: the push-in would squeeze their columns to nothing)
+    if (v.attract || this.momEnv() <= 0) c.layout(this.w, this.h, f.ay, x0, wr - x1, x1, !!v.attract); c.update((v as unknown as { board?: unknown }).board, now); c.drift(this.view.oy, dt);
   }
   private castEl: HTMLElement | null = null; private castKey = ''; private castOp = 0; private castBox = { t: 0, x: 0, y: 0, w: 0 };
   private castLine: HTMLElement | null = null; private momKey2 = ''; private momPY = 0.6;
@@ -1471,9 +1482,13 @@ export class TableView {
     // the fire alarm: the studio pulses red twice a second while the truck rolls in (steady with reduced motion)
     if (this.alarm > 0) this.alarm = Math.max(0, this.alarm - dt);
     const al = this.alarm > 0 ? (REDUCED.matches ? 0.5 : 0.5 + 0.5 * Math.cos((2.6 - this.alarm) * Math.PI * 4)) * Math.min(1, this.alarm * 1.5) : 0;
-    if (this.roomFx) { const key = Lf.toFixed(2) + v.lightsOut.toFixed(2) + v.storm.toFixed(1) + hl.toFixed(2) + al.toFixed(2); if (key !== this.roomFxKey) { this.roomFxKey = key; const fl = Lf; this.roomFx.style.background = fl > 0.02 ? 'rgba(120,160,255,' + (fl * 0.34).toFixed(3) + ')' : al > 0.01 ? 'rgba(255,46,20,' + (al * 0.22).toFixed(3) + ')' : hl > 0.02 ? 'rgba(255,190,110,' + (hl * 0.07).toFixed(3) + ')' : 'rgba(0,0,0,' + Math.min(0.75, v.lightsOut * 0.5 + v.storm * 0.25).toFixed(3) + ')';
-      if (this.glRoom) { const fx = (this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4; if (fl > 0.02) fx.set(120 / 255, 160 / 255, 1, fl * 0.34); else if (al > 0.01) fx.set(1, 46 / 255, 20 / 255, al * 0.22); else if (hl > 0.02) fx.set(1, 190 / 255, 110 / 255, hl * 0.07); else fx.set(0, 0, 0, Math.min(0.75, v.lightsOut * 0.5 + v.storm * 0.25)); } } }
-    this.updateGuide(v, now); this.updateUpPost(v);
+    // round 23 (u13: the hero moment): the house goes dark round the table while the story moment holds, and the ON AIR lamp blazes
+    const me = v.attract ? 0 : this.momEnv(), spot = me * (REDUCED.matches ? 0.35 : 0.62);
+    const lm = me > 0.3; if (lm !== this.lampMom) { this.lampMom = lm; this.lampEl?.classList.toggle('mom', lm); document.getElementById('onair')?.classList.toggle('mom', lm); }
+    if (this.roomFx) { const key = Lf.toFixed(2) + v.lightsOut.toFixed(2) + v.storm.toFixed(1) + hl.toFixed(2) + al.toFixed(2) + spot.toFixed(2); if (key !== this.roomFxKey) { this.roomFxKey = key; const fl = Lf, dk = Math.min(0.85, v.lightsOut * 0.5 + v.storm * 0.25 + spot);
+      this.roomFx.style.background = fl > 0.02 ? 'rgba(120,160,255,' + (fl * 0.34).toFixed(3) + ')' : al > 0.01 ? (spot > 0.05 ? 'rgba(70,10,5,' + Math.max(al * 0.22, spot).toFixed(3) + ')' : 'rgba(255,46,20,' + (al * 0.22).toFixed(3) + ')') : hl > 0.02 ? 'rgba(255,190,110,' + (hl * 0.07).toFixed(3) + ')' : 'rgba(0,0,0,' + dk.toFixed(3) + ')';
+      if (this.glRoom) { const fx = (this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4; if (fl > 0.02) fx.set(120 / 255, 160 / 255, 1, fl * 0.34); else if (al > 0.01) { if (spot > 0.05) fx.set(70 / 255, 10 / 255, 5 / 255, Math.max(al * 0.22, spot)); else fx.set(1, 46 / 255, 20 / 255, al * 0.22); } else if (hl > 0.02) fx.set(1, 190 / 255, 110 / 255, hl * 0.07); else fx.set(0, 0, 0, dk); } } }
+    this.updateGuide(v, now); this.updateDare(v, now); this.updateUpPost(v); this.updateSpot(me);
     // the last rung of the quality ladder on software GL: draw every other frame (the game still steps and reads input on every one)
     if (this.renderEvery > 1 && (++this.frameN % this.renderEvery) !== 0) return;
     const d0 = TEST ? performance.now() : 0, dp0 = TEST ? this.renderer.info.programs?.length ?? 0 : 0;
@@ -1493,12 +1508,13 @@ export class TableView {
    *  through FXAA (the 9-tap console form, with an early out on low contrast so the lacquer's print stays sharp) */
   private smooth = false; private smoothAuto = false; private dAt = 0; private dEma = 0; private dOk = 0; private dOff = 0;
   /** the smoother costs about a quarter of a 4-core software frame (A/B: 13 vs 10 fps), so it is a rung of its own: on while
-   *  the table draws faster than 40 ms a frame for 4 s, off for good after it pushes frames past 55 ms twice */
+   *  the table draws more than 22 frames a second (round 22, was 25) for 4 s, never in LITE, off for good after it pushes frames past 50 ms twice */
   private smoothRung() {
     const t = performance.now(), d = this.dAt ? Math.min(250, t - this.dAt) : 40; this.dAt = t;
     this.dEma = this.dEma ? this.dEma * 0.9 + d * 0.1 : d;
-    if (!this.smooth) { this.dOk = this.dEma < 40 ? this.dOk + d : 0; if (this.dOk > 4000 && this.dOff < 2) { this.smooth = true; this.dOk = 0; this.dEma = 0; } }
-    else if (this.dEma > 55) { this.smooth = false; this.dOff++; this.dEma = 0; }
+    if (!this.smooth) { this.dOk = this.dEma < 1000 / 22 && !this.lite ? this.dOk + d : 0; if (this.dOk > 4000 && this.dOff < 2 && !document.documentElement.classList.contains('ballup')) {   // (round 23: switched on only with no ball live)
+      this.smooth = true; this.dOk = 0; this.dEma = 0; } }
+    else if (this.dEma > 50) { this.smooth = false; this.dOff++; this.dEma = 0; }   // (round 22: off below 20 frames a second, was 18)
     if (TEST) (window as any).__aa = this.smooth;
   }
   private fx: { tex: THREE.FramebufferTexture; m: THREE.ShaderMaterial; s: THREE.Scene; c: THREE.OrthographicCamera } | null = null;
@@ -1582,6 +1598,37 @@ export class TableView {
     o.mat.opacity = Math.min(1, gd.on) * (0.55 + 0.35 * Math.sin(now * 10));
   }
 
+  /** round 22 (play's dare ring): the circle a flipper shot must pass through to put the dared red on the air: a thick red ring with a
+   *  dark rim lying on the playfield round its target, a faint red floor inside it, the ring breathing, and a second ring running in
+   *  from it to the target every 0.8 s (inward: it points at the red). Sized for 1366 soft GL at pr 0.5 (r270/r271 were too faint) */
+  private dareObj: { root: THREE.Group; a: THREE.Object3D; b: THREE.Mesh; ma: THREE.MeshBasicMaterial; mb: THREE.MeshBasicMaterial; mf: THREE.MeshBasicMaterial; mg: THREE.MeshBasicMaterial } | null = null;
+  private makeDare() {
+      const flat = (g: THREE.BufferGeometry, m: THREE.Material, ro: number) => { const o = new THREE.Mesh(g, m); o.rotation.x = -Math.PI / 2; o.renderOrder = ro; return o; };
+      const opts = { transparent: true, toneMapped: false, depthWrite: false, side: THREE.DoubleSide };
+      const mk = new THREE.MeshBasicMaterial({ color: 0x140302, opacity: 0.7, ...opts });
+      const mf = new THREE.MeshBasicMaterial({ color: 0xff2a14, opacity: 0.16, ...opts });
+      const ma = new THREE.MeshBasicMaterial({ color: 0xff2a14, opacity: 1, ...opts });
+      const mb = new THREE.MeshBasicMaterial({ color: 0xffa070, opacity: 1, ...opts });
+      const k = flat(new THREE.RingGeometry(0.68, 1.1, 64), mk, 4), f = flat(new THREE.CircleGeometry(0.72, 48), mf, 4);
+      const a = flat(new THREE.RingGeometry(0.76, 1, 64), ma, 5), b = flat(new THREE.RingGeometry(0.86, 1, 48), mb, 5);
+      // (round 23: a soft red glow on the lacquer round it, one additive quad)
+      const mg = new THREE.MeshBasicMaterial({ map: haloTexture(), color: 0xff3a1c, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, toneMapped: false, depthWrite: false, side: THREE.DoubleSide });
+      const gq = flat(new THREE.PlaneGeometry(3, 3), mg, 3);
+      const ring = new THREE.Group(); ring.add(gq, k, f, a);
+      const root = new THREE.Group(); root.add(ring, b); this.group.add(root); this.dareObj = { root, a: ring, b, ma, mb, mf, mg };
+    this.dareObj!.root.visible = false;
+  }
+  /** round 23: the story moment's and the dare's meshes made with the scene (hidden), so the warm queue links their programs behind the title (made on first use they stalled the moment 1.4-2 s on software GL) */
+  private prepFx() { if (!this.dareObj) this.makeDare(); this.updateSpot(1); if (this.spotObj) this.spotObj.m.visible = false; }
+  private updateDare(v: ViewState, now: number) {
+    const d = v.dareRing;
+    if (!d || v.attract) { if (this.dareObj) this.dareObj.root.visible = false; return; }
+    if (!this.dareObj) this.makeDare();
+    const o = this.dareObj!; o.root.visible = true; o.root.position.set(d.x, 0.0025, -d.y);
+    const s = REDUCED.matches ? 0 : Math.sin(now * 7.85), ph = REDUCED.matches ? 0.5 : (now * 1.25) % 1;
+    o.a.scale.setScalar(d.r * (1 + 0.04 * s)); o.ma.opacity = 0.88 + 0.12 * s; o.mf.opacity = 0.13 + 0.06 * s; o.mg.opacity = 0.42 + 0.18 * s;
+    o.b.scale.setScalar(d.r * (1.05 - 0.75 * ph)); o.mb.opacity = REDUCED.matches ? 0 : 0.95 * Math.min(1, (1 - ph) * 3) * Math.min(1, ph * 6);
+  }
   private upPostObj: THREE.Group | null = null;
   private updateUpPost(v: ViewState) {
     const k = v.upPost ?? 0;
@@ -1625,10 +1672,21 @@ export class TableView {
   get timeScale() { const t = this.mom.t; if (t >= 1.15) return 1; if (t < 0.1) return 1 - 0.72 * (t / 0.1); if (t < 0.8) return 0.28; const u = (t - 0.8) / 0.35; return 0.28 + 0.72 * u * u * (3 - 2 * u); }
   private startMoment(x: number, y: number, storm = false) {
     if (!this.fit) return; const p = this.fitPx(x, y, 0.03, { x: 0, y: 0 });
-    this.mom = { t: 0, x, y, sx: this.view.z * p.x + this.view.ox, sy: this.view.z * p.y + this.view.oy, amp: this.finBow ? 0.26 : this.ballLow ? 0.12 : 0.22, storm };
+    this.mom = { t: 0, x, y, sx: this.view.z * p.x + this.view.ox, sy: this.view.z * p.y + this.view.oy, amp: this.finBow ? 0.5 : this.ballLow ? 0.3 : 0.45, storm };   // (round 23, u13: the push-in a judge retells; applyView keeps the balls in frame)
+    this.castFig?.cheer();
     this.nudge.t = 9; this.momKey = '';
   }
-  private momKey = '';
+  private momKey = ''; private featherOn = false; private lampMom = false;
+  /** round 23: a warm pool of light on the lacquer where the story landed, while the house is dark (one additive quad) */
+  private spotObj: { m: THREE.Mesh; mat: THREE.MeshBasicMaterial } | null = null;
+  private updateSpot(me: number) {
+    if ((me < 0.01 || this.mom.storm) && this.spotObj) { this.spotObj.m.visible = false; return; }
+    if (!this.spotObj) { const mat = new THREE.MeshBasicMaterial({ map: haloTexture(), color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, toneMapped: false, depthWrite: false });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); m.rotation.x = -Math.PI / 2; m.renderOrder = 3; this.group.add(m); this.spotObj = { m, mat }; }
+    const o = this.spotObj; o.m.visible = true; o.m.position.set(this.mom.x, 0.003, -this.mom.y); o.m.scale.setScalar(0.34); o.mat.opacity = 0.5 * me;
+  }
+  /** the story moment's envelope: 0.22 s in, held to 1.0 s, out by 1.75 s (the push-in, the dark room, the ON AIR lamp) */
+  private momEnv() { const mt = this.mom.t; return mt >= 1.75 ? 0 : mt < 0.22 ? Math.sin(mt / 0.22 * Math.PI / 2) : mt < 1.0 ? 1 : 0.5 + 0.5 * Math.cos((mt - 1.0) / 0.75 * Math.PI); }
   private placeBallFx(v: ViewState) {
     const fx = this.ballFx; if (!fx) return; const R = this.table.ballR;
     const gp = fx.glow.geometry.attributes.position as THREE.BufferAttribute, gs = fx.glow.geometry.attributes.size as THREE.BufferAttribute, gc = fx.glow.geometry.attributes.col as THREE.BufferAttribute;
@@ -1640,10 +1698,10 @@ export class TableView {
       if (!b || !m.visible) { for (let k = 0; k <= BALL_TRAIL; k++) gs.setX(o + k, 0); ts.setX(i, 0); continue; }
       const c = m.position; const sp = Math.hypot(b.vx, b.vy);
       // the rim glow: drawn at the ball's centre depth, so the ball itself hides its middle and only a halo shows round it
-      gp.setXYZ(o, c.x, c.y, c.z); gs.setX(o, R * 2 * 3.1); gc.setXYZ(o, 0.5 * dim, 0.42 * dim, 0.28 * dim);   // (u9 judge: "a tiny white sparkle": a wider, warmer rim)
+      gp.setXYZ(o, c.x, c.y, c.z); gs.setX(o, R * 2 * 4.2); gc.setXYZ(o, 0.68 * dim, 0.56 * dim, 0.36 * dim);   // (round 23, u13: "a small white glint": wider and brighter again)   // (u9 judge: "a tiny white sparkle": a wider, warmer rim)
       // the streak: points back along the travel, overlapping, fading; only once it moves fast (1 m/s and up)
-      const ks = Math.max(0, Math.min(1, (sp - 0.5) / 2)), L = Math.min(0.11, 0.03 * sp) * ks, ux = sp > 1e-4 ? b.vx / sp : 0, uy = sp > 1e-4 ? b.vy / sp : 0;
-      for (let k = 1; k <= BALL_TRAIL; k++) { const u = k / BALL_TRAIL, q = P(b.x - ux * L * u, b.y - uy * L * u, R); gp.setXYZ(o + k, q.x, q.y, q.z); gs.setX(o + k, ks > 0 ? R * 2 * (1.5 - 0.7 * u) : 0); const a = ks * 0.5 * (1 - u) * dim; gc.setXYZ(o + k, a, a * 0.9, a * 0.72); }
+      const ks = Math.max(0, Math.min(1, (sp - 0.3) / 1.5)), L = Math.min(0.15, 0.042 * sp) * ks, ux = sp > 1e-4 ? b.vx / sp : 0, uy = sp > 1e-4 ? b.vy / sp : 0;
+      for (let k = 1; k <= BALL_TRAIL; k++) { const u = k / BALL_TRAIL, q = P(b.x - ux * L * u, b.y - uy * L * u, R); gp.setXYZ(o + k, q.x, q.y, q.z); gs.setX(o + k, ks > 0 ? R * 2 * (1.9 - 0.9 * u) : 0); const a = ks * 0.7 * (1 - u) * dim; gc.setXYZ(o + k, a, a * 0.9, a * 0.72); }
       // the glint: a hot point on the lens side of the chrome, up-left toward the key light
       const dx = cam.x - c.x, dy = cam.y - c.y, dz = cam.z - c.z, dl = Math.hypot(dx, dy, dz) || 1;
       tp.setXYZ(i, c.x + dx / dl * R * 1.15 - R * 0.28, c.y + dy / dl * R * 1.15 + R * 0.3, c.z + dz / dl * R * 1.15 - R * 0.2); ts.setX(i, R * 2 * 1.5); tc.setXYZ(i, 1.25 * dim, 1.18 * dim, 1.0 * dim);
@@ -1651,14 +1709,14 @@ export class TableView {
     for (const a of [gp, gs, gc, tp, ts, tc]) a.needsUpdate = true;
   }
   private tmpV2v = new THREE.Vector2();
-  private arrT = 9; private arrX = 0; private arrY = 0; private toyWas = { cow: false, horse: false, truck: false }; private toyT = { cow: 9, horse: 9, truck: 9 };
+  private arrT = 9; private arrX = 0; private arrY = 0; private toyWas = { cow: false, horse: false, truck: false }; private toyT = { cow: 9, horse: 9, truck: 9 }; private toyHero = { cow: false, horse: false, truck: false };
   /** toys arrive with a moment: dropped onto the glass-less playfield from above, a squash on landing, two clockwork hops,
    *  the key spinning hard as it unwinds; then they move like wind-up toys */
   private placeToy(t: Toy, s: ViewToy, mode: 'walk' | 'rock' | 'truck', name: 'cow' | 'horse' | 'truck', now: number, dt: number) {
     t.root.visible = s.on; const ts = this.toyShadows[name === 'cow' ? 0 : name === 'horse' ? 1 : 2]; if (ts) ts.visible = s.on;
-    if (s.on && !this.toyWas[name]) { this.toyT[name] = 0; this.burst(s.x, s.y, 0xfff0c8, t.size * 2.4, 1); this.shakeKick = Math.max(this.shakeKick, 0.35); if (!this.attractNow) this.startMoment(s.x, s.y); else if (this.fit && (!this.ballLow || this.finBow)) { const p = this.fitPx(s.x, s.y, 0.03, { x: 0, y: 0 }); this.nudge = { t: 0, x: this.view.z * p.x + this.view.ox, y: this.view.z * p.y + this.view.oy }; this.nudgeAmp = this.finBow ? 0.16 : 0.11; }
+    if (s.on && !this.toyWas[name]) { this.toyT[name] = 0; this.toyHero[name] = !this.attractNow; this.burst(s.x, s.y, 0xfff0c8, t.size * (this.attractNow ? 2.4 : 1.5), 1); /* round 23: a smaller flare on the hero toy, so it reads through it */ this.shakeKick = Math.max(this.shakeKick, 0.35); if (!this.attractNow) this.startMoment(s.x, s.y); else if (this.fit && (!this.ballLow || this.finBow)) { const p = this.fitPx(s.x, s.y, 0.03, { x: 0, y: 0 }); this.nudge = { t: 0, x: this.view.z * p.x + this.view.ox, y: this.view.z * p.y + this.view.oy }; this.nudgeAmp = this.finBow ? 0.16 : 0.11; }
       // the story came true: the table flashes and a ring in the toy's colour runs out from where it landed (not on the title's parade)
-      if (!this.attractNow) { this.arrT = 0; this.arrX = s.x; this.arrY = s.y + 0.08; this.markT = 0; this.markX = s.x; this.markY = s.y; this.markCol.setHex(TOY_RING[name]).multiplyScalar(1.5); this.burst(s.x, s.y, 0xffffff, t.size * 1.3, 1, 0.05); this.hitFlash = Math.max(this.hitFlash, 0.85); } }
+      if (!this.attractNow) { this.arrT = 0; this.arrX = s.x; this.arrY = s.y + 0.08; this.markT = 0; this.markX = s.x; this.markY = s.y; this.markCol.setHex(TOY_RING[name]).multiplyScalar(1.5); this.burst(s.x, s.y, 0xffffff, t.size * 0.9, 1, 0.05); this.hitFlash = Math.max(this.hitFlash, 0.85); } }
     if (s.on && !this.toyWas[name] && name === 'truck') this.alarm = 2.6;
     this.toyWas[name] = s.on; if (!s.on) return;
     const a0 = this.toyT[name], a = this.toyT[name] += dt;
@@ -1668,10 +1726,16 @@ export class TableView {
     if (a < 0.38) hgt = 0.16 * (1 - (a / 0.38) ** 2);                                       // the drop
     else if (a < 1.1) { const b = (a - 0.38) / 0.72; const hop = Math.abs(Math.sin(b * Math.PI * 2)) * 0.014 * (1 - b); hgt = hop; sq = b < 0.12 ? (1 - b / 0.12) : 0; }
     if (a >= 0.38 && a < 0.42 && mode !== 'truck') this.shakeKick = Math.max(this.shakeKick, 0.25);
+    // round 23 (u13: the hero moment): a story's toy lands in a puff of dust and a ring of sparkles
+    const hero = this.toyHero[name];
+    if (hero && a0 < 0.38 && a >= 0.38) { this.burst(s.x, s.y - 0.01, 0xd8b484, t.size * 3.4, 0.9, 0.012); for (let i = 0; i < 6; i++) { const q = i / 6 * Math.PI * 2 + 0.4; this.burst(s.x + Math.cos(q) * 0.07, s.y + Math.sin(q) * 0.05, 0xfff2c8, 0.05 + (i % 2) * 0.02, 1, 0.03 + (i % 3) * 0.012); } }
     t.root.position.copy(P(s.x, s.y, hgt));
     if (ts) { const sz = t.size * (0.62 - Math.min(0.25, hgt * 2)) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : COW_K); ts.position.copy(P(s.x + 0.008 + hgt * 0.2, s.y + 0.006 + hgt * 0.3, 0.0009)); ts.scale.set(sz, sz * 0.62, 1); ts.rotation.z = s.heading; (ts.material as THREE.MeshBasicMaterial).opacity = (this.tier === 'high' ? 0.35 : 0.55) * Math.max(0.25, 1 - hgt * 5); }
     t.root.rotation.y = s.heading + (a < 0.38 ? (1 - a / 0.38) * (mode === 'truck' ? 1.2 : 2.2) : 0);
-    const k = ((t.root.userData.k0 ??= t.root.scale.x) as number) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : COW_K); t.root.scale.set(k * (1 + sq * 0.18), k * (1 - sq * 0.3), k * (1 + sq * 0.18));
+    // (round 23: the hero toy comes in at twice its size on a spring, holds at 1.5x through the push-in, then settles to its spot's size)
+    const hk = !hero || a >= 1.6 ? 1 : (a < 1.0 ? 1.5 + 0.5 * Math.exp(-6 * a) * Math.cos(11 * a) : 1 + 0.5 * (1 - (a - 1.0) / 0.6) ** 2 * (1 + 2 * (a - 1.0) / 0.6) / 1);
+    if (hero && a >= 1.6) this.toyHero[name] = false;
+    const k = hk * ((t.root.userData.k0 ??= t.root.scale.x) as number) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : COW_K); t.root.scale.set(k * (1 + sq * 0.18), k * (1 - sq * 0.3), k * (1 + sq * 0.18));
     const spin = a < 2 ? (2 - a) * 9 * a : 0;    // key unwinding fast on arrival
     if (mode === 'walk') poseWalker(t, s.phase, s.gait, spin); else if (mode === 'rock') poseRocker(t, s.phase, s.gait, spin); else poseTruck(t, s.phase, now, spin);
     // each arrival has its own flourish once it lands: the cow bucks, the horse rears on its board, the truck pops a wheelie

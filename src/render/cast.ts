@@ -349,7 +349,10 @@ export class Cast {
     }
   }
   /** per frame: who is lit, and whether a stray noise just threw the arms up (class changes only) */
+  /** round 23 (u13: the hero moment): the view's story moment cheers the cast, whatever the event said (the storm, a toy, a twist) */
+  private cheerReq = false; cheer() { this.cheerReq = true; }
   update(board: any, now: number) {
+    if (this.cheerReq) { this.cheerReq = false; if (this.shown) { this.reactT = now; this.startleT = now; } }
     if (!this.shown || !board) { for (const f of this.figs) if (f.v) { f.v = ''; Cast.mouth(f); } return; }
     const ln = board.line; const who = ln && ln.age < ln.len + 0.4 ? PART[String(ln.who).toUpperCase()] ?? '' : '';
     const res = board.result; if (res && res.kind === 'wrong' && res.age < 0.5 && this.lastWrong !== Math.round(now - res.age)) { this.lastWrong = Math.round(now - res.age); this.startleT = now; }
@@ -367,7 +370,7 @@ export class Cast {
     this.root.classList.toggle('startle', st); this.root.classList.toggle('react', react);
     for (const f of this.figs) { const l = f.id === who; f.el.classList.toggle('lit', l); if (l !== f.lit) { f.lit = l; tone(f.cv, l); reflat(f); } }
     const bl = who === 'director'; this.booth.classList.toggle('lit', bl); if (this.bk && bl !== this.bkLit) { this.bkLit = bl; tone([this.bk], bl, 0.3); }
-    this.sign.classList.toggle('on', !!clap);
+    this.sign.classList.toggle('on', !!clap || react);   // (round 23: the APPLAUSE sign lights for a story moment too)
   }
   /** the mouth's shape: '' shut (the painted lips show), M lips pressed, A wide open, O round, E wide with the teeth showing */
   private static mouth(f: Fig) {

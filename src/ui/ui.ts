@@ -82,7 +82,7 @@ export function buildDom(root: HTMLElement) {
     <div class="cue-bar"><i id="cueBar"></i></div>
     <div class="cue-hint" id="cueHint"></div>
   </section>
-  <section class="line" id="line"><canvas class="pt" id="whoPt" width="96" height="96" aria-hidden="true"></canvas><div class="hist" id="hist"></div><div class="who" id="who">&nbsp;</div><div class="text" id="text">&nbsp;</div></section>
+  <section class="line" id="line"><canvas class="pt" id="whoPt" width="96" height="96" aria-hidden="true"></canvas><div class="hist" id="hist"></div><div class="who" id="who">&nbsp;</div><div class="text" id="text">&nbsp;</div><div id="storym" aria-hidden="true"><b></b><small></small></div></section>
   <section class="event" id="event"><div class="ev-t" id="evT"></div><div class="ev-s" id="evS"></div></section>
   <footer class="stat" id="stat"></footer>
   <div class="keys">${KEYS_HTML}</div>
@@ -118,7 +118,7 @@ export function buildDom(root: HTMLElement) {
 /** round 21: what may be read while the ball is live: a red coming true (its banner, CLEAN/YOUR SHOT), the multiball, a twist, and the
  *  page's own notices (LITE, sound on/off); never a dare, a mark, a rule or a hint */
 function isStory(text: string, kind: string): boolean {
-  if (/DARE|MARK|MAGNET|IS LIT|IS OVER|FIRE OUT/i.test(text)) return false;
+  if (/DARE|MARK|MAGNET|IS LIT|IS OVER|FIRE OUT|RATTLES/i.test(text)) return false;   // (round 22: a red's RATTLES hint is a rule too)
   return kind === 'chaos' || /FIRE TRUCK MULTIBALL|^LITE PICTURE|^SOUND (ON|OFF)$/i.test(text);
 }
 export class UI implements UIHooks {
@@ -224,7 +224,7 @@ export class UI implements UIHooks {
       this.callout(this.lastProp, title.replace('ON CUE: ', ''), 'ON THE AIR', 'ok');
       ($('#cueBar') as HTMLElement).style.transform = 'scaleX(1)'; this.lastBar = ''; this.lastSecs = ''; this.lastLow = false; this.okT = 1.5; this.flash('good');
     } else if (kind === 'chaos') this.flash('chaos');
-    if (this.isLive() && isStory(title, kind)) this.toCaption(title.includes('ON AIR') && kind === 'chaos' && sub ? sub : title, kind, false);
+    if (this.isLive() && isStory(title, kind)) { const onAir = title.includes('ON AIR') && kind === 'chaos' && !!sub; this.toCaption(onAir ? sub : title, kind, false, onAir ? sub + ' \u00b7 ' + title : undefined); }
     const e = $('#event'); e.className = 'event ' + kind; void e.offsetWidth; e.classList.add('pop');
     $('#evT').textContent = title.includes('ON AIR') && kind === 'chaos' ? title + ' \u2014 ' + sub : title; $('#evS').textContent = title.includes('ON AIR') && kind === 'chaos' ? '' : sub;
   }
@@ -233,10 +233,37 @@ export class UI implements UIHooks {
    *  are said, for 2.5 s, in the caption row on the apron; the rest waits for the ball to be down. main.ts wires storyFlash to it */
   storyFlash: ((text: string, kind: string) => boolean) | null = null;
   private flT = -1e9; private flBn = false;
-  private isLive() { const c = document.documentElement.classList; return c.contains('ballup') && (c.contains('apcue') || c.contains('portrait')); }
-  private toCaption(text: string, kind: string, fromBanner: boolean) {
-    const now = performance.now(); if (now - this.flT < 600 && (this.flBn || !fromBanner)) return;   // (the event and the banner of one moment: the banner's words win)
-    if (this.storyFlash?.(text, kind)) { this.flT = now; this.flBn = fromBanner; }
+  private isLive() { const c = document.documentElement.classList; return c.contains('ballup') && (c.contains('apcue') || c.contains('portrait') || c.contains('band')); }   // (round 23: under the band a live ball between cues gets the marquee too)   // (the marquee itself is for a live ball only)
+  private toCaption(text: string, kind: string, fromBanner: boolean, mqText?: string) {
+    const now = performance.now(); if (now - this.flT < 600 && (this.flBn || !fromBanner || text.toUpperCase() === this.mqMain)) return;   // (the event and the banner of one moment: the banner's words win, unless they only repeat the event's story)
+    if (this.marquee(mqText || text, kind) || this.storyFlash?.(text, kind)) { this.flT = now; this.flBn = fromBanner; }
+  }
+  /** round 22: under the band a story moment lights the band's middle, the story marquee: big deco letters in a chasing bulb frame
+   *  for 2.5 s over the speaker's portrait and name (the caption row keeps the line). Only the story's own moments (kind chaos, the
+   *  fire-truck multiball); page notices and phones use the caption row. "A · B · C" says A big and the rest on a small line under it.
+   *  While it is lit the called tag on the table folds to its icon (html.mq), so the eye has the marquee and the caption row, no more */
+  private mqTimer = 0; private mqMain = '';
+  private marquee(text: string, kind: string): boolean {
+    const de = document.documentElement;
+    if (!de.classList.contains('band') || !(kind === 'chaos' || /FIRE TRUCK MULTIBALL/i.test(text))) return false;
+    // (round 23: the band's middle is the script line while a cue is on the apron, else the short cue card (the slim band shows one):
+    // the marquee is the band's child, laid over that middle column at the line's full height)
+    const el = document.getElementById('storym'), ln = document.getElementById('line'), cu = document.getElementById('cue'), bg = this.bg; if (!el || !ln) return false;
+    const mid = ln.clientWidth > 0 ? ln : cu && cu.clientWidth > 0 ? cu : null; if (!mid) return false;
+    if (el.parentElement !== bg) bg.appendChild(el);
+    const br = bg.getBoundingClientRect(), mr = mid.getBoundingClientRect(), X0 = mr.left - br.left, W0 = mr.width;
+    const Y0 = mid === ln ? mr.top - br.top : Math.round(br.height * 0.13), H0 = mid === ln ? mr.height : Math.round(br.height * 0.68); if (W0 < 120 || H0 < 30) return false;
+    const w = Math.floor((W0 - 6) / 12) * 12 + 6, h = Math.floor((H0 - 6) / 12) * 12 + 6;   // (12k+6: the bulbs sit on the frame's middle line all round)
+    Object.assign(el.style, { width: w + 'px', height: h + 'px', left: Math.round(X0 + (W0 - w) / 2) + 'px', top: Math.round(Y0 + (H0 - h) / 2) + 'px' });
+    const parts = text.toUpperCase().split(/\s+\u00b7\s+/), t = parts[0], sub = parts.slice(1).join(' \u00b7 ');
+    // (the small line only where the band is tall enough for it to be read: in the slim play band the moment takes the whole height)
+    const hb = sub && h >= 100 ? h * 0.7 : h, two = t.length > 24 && hb > 90, n = two ? Math.ceil(t.length / 2) + 2 : t.length;
+    const fs = Math.max(12, Math.min((hb - 14) * (two ? 0.4 : 0.7), (w - 44) / (n * 0.72)));
+    const b = el.querySelector('b')!, s = el.querySelector('small')!; b.textContent = t; this.mqMain = t; b.style.fontSize = fs.toFixed(1) + 'px';
+    s.textContent = hb < h ? sub : ''; s.style.fontSize = Math.max(10, Math.min(h * 0.17, (w - 44) / (sub.length * 0.62 + 1), fs * 0.5)).toFixed(1) + 'px';
+    el.className = ''; void el.offsetWidth; el.className = 'on ' + kind; de.classList.add('mq');
+    clearTimeout(this.mqTimer); this.mqTimer = window.setTimeout(() => { el.className = ''; de.classList.remove('mq'); }, 2500);
+    return true;
   }
   banner(text: string, kind: 'good' | 'bad' | 'chaos' | 'info' = 'info') { if (!this.enabled) return; if (this.isLive() && isStory(text, kind)) this.toCaption(text, kind, true); const b = this.bannerEl; b.textContent = text; b.className = 'show ' + kind; void b.offsetWidth; b.classList.add('pop'); this.bannerT = 2.2; }
   score(listeners: number, delta: number, why: string) {

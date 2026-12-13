@@ -28,8 +28,9 @@ async function channels(page) {
 // round 21 (both u12 judges: too much to read while the ball is live): every block of reading on screen, by its place on the page.
 // Not counted: the band's marquee, the listeners' label and number, the ball and story counters, the table's own labels, the studio
 // and the cast, and the cue plate while it is only its icon, its name and its clock. Allowed while a ball is live: the caption row
-// and the called tag (2). tools/hudshots.mjs fails (exit 1) when a live-ball sample at 1366x768 shows more
-const CHROME = ['#bg > header', '#bg .score .lbl', '#num', '#stat', '#plq', '#cast', '#castL', '#room', '#title', '#apcue', '#edgemk'];
+// and the called tag (2). Round 22: a story moment lights the band's marquee (one block, #line) and the called tag folds to its icon
+// while it is lit, so the marquee and the caption row are the two; the speaker's name beside the portrait in the band is a label. tools/hudshots.mjs fails (exit 1) when a live-ball sample at 1366x768 shows more
+const CHROME = ['#line > .who', '#bg > header', '#bg .score .lbl', '#num', '#stat', '#plq', '#cast', '#castL', '#room', '#title', '#apcue', '#edgemk'];
 async function reading(page) {
   return page.evaluate(CHROME => {
     const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false;
@@ -39,11 +40,14 @@ async function reading(page) {
       const root = e.closest('#bg > *, #root > *, body > *'); const k = root ? (root.id ? '#' + root.id : root.tagName.toLowerCase() + '.' + root.className.split(' ')[0]) : '?'; blocks[k] = ((blocks[k] || '') + ' ' + t).trim().slice(0, 60); }
     // the cue plate counts once it carries more than its name (the seconds as words, the dare's row)
     for (const e of document.querySelectorAll('#apcue > .dr, #stat .mode, #stat .mhint, #stat .flag')) if (vis(e) && /[A-Za-z]{2,}/.test(e.textContent || '')) blocks[e.id ? '#' + e.id : (e.parentElement.id + ' .' + e.className.split(' ')[0])] = (e.textContent || '').trim().slice(0, 60);
-    return { n: Object.keys(blocks).length, blocks, up: document.documentElement.classList.contains('ballup') };
+    return { n: Object.keys(blocks).length, blocks, up: document.documentElement.classList.contains('ballup'), mq: !!document.querySelector('#storym.on') };
   }, CHROME);
 }
-const LIVE = { max: 0, at: null, samples: 0 };
-async function sampleLive(page, tag, secs) { const t0 = Date.now(); while (Date.now() - t0 < secs * 1000) { const r = await reading(page); if (r.up) { LIVE.samples++; if (r.n > LIVE.max) { LIVE.max = r.n; LIVE.at = { tag, ...r }; if (r.n > 2) await page.screenshot({ path: OUT + '/live-over-' + tag + '.png' }); } } await sleep(300); } }
+const LIVE = { max: 0, over: -9, at: null, samples: 0, mq: 0 };
+let dareShot = false;
+function tally(tag, r) { if (!r.up) return; LIVE.samples++; if (r.mq) LIVE.mq++; const over = r.n - 2; if (over > LIVE.over) { LIVE.over = over; LIVE.at = { tag, ...r }; } if (r.n > LIVE.max) LIVE.max = r.n; }
+async function sampleLive(page, tag, secs) { const t0 = Date.now(); while (Date.now() - t0 < secs * 1000) { const r = await reading(page);
+    if (!dareShot && await page.evaluate(() => !!window.__b36.v.dareRing)) { dareShot = true; await page.screenshot({ path: OUT + '/dare-' + tag + '.png' }); console.log('step dare ' + JSON.stringify(await page.evaluate(() => window.__b36.v.dareRing))); } if (r.up) { LIVE.samples++; const over = r.n - 2; if (r.mq) LIVE.mq++; if (over > LIVE.over) { LIVE.over = over; LIVE.at = { tag, ...r }; if (over > 0) await page.screenshot({ path: OUT + '/live-over-' + tag + '.png' }); } if (r.n > LIVE.max) LIVE.max = r.n; } await sleep(300); } }
 for (const [w, h] of parts.map(s => s.split('x').map(Number))) {
   const mob = w < 600 ? { deviceScaleFactor: 2, isMobile: true, hasTouch: true } : {};
   const page = await browser.newPage({ viewport: { width: w, height: h }, ...mob });
@@ -60,15 +64,17 @@ for (const [w, h] of parts.map(s => s.split('x').map(Number))) {
   // a live cue with a line on the air, after the rehearsal
   await page.evaluate(() => { window.__b36.game.skipReh = true; });
   const ok = await page.waitForFunction(() => { const b = window.__b36.v.board; return b?.call && !b.call.demo && !b.call.rehearsal && b.line && b.line.age > 0.8 && document.documentElement.classList.contains('ballup'); }, null, { timeout: 90000 }).then(() => true).catch(() => false);
-  if (ok) { await page.screenshot({ path: OUT + '/play-' + tag + '.png' }); R.shots['play-' + tag] = await channels(page); if (tag === '1366x768') { R.shots['read-' + tag] = await reading(page); await sampleLive(page, 'play', 25);
+  if (ok) { await page.screenshot({ path: OUT + '/play-' + tag + '.png' }); R.shots['play-' + tag] = await channels(page); { const S = tag === '1366x768'; if (S) { R.shots['read-' + tag] = await reading(page); await sampleLive(page, 'play', 25); }
     // a story moment and a rule while the ball is live: the story is said in the caption row, the rule waits
     const live = () => page.evaluate(() => document.documentElement.classList.contains('ballup'));
     if (await live()) { await page.evaluate(() => { const u = window.__b36.game.ui; u.event('COWBELL ON AIR', 'THE COW IS IN THE SHOW', 'chaos'); u.banner('THE COW IS IN THE SHOW', 'chaos'); });
-      await sleep(400); await page.screenshot({ path: OUT + '/story-' + tag + '.png' }); R.shots['story-' + tag] = await reading(page); await sampleLive(page, 'story', 1.5); }
+      await sleep(300); R.shots['story-' + tag] = await reading(page); if (S) tally('story', R.shots['story-' + tag]); await page.screenshot({ path: OUT + '/story-' + tag + '.png' }); if (S) await sampleLive(page, 'story', 1.5); await sleep(1200); }
+    if (await live()) { await page.evaluate(() => { const u = window.__b36.game.ui; u.event('CLEAN SHOT: THUNDER ON AIR', 'THE STORM BREAKS', 'chaos'); u.banner('CLEAN SHOT: THUNDER \u00b7 THE STORM BREAKS \u00b7 +5,000', 'chaos'); });
+      await sleep(300); R.shots['clean-' + tag] = await reading(page); if (S) tally('clean', R.shots['clean-' + tag]); await page.screenshot({ path: OUT + '/clean-' + tag + '.png' }); if (S) await sampleLive(page, 'clean', 1.5); await sleep(1200); }
     if (await live()) { await page.evaluate(() => { const u = window.__b36.game.ui; u.event('MULTIBALL IS LIT', 'Shoot the flashing SIREN: the fire brigade joins the show', 'good'); u.banner('MULTIBALL IS LIT', 'good'); });
-      await sleep(400); await page.screenshot({ path: OUT + '/rule-' + tag + '.png' }); R.shots['rule-' + tag] = await reading(page); await sampleLive(page, 'rule', 1.5); } } }
+      await sleep(400); await page.screenshot({ path: OUT + '/rule-' + tag + '.png' }); R.shots['rule-' + tag] = await reading(page); if (S) await sampleLive(page, 'rule', 1.5); } } }
   console.log('step ' + tag + ' demo=' + dm + ' play=' + ok); await page.close();
 }
 console.log('RESULT ' + JSON.stringify(R.shots, null, 1));
-console.log('LIVETEXT ' + (LIVE.samples && LIVE.max <= 2 ? 'OK' : 'FAIL') + ' ' + JSON.stringify(LIVE));
-console.log('ERRS', JSON.stringify(R.errors), 'CONSOLE', JSON.stringify(R.console)); await browser.close(); srv.close(); process.exit(LIVE.samples && LIVE.max <= 2 ? 0 : 1);
+console.log('LIVETEXT ' + (LIVE.samples && LIVE.over <= 0 ? 'OK' : 'FAIL') + ' ' + JSON.stringify(LIVE));
+console.log('ERRS', JSON.stringify(R.errors), 'CONSOLE', JSON.stringify(R.console)); await browser.close(); srv.close(); process.exit(LIVE.samples && LIVE.over <= 0 ? 0 : 1);

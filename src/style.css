@@ -413,7 +413,7 @@ html.band .stat .flag:not(.on) { display: none; }   /* the band shows the storie
 .line > .who, .line > .text { flex-shrink: 0; }
 .line > .hist { flex: 0 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
 .line > .hist p { flex-shrink: 0; }
-html.band #line.castover > * { visibility: hidden; }
+html.band #line.castover > :not(#storym) { visibility: hidden; }   /* (round 23: the story marquee stays lit over the cover line's moment) */
 /* the band's line panel is its own dark glass: play's soft backing for the strip line (over the sunset art) would only smudge it */
 html.band #line > .hist, html.band #line > .who, html.band #line > .text { background: none; box-shadow: none; }
 /* while a banner lights the band's left panel, the scene and event lines under its plate step aside (no letters peeking past it) */
@@ -746,10 +746,58 @@ html.lean #cast .fig .flat.up, html.lean #cast.startle .fig .flat.sc { display: 
 html.ballup #apcue .ic s { display: block; }
 html.ballup #apcue > .dr, html.ballup #apcue > span, html.ballup #apcue > i { display: none !important; }
 html.ballup.apcue #bg .event, html.ballup.apcue #banner, html.ballup.apcue #castcap, html.ballup.apcue #bg .scene, html.ballup #rehskip { visibility: hidden !important; }
-html.ballup.apcue.apl #line .who, html.ballup.apcue.apl #line .text, html.ballup.apcue.apl #line .hist { visibility: hidden; }
+html.ballup.apcue.apl #line .text, html.ballup.apcue.apl #line .hist { visibility: hidden; }
 html.ballup .delta i { display: none; }
 #apline.story { border-color: #ffd86e; } #apline.story span { color: #ffe6a6; font-family: 'Limelight', serif; font-weight: 400; letter-spacing: .06em; text-align: center; white-space: nowrap; }
 #apline.story.chaos { border-color: #ff8a6a; } #apline.story.chaos span { color: #ffc2a8; } #apline.story em { display: none; }
 /* (round 21, phones: the same with the cue card kept in the band, its SOUND CUE label gone while the ball is live) */
 html.portrait.ballup #bg .event, html.portrait.ballup #banner, html.portrait.ballup #castcap, html.portrait.ballup .cue-h > span:first-child { visibility: hidden !important; }
 html.portrait.ballup.apl #line .who, html.portrait.ballup.apl #line .hist, html.portrait.ballup.apl #line .text { visibility: hidden; }
+
+/* ---- round 22: the band's middle while the ball is live: the speaker's portrait and name, small (the caption row says the words),
+   and on a story moment the story marquee: the moment in big deco letters in a chasing bulb frame for 2.5 s (ui.ts marquee) ---- */
+html.band.ballup.apcue.apl #line .who { font-size: calc(17px * var(--ts)); letter-spacing: .1em; }
+html.band.ballup.apcue.apl #line .who::before { display: none; }
+#line { position: relative; }
+#storym { position: absolute; z-index: 3; display: none; align-items: center; justify-content: center; text-align: center; box-sizing: border-box; padding: 6px 16px; border-radius: 8px;
+  background: radial-gradient(120% 150% at 50% 50%, #4a230c, #160905 72%); box-shadow: inset 0 0 0 2px #c9a24a; }
+#storym.on { display: flex; animation: mqin .35s cubic-bezier(.2,1.5,.4,1); }
+#storym b { font-family: 'Limelight', serif; font-weight: 400; color: #ffe08a; letter-spacing: .06em; line-height: 1.05; text-wrap: balance; text-shadow: 0 2px 0 #3a1a06, 0 0 14px rgba(255,200,90,.75); }
+#storym.chaos b { color: #ffd2b8; text-shadow: 0 2px 0 #3a0e06, 0 0 14px rgba(255,90,50,.8); }
+/* the bulbs: lamps every 6 px round the frame, every other one lit, the two sets taking turns (ui.ts sizes the box to 12k+6 px so the
+   lamps land on the frame's middle line on all four sides) */
+#storym { --bulb: #fff0b8; } #storym.chaos { --bulb: #ffc0a0; }
+#storym::before, #storym::after { content: ''; position: absolute; inset: 0; border-radius: 8px; padding: 6px; pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+#storym::before { background: radial-gradient(circle at 3px 3px, var(--bulb) 0 2.2px, transparent 2.9px) 0 0 / 12px 12px; animation: mqbulb .5s steps(1) infinite; }
+#storym::after { background: radial-gradient(circle at 9px 3px, var(--bulb) 0 2.2px, transparent 2.9px) 0 0 / 12px 12px, radial-gradient(circle at 3px 9px, var(--bulb) 0 2.2px, transparent 2.9px) 0 0 / 12px 12px; animation: mqbulb .5s steps(1) -.25s infinite; }
+#storym { flex-direction: column; }
+#storym b, #storym small { position: relative; z-index: 1; }
+#storym small { display: block; font-family: 'Courier Prime', monospace; font-weight: 700; letter-spacing: .16em; color: #f3d9a4; margin-top: .25em; white-space: nowrap; }
+#storym small:empty { display: none; }
+/* while the marquee is lit the called tag on the table is only its icon and arrow (one block of reading in the band, one on the apron) */
+html.mq #callout .co-t { display: none; }
+@keyframes mqbulb { 0% { opacity: 1; } 50% { opacity: .22; } }
+@keyframes mqin { from { transform: scale(.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #storym::before, #storym.on { animation: none; } }
+
+/* ---- round 23 (u13: the hero moment). Software GL's cropped canvas: while the story moment pushes in past the crop's margin the
+   canvas's side edges feather into the darkened room (scene.ts applyView, canvas.momcut) ---- */
+canvas.momcut { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%); }
+/* the ON AIR lamps blaze for the moment */
+#lamp.mom { background: radial-gradient(120% 140% at 50% 50%, #ff8a60, #c8200f 70%); border-color: #ffd77a; box-shadow: 0 0 50px 14px rgba(255,80,40,.7), 0 0 160px 50px rgba(255,60,30,.35), inset 0 0 0 3px #7a1208; }
+#lamp.mom span { color: #fffaf0; text-shadow: 0 0 10px #fff, 0 0 26px rgba(255,200,150,.95), 0 0 60px rgba(255,80,40,.9); }
+#onair.mom { background: #ff5a36; color: #fff; box-shadow: 0 0 14px 4px rgba(255,90,50,.85), 0 0 34px 8px rgba(255,60,30,.45); }
+/* the cast jumps in toward the table with their arms up (the individual translate property: the JS placement keeps transform) */
+#cast .cg { transition: translate .25s cubic-bezier(.3,1.6,.5,1); }
+#cast.react .cg.L { translate: 1.6vw -2.2vh; } #cast.react .cg.R { translate: -1.6vw -2.2vh; }
+@media (prefers-reduced-motion: reduce) { #cast .cg { transition: none; } #cast.react .cg.L, #cast.react .cg.R { translate: none; } }
+/* round 23 (item 4): the marquee's bulbs glow (a hot core, the lamp's colour, a soft halo inside the frame band) and the frame throws light */
+#storym { box-shadow: inset 0 0 0 2px #c9a24a, 0 0 22px rgba(255,190,90,.45); }
+#storym::before { background: radial-gradient(circle at 3px 3px, #fffdf0 0 1.1px, var(--bulb) 1.9px, color-mix(in srgb, var(--bulb) 45%, transparent) 2.6px, transparent 3.2px) 0 0 / 12px 12px; }
+#storym::after { background: radial-gradient(circle at 9px 3px, #fffdf0 0 1.1px, var(--bulb) 1.9px, color-mix(in srgb, var(--bulb) 45%, transparent) 2.6px, transparent 3.2px) 0 0 / 12px 12px, radial-gradient(circle at 3px 9px, #fffdf0 0 1.1px, var(--bulb) 1.9px, color-mix(in srgb, var(--bulb) 45%, transparent) 2.6px, transparent 3.2px) 0 0 / 12px 12px; }
+/* round 23 (u13: the called target pulsing): thicker, brighter rings with a lit inner edge */
+#cring i { border-width: 4px; box-shadow: 0 0 14px 2px rgba(255,200,90,.9), inset 0 0 8px rgba(255,220,140,.7); }
+#cring.red i { box-shadow: 0 0 16px 2px rgba(255,70,40,.95), inset 0 0 8px rgba(255,120,90,.7); }
+/* round 23: while the marquee is lit the same moment is not said again in the centre banner or the band's event slot */
+html.mq #banner, html.mq #bg .event, html.mq #bg .cue { visibility: hidden !important; }

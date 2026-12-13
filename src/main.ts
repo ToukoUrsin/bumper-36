@@ -81,6 +81,7 @@ let showsPlayed = 0; const epPlayed = new Set<string>();
 const firstVisit = () => showsPlayed === 0 && !loadEndings().length;
 function startShow(resume?: SavedShow) {
   if (state === 'play') return;
+  settleBeforePlay();   // (look round 23: the picture is settled before the first ball)
   audio.resume(); audio.tableOn(true);
   game?.dispose();
   document.getElementById('title')!.classList.add('hidden'); document.getElementById('paper')!.classList.add('hidden');
@@ -268,7 +269,16 @@ let ftAcc = 0, ftN = 0, slowFor = 0, adaptAfter = 2.5, ups = 0, fastFor = 0, hal
 // round 20 (look): LITE, the last step and said once: play under 15 fps for 4 s takes pr 0.4, no post pass, the cast frozen, the
 // plaques from the atlas, the listeners at 1 Hz (?lite forces it in the test build). It never goes lower: the table stays playable
 let lite = false, liteFor = 0, liteD = -1, liteT = 0;
-function goLite() { lite = true; pr = 0.4; view.setPixelRatio(pr); view.setLite(true); ui.lite = true; ui.banner('LITE PICTURE FOR THIS MACHINE', 'info'); }
+// look round 23 (u13: never step down visibly mid-show, never print an engine message): the picture is settled before the first ball is
+// live (the title's own pictures a second are counted: a software-GL machine under LITE_DPS there goes LITE as the show starts), and
+// any later step waits for a moment with no ball live (a drain, the plunger lane), silently
+let liteWant = false;
+const safeStep = () => state !== 'play' || !ballUp;
+function goLite() { lite = true; liteWant = false; pr = 0.4; view.setPixelRatio(pr); view.setLite(true); ui.lite = true; }
+/** startShow: LITE before the first ball when the title drew under LITE_DPS pictures a second (it asks for one every 4th page frame:
+ *  15 on a machine with room; a 4-vCPU cloud host that plays at 20 draws 8-9 there) */
+const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
+function settleBeforePlay() { if (TEST) (window as any).__titleMs = titleDps; if (noAdapt || lite || !soft || titleDps < 0) return; if (titleDps < LITE_DPS) goLite(); }
 function adapt(dt: number) {
   if (TEST && !lite && state === 'play' && q.has('lite')) goLite();
   if (noAdapt) return;
@@ -278,7 +288,9 @@ function adapt(dt: number) {
   const avg = ftAcc / ftN; ftAcc = 0; ftN = 0;
   // (counted in pictures of the table, not page frames: half rate and the title's quarter rate draw less often than the page ticks)
   const nowT = performance.now(), dps = liteD >= 0 ? (view.draws - liteD) * 1000 / Math.max(1, nowT - liteT) : 99; liteD = view.draws; liteT = nowT;
-  if (!lite && state === 'play' && dps < 15) { if ((liteFor += 0.5) >= 4) goLite(); } else liteFor = 0;
+  if (state === 'title' && dps < 99 && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
+  if (!lite && state === 'play' && dps < 15) { if ((liteFor += 0.5) >= 4) liteWant = true; } else liteFor = 0;
+  if (liteWant && !lite && safeStep()) goLite();
   // half rate is a trial: kept only if it draws at least as many frames a second as full rate did (when the GL draw is
   // the smaller part of a frame, skipping it every other frame lowers the drawn rate)
   // (measured over the whole trial in frames actually drawn: when the page's compositing, not the GL draw, sets the pace, half rate only halves the drawn frames)
@@ -287,13 +299,13 @@ function adapt(dt: number) {
   // 41-44 frames a second against 23-26 at full, the same ~22 GL draws, and a third of the frames over 250 ms (7-10 vs 21-36): the
   // skipped draws leave the GPU thread room to raster the page's layers, which is what held the long frames)
   if (avg > 0.0195) { slowFor += 0.5; fastFor = 0; } else { slowFor = 0; if (avg < 0.0135) fastFor += 0.5; else fastFor = 0; }
-  if (slowFor >= 1.5) {
+  if (slowFor >= 1.5 && safeStep()) {
     slowFor = 0; adaptAfter = 1.5;
     if (tier === 'high') { tier = 'mid'; view.setTier(tier); pr = Math.min(pr, PR_MAX[tier]); view.setPixelRatio(pr); }
     else if (tier === 'mid') { tier = 'low'; view.setTier(tier); pr = Math.min(Math.max(pr, PR_MIN.low), PR_MAX.low); view.setPixelRatio(pr); }   // effects go before pixels
     else if (pr > prFloor() + 0.01) { pr = Math.max(prFloor(), pr - 0.1); view.setPixelRatio(pr); }
     else if (soft && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } // only below 30 draws a second: halving never costs drawn frames
-  } else if (fastFor >= 5 && ups < 2 && !lite && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
+  } else if (fastFor >= 5 && ups < 2 && !lite && safeStep() && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
   if (TEST) (window as any).__perf = { avg, pr, tier, half: halfRate, deep, lite };
 }
 
