@@ -403,6 +403,8 @@ const CLEAN_RED = 10000;   // round I (u20: "an unaided aimed shot must pay clea
 /** round I: the dare's ring after the first story on the air (m; DARE_ZONE before): the carry and the wide ring help the first payoff only */
 const DARE_ZONE_LATE = 0.075;   // round J: 0.075 (was 0.06; sweep 12 first shows a bot/ep: aim 3.17/2.75 -> 3.0/3.08, flail 0.92/0.25 -> 0.75/0.17, lamp 2.0/2.75 -> 2.25/2.92; 0.09 lowered aim)
 /** round 22: the radius (m) of the dared red's target ring on a first show's first ball (the red's face is 0.03 m wide) */
+/** round K: a first show's first dare hands over to the next red after DARE_SWAP s with no story on the air */
+const DARE_SWAP = 30;   // (sweep 16 first shows a bot/ep: 22 s judge storm 9/11 of 16; 30 s 15/10, flail shows with no story 0/1 (no swap: 4/2))
 const FREE_DARE_ZONE = 0.09;   // round J2: the first show's free dare ring (any flipper shot, once)
 const DARE_ZONE = 0.13;   // round 23: 0.13 (was 0.07): tools/dare-sweep.mjs, 24 first shows per bot and episode (judge 39/48 own in 90 s, was 36/48; flail 29/48, was 26/48)
 /** round 23: how far (m) the ring's centre sits in front of the dared red, toward the flippers (Game.ringPos) */
@@ -1169,7 +1171,7 @@ export class Game {
   /** the rehearsal demo after its 20 s: any hit at all puts the cowbell on the air */
   private nagShown = false; saveOverBns = 0; demoKeep = false;
   /** round 19: the on-air story dare (first show): dareProp lit and helped until it comes true; airStories counts stories that came true on the air */
-  dareAt = DARE_AT; dareOn = true; dareProp = ''; private dareT0 = -1; private dareDoneT = -99; dareN = 0; dareAssists = 0; airStories = 0; airStoryLog: [string, number][] = []; storyDareLog: [string, number, number][] = [];
+  dareAt = DARE_AT; dareOn = true; dareProp = ''; private dareSkip = ''; dareSwap = DARE_SWAP; private dareT0 = -1; private dareDoneT = -99; dareN = 0; dareAssists = 0; airStories = 0; airStoryLog: [string, number][] = []; storyDareLog: [string, number, number][] = [];
   private demoSendT = -9; private demoDrop = false; keepCowbell = false; private assistT = -9; demoAssists = 0; demoRung = 0;
   /** round 20: the guided flip, invisible: a flip that met the ball is turned by the smallest angle (up to maxDa) that the table's own physics carries onto
    *  the target with nothing touched on the way (tried on a copy of the table, 1.3 s of flight a try); the ball keeps the flip's speed give or take 12%,
@@ -1531,7 +1533,10 @@ export class Game {
     const onAir = this.gt - this.airT0, c = this.active;
     if (this.dareProp) {
       const o = this.objOfProp(this.dareProp)!;
-      if (this.flags.has(o.toy!)) { const h = [...this.redHits].reverse().find(x => x[1] === this.dareProp); this.dareOwn = !!h && h[4] === 1 && this.gt - this.guidedT > 2.5; this.storyDareLog.push([this.dareProp, +(this.dareT0 - this.airT0).toFixed(1), +(this.gt - this.dareT0).toFixed(1)]); this.dareProp = ''; this.dareDoneT = this.gt; return; }
+      // round K: a first show's first dare that nothing has met in DARE_SWAP s (THUNDER, on the orbit wall, is hard for a flipper-masher) hands over to the
+      // next red in the order (the centre HOOVES); the skipped one comes back after a story lands
+      if (this.firstShow && this.airStories === 0 && !this.flags.has(o.toy!) && this.gt - this.dareT0 > this.dareSwap && !this.dareSkip) { this.dareSkip = this.dareProp; this.dareProp = ''; this.dareDoneT = -99; return; }
+      if (this.flags.has(o.toy!)) { this.dareSkip = ''; const h = [...this.redHits].reverse().find(x => x[1] === this.dareProp); this.dareOwn = !!h && h[4] === 1 && this.gt - this.guidedT > 2.5; this.storyDareLog.push([this.dareProp, +(this.dareT0 - this.airT0).toFixed(1), +(this.gt - this.dareT0).toFixed(1)]); this.dareProp = ''; this.dareDoneT = this.gt; return; }
       if (c && !c.done && !c.st.pre && !c.st.demo && c.st.prop !== this.dareProp && !c.armed.includes(this.dareProp)) { c.armed.push(this.dareProp); void this.audio.load('audio/sfx/' + this.dareProp + '.mp3'); }
       if (Math.floor(this.gt * 4) % 2 === 0) this.flash.set('arrow:' + o.id, 1);
       return;
@@ -1548,7 +1553,8 @@ export class Game {
     // round K (u21: the lamp and judge bots almost never reached the storm in Episode 201, 0 of 24, while 202, which dares THUNDER first, got it 16 of 16):
     // THUNDER first in both episodes, then HOOVES, the rehearsal's own red last
     const RP = this.rehProp; const order = ['thunder', 'coconuts', 'cowbell'].filter(p => p !== RP).concat(RP);   // (round J: the rehearsal's own red last; Episode 202 rehearses the hooves)
-    const p = order.find(q => { const o = this.objOfProp(q); return !!o && !this.flags.has(o.toy!); }); if (!p) { this.dareOn = false; return; }
+    const open = (q: string) => { const o = this.objOfProp(q); return !!o && !this.flags.has(o.toy!); };
+    const p = order.find(q => q !== this.dareSkip && open(q)) ?? order.find(open); if (!p) { this.dareOn = false; return; }
     const o = this.objOfProp(p)!; this.dareProp = p; this.dareT0 = this.gt; this.dareN++;
     const what = this.redWhat(o);
     this.bn("DIRECTOR'S DARE: " + o.label + ' \u00b7 ' + (this.firstHelp ? 'FLIP THE BALL AT IT' : 'CATCH THE BALL, THEN FLIP IT AT IT') + ' TO PUT ' + what + ' ON THE AIR', 'info');

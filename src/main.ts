@@ -376,7 +376,7 @@ const softSharp = () => Math.max(softMin(), (Math.min(0.8, SOFT_PX / Math.max(1,
 let pr = q.has('pr') ? Number(q.get('pr')) : soft ? softMin() : Math.min(devicePixelRatio || 1, PR_MAX[tier]);   // (round 15: software GL starts on its floor; u9 judge measured 4.4 fps on a 4-core VM)
 const noAdapt = q.has('pr') || q.has('noadapt'); const jsT = { upd: 0, ren: 0, n: 0 };
 // software GL keeps a resolution floor (softFloor); past it the ladder cuts effects and draw rate instead
-const prFloor = () => soft ? Math.max(softMin(), Math.min(PR_MIN[tier], 0.75) - deep * 0.05) : PR_MIN[tier];
+const prFloor = () => soft ? Math.max(prSteps === 1 ? softSharp() : softMin(), Math.min(PR_MIN[tier], 0.75) - deep * 0.05) : PR_MIN[tier];
 // round J (real GPU, Mac mini 2014 Intel HD 5000: at 1920 the title's boot hitches, a few 100-400 ms frames while programs link and textures go up,
 // read as a slow machine and took mid to low; the same GPU played mid at 1366 at 59-60 fps): on a real GPU the ladder starts after a longer warm-up,
 // waits after each step for its own new programs, and reads the share of frames over 21 ms, not their mean, so a few long frames never step it down.
@@ -396,7 +396,7 @@ function goLite() { lite = true; liteWant = false; pr = soft ? Math.min(softPr()
 /** startShow: LITE before the first ball when the title drew under LITE_DPS pictures a second (it asks for one every 4th page frame:
  *  15 on a machine with room; a 4-vCPU cloud host that plays at 20 draws 8-9 there) */
 const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
-const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0, prSteps = 0;
+const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0, prSteps = 0, probeDps = -1;
 /** software GL's pixel ratio: the probe's (softMin) until the title's probe decides, then the sharp one (prSteps 1) or the low one (prSteps 2) */
 function softPr() { return prSteps === 0 ? softMin() : prSteps === 1 ? softSharp() : Math.min(softMin(), SOFT_PR_LOW * softArea()); }
 /** round F: the title's pixel-ratio probe (adapt) has had its 3 s of samples, so the held title (frame) never changes what the show is drawn at */
@@ -414,7 +414,7 @@ function adapt(dt: number) {
   if (state === 'title' && dps < 99 && !view.titleHold && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
   // round D: the probe that sets software GL's pixel ratio, on the title (never in a show): a title that draws under SOFT_PR_DPS pictures a second
   // after 3 s steps the picture to SOFT_PR_LOW once (a 4-vCPU cloud host: 22-25 at 0.507 -> about a fifth faster in play)
-  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3) { prStepped = true; prSteps = titleDps < SOFT_PR_DPS ? 2 : 1; pr = softPr(); view.setPixelRatio(pr); titleDps = -1; } }
+  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3) { probeDps = +titleDps.toFixed(1); prStepped = true; prSteps = titleDps < SOFT_PR_DPS ? 2 : 1; pr = softPr(); view.setPixelRatio(pr); titleDps = -1; } }
   // round C: the quality is fixed before play (the title's own frame rate, settleBeforePlay): in a show nothing steps the picture down or up, sharper
   // or softer, LITE included; only the half-rate trial (it draws every other frame, the picture is the same) may still run
   const locked = state === 'play'; void liteFor; void liteWant;
@@ -437,7 +437,7 @@ function adapt(dt: number) {
     // (round E: never while software GL is paced (SOFT_HZ): the pacing already leaves empty frames, and half rate on top capped the table at 20 pictures a second, title and play: tools/diag-e.mjs)
     else if (soft && SOFT_HZ >= 59 && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } // only below 30 draws a second: halving never costs drawn frames
   } else if (fastFor >= 5 && ups < 2 && !lite && !locked && safeStep() && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
-  if (TEST) (window as any).__perf = { avg, slowShare: +slowShare.toFixed(2), gpuSteps, pr, tier, half: halfRate, deep, lite, prStepped, prSteps, titleDps: +titleDps.toFixed(1) };
+  if (TEST) (window as any).__perf = { avg, slowShare: +slowShare.toFixed(2), gpuSteps, pr, tier, half: halfRate, deep, lite, prStepped, prSteps, probeDps, titleDps: +titleDps.toFixed(1) };
 }
 
 // ---------------- loop ----------------
