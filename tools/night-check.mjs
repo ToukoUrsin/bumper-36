@@ -31,7 +31,8 @@ const ok = (k, v, info) => { R.checks[k] = { pass: !!v, info }; console.log((v ?
   await page.goto(base + '?speed=4'); await page.waitForFunction(() => window.__ready, null, { timeout: 40000 }); await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForFunction(() => window.__ready, null, { timeout: 40000 }); await sleep(1000);
   const s0 = await page.evaluate(() => window.__b36.show);
   await page.keyboard.press('Space'); await sleep(500); await page.evaluate(() => { window.__b36.game.bot = true; window.__b36.game.skipRehearsal?.(); });
-  let saved = null; for (let i = 0; i < 90 && !saved; i++) { await sleep(1000); saved = await page.evaluate(() => localStorage.getItem('bumper36.resume')); }
+  // (the game never saves a bot's show: once on the air the bot lets go and the show is saved as after a cue)
+  let saved = null; for (let i = 0; i < 90 && !saved; i++) { await sleep(1000); saved = await page.evaluate(() => { const g = window.__b36.game; if (g.live && g.stepIdx > 0) { g.bot = false; g.sim.flippers.forEach(f => (f.pressed = false)); g.saveShow(g.stepIdx); } return localStorage.getItem('bumper36.resume'); }); }
   await page.evaluate(() => localStorage.setItem('bumper36.show', 'ep2')); await page.reload(); await page.waitForFunction(() => window.__ready, null, { timeout: 40000 }); await sleep(1500);
   const r1 = await page.evaluate(() => ({ show: window.__b36.show, resume: document.getElementById('tResume')?.textContent, ep: document.querySelector('#title .t-ep')?.textContent }));
   ok('reload opens the saved episode', s0 === 'ep1' && !!saved && r1.show === 'ep1' && /201/.test(r1.resume || ''), { s0, saved: !!saved, ...r1 });
