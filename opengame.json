@@ -31,6 +31,22 @@
    "min": 0,
    "max": 2000000,
    "format": "integer"
+  },
+  {
+   "key": "listeners-ep1-n2",
+   "label": "Listeners at sign-off: Episode 201, second night",
+   "order": "desc",
+   "min": 0,
+   "max": 2000000,
+   "format": "integer"
+  },
+  {
+   "key": "listeners-ep2-n2",
+   "label": "Listeners at sign-off: Episode 202, second night",
+   "order": "desc",
+   "min": 0,
+   "max": 2000000,
+   "format": "integer"
   }
  ],
  "build": {

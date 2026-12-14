@@ -60,6 +60,7 @@ const CREAM_CARD = '#f1e6c8';
 const NAMES_SECS = 10;
 /** software GL's cropped play canvas: the largest punch-in it allows (its margin each side is this share of the cabinet's width) */
 const CROP_PUNCH = 0.04;
+const WPROBE = TEST && typeof location !== 'undefined' && new URLSearchParams(location.search).has('warmprobe');   // (round I: tools/title-boot.mjs times each warm piece to the GPU's finish)
 const WARM = TEST && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('warm') : null;   // (test build: ?warm=sync links at boot on the main thread, the old way, for the A/B)
 const NOCROP = TEST && typeof location !== 'undefined' && new URLSearchParams(location.search).has('nocrop');   // (test build: ?nocrop, for A/B in tools/softprobe.mjs)
 const P = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
@@ -157,8 +158,11 @@ export class TableView {
   // hit-frame juice: a pool of additive light bursts, flash rising edges, the called target that was just hit
   private bursts: { sp: THREE.Sprite; age: number; dur: number; size: number; k: number }[] = []; private prevFlash = new Map<string, number>(); private prevCue: string | null = null; private shakeKick = 0;
 
-  constructor(canvas: HTMLCanvasElement, table: Table, props: PropInfo[], tier: Tier) {
+  /** round I (tools/title-prof.mjs: at boot on software GL the canvas was sized three times and the studio painted twice, ~1.1 s of setSize
+   *  waits in the title's first 3 s): init carries the pixel ratio and main.ts's layout, so the first resize is the final one */
+  constructor(canvas: HTMLCanvasElement, table: Table, props: PropInfo[], tier: Tier, init?: { pr: number; w: number; h: number; bgW: number; bgH: number; playBgH?: number }) {
     this.table = table; this.props = props; this.tier = tier;
+    if (init) { this.pr = init.pr; this.w = init.w; this.h = init.h; this.bgW = init.bgW; this.bgH = init.bgH; if (init.playBgH !== undefined) this.playBgH = init.playBgH; }
     // MSAA only on the high tier: on integrated GPUs it costs more than a sharper pixel ratio buys
     // the high tier keeps a transparent canvas over the painted studio (bloom glows into it); the other tiers draw the studio
     // into their own opaque canvas, so the compositor never blends a full-screen layer per frame (on software GL that blend
@@ -525,7 +529,7 @@ export class TableView {
     this.sheen.visible = tier !== 'low';
     // round G: on software GL the rain is the cheap one (one streak layer, no ripple, no sheeting fetch: tools/perf-sp.mjs, the storm's rain was a quarter of its picture)
     const rm = this.rain.material as THREE.ShaderMaterial; const softR = this.softGL() && !SOFTRAIN, low = tier === 'low' || softR; if (!!rm.defines?.LOW !== low || !!rm.defines?.SOFT !== softR) { rm.defines = { ...(low ? { LOW: 1 } : {}), ...(softR ? { SOFT: 1 } : {}) }; rm.needsUpdate = true; }
-    this.resize(this.w || innerWidth, this.h || innerHeight, this.bgW, this.bgH);
+    this.resize(this.w || innerWidth, this.h || innerHeight, this.bgW, this.bgH, this.playBgH >= 0 ? this.playBgH : undefined);
     this.compileAll();
   }
   /** low tier: textures drawn without anisotropy (wood grain, matcaps, halos) read one mip level instead of blending two:
@@ -563,16 +567,30 @@ export class TableView {
    *  1-pixel scissor so that wait happens now, not on the first bumper burst or toy arrival in play. */
   private drawOnce() { const r = this.renderer; if (this.tier === 'high') return; r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(this.scene, this.camera); r.setScissorTest(false); }
   /** one queued hidden piece linked (drawn once, invisible, into the 1-pixel scissor); a few a second, after the frame's draw */
+  /** round I (u20: the title on software GL drew 21-43 frames a second with a 358 ms worst frame; tools/title-boot.mjs: a 1.5-1.7 s frame at ~2.6 s
+   *  while the GPU linked the pieces the title had queued eight to a frame): with KHR_parallel_shader_compile the queue is linked one piece at a
+   *  time with compileAsync (the link runs off the frame; the next piece waits for it), without it one piece every WARM_GAP ms, a piece that
+   *  linked nothing new letting the next one go at once */
+  private warmBusy = false; private parallel: boolean | null = null;
   private warmStep(now: number, title = false) {
-    if (!this.warmQ.length || !this.warmUndo || now - this.warmAt < (title ? 40 : 150) || (TEST && (window as any).__noWarm)) return; this.warmAt = now;   // (tools/progprobe.mjs holds the queue)
-    // (round 19: at the title, cheap pieces go several to a frame, so the queue is done before a quick Space; one link in it
-    // can take 0.1-2 s on software GL, and under play's load the longest)
-    for (let n = 0; n < 8 && this.warmQ.length; n++) { this.warmOne(); if (!title || performance.now() - now > 24) break; }
+    if (!this.warmQ.length || !this.warmUndo || this.warmBusy || (TEST && (window as any).__noWarm)) return;   // (tools/progprobe.mjs holds the queue)
+    if (this.parallel === null) this.parallel = this.renderer.extensions.has('KHR_parallel_shader_compile') && WARM !== 'old';   // (has: no console warning where it is missing)
+    if (TEST) (window as any).__warmPar = this.parallel;
+    if (this.parallel) { if (now - this.warmAt < 30) return; this.warmAt = now; this.warmAsync(); return; }
+    if (now - this.warmAt < (title ? 250 : 150)) return; this.warmAt = now;
+    const p0 = this.renderer.info.programs?.length ?? 0; this.warmOne(); if ((this.renderer.info.programs?.length ?? 0) === p0) this.warmAt = 0;
+  }
+  private warmAsync() {
+    const o = this.warmQ.shift()!; if (o.visible || !o.parent) return;
+    const t0 = performance.now(), p0 = this.renderer.info.programs?.length ?? 0; let p: Promise<unknown> | null = null;
+    o.visible = true; const back = this.warmUndo!(o); try { p = this.renderer.compileAsync(o, this.camera, this.scene); } catch { p = null; } finally { back(); o.visible = false; }
+    const done = () => { this.warmBusy = false; if (TEST) { ((window as any).__warmT ||= []).push([Math.round(t0), Math.round(performance.now() - t0), 'async ' + (o.name || o.type), (this.renderer.info.programs?.length ?? 0) - p0]); if (!this.warmQ.length) (window as any).__sceneT.warmDone = Math.round(performance.now()); } };
+    if (!p) { done(); return; } this.warmBusy = true; p.then(done, done);
   }
   private warmOne() {
     const o = this.warmQ.shift()!; if (o.visible || !o.parent) return;   // (shown already: its first frame linked it)
     const t0 = performance.now(), p0 = this.renderer.info.programs?.length ?? 0;
-    o.visible = true; const back = this.warmUndo!(o); try { this.drawOnce(); } finally { back(); o.visible = false; }
+    o.visible = true; const back = this.warmUndo!(o); try { this.drawOnce(); if (WPROBE) this.renderer.getContext().finish(); } finally { back(); o.visible = false; }
     if (TEST) ((window as any).__warmT ||= []).push([Math.round(t0), Math.round(performance.now() - t0), o.name || o.type, (this.renderer.info.programs?.length ?? 0) - p0]);
     if (!this.warmQ.length && TEST) (window as any).__sceneT.warmDone = Math.round(performance.now());
   }
@@ -704,6 +722,9 @@ export class TableView {
       this.fit = fp; const mT = fp.ah * 0.018, mB = fp.ah * 0.022, fb = this.fitPx(0, 0.03, 0, this.tmpP).y, tt = this.fitPx(0, 1.112, 0.06, this.tmpV2).y; this.fit = fv;
       const zP = Math.min(fp.zPlay, Math.max(1, (fp.ah - mT - mB) / Math.max(1, fb + 6 - tt)));
       if (fp.zPlay > 1.01) { const cw = this.cropNeed(zP, fp); if (cw < fp.aw * 0.92) this.cropW = cw; }
+      // round I (tools/title-prof.mjs: the first crop, set by updateView on the first frame, reallocated the canvas while the title's programs
+      // were still linking: a 1-1.2 s frame): the canvas starts at the crop's size, centred; updateView then only slides it (CSS, no setSize)
+      if (this.cropW && !this.crop && zPlay > 1.01 && this.cropW < aw * 0.92) { const c0 = Math.max(ax, Math.min(ax + aw - this.cropW, Math.round(ax + aw / 2 - this.cropW / 2))); this.crop = [c0, c0 + this.cropW]; }
     }
     // the WebGL canvas covers only what can show the cabinet: the cabinet's box at the title, the whole area once zoomed
     // (pan and punch-ins move it); everything else is the painted studio, never cleared, shaded or composited per frame
