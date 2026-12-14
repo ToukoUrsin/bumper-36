@@ -199,7 +199,7 @@ function paperButtons() {
     if (fresh && ag) { ag.className = ''; ag.textContent = 'AGAIN: ' + SHOWS[showId].no + ' (A)'; row.prepend(b); row.append(t); } else row.append(b, t);
     // round I: once both first shows are played, the paper offers this episode's second night (N); after a second night AGAIN is that night again
     if (!fresh && (n2Open() || game?.firstShow) && !lastNight) { const nb = document.createElement('button'); nb.id = 'pNight'; nb.textContent = '\u263e SECOND NIGHT ' + SHOWS[showId].no + ' (N)'; nb.onclick = () => { if (paperClick()) startShow(undefined, true); }; row.insertBefore(nb, t); }
-    if (lastNight && ag) ag.textContent = '\u263e SECOND NIGHT AGAIN (SPACE)';
+    if (lastNight && ag) ag.textContent = '\u263e SECOND NIGHT AGAIN (' + (fresh ? 'A' : 'SPACE') + ')';   // (round K: while SPACE is the new episode, A plays the night again)
   }
 }
 /** round F: the episode the paper offers next, and whether it is still new this visit */
