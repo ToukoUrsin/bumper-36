@@ -77,10 +77,13 @@ try {
   // 5) round G (u18: teach the catch): nobody shoots the rehearsal cowbell: the rehearsal waits (no director's ring, no time cut), the ball is brought
   // to a flipper and the HOLD lamp shows; S still skips to the air
   await page.evaluate(() => { window.__b36.game.bot = false; });
-  await sleep(26000);
-  const rw = await page.evaluate(() => { const g = window.__b36.game, L = g.holdLamp(), el = document.getElementById('holdlamp'); return { live: g.live, rehearsal: g.rehearsal, directed: g.rehDirected, parks: g.rehParks, lamp: L, lampShown: !!el && el.style.display === 'block', lampText: el ? el.innerText.replace(/\s+/g, ' ') : '' }; });
+  // (round J2, u21: a stranger who never holds sat 45 s on a parked ball: now the HOLD lamp shows while it waits, then the director rings it himself)
+  await sleep(3500);
+  const rw0 = await page.evaluate(() => { const g = window.__b36.game, el = document.getElementById('holdlamp'); return { rehearsal: g.rehearsal, parks: g.rehParks, lampShown: !!el && el.style.display === 'block', lampText: el ? el.innerText.replace(/\s+/g, ' ') : '' }; });
   await page.screenshot({ path: OUT + '/hold-lamp.png' });
-  ok('rehearsalWaits', !rw.live && rw.rehearsal && !rw.directed && rw.parks > 0, rw);
+  await sleep(22500);
+  const rw = await page.evaluate(() => { const g = window.__b36.game, L = g.holdLamp(), el = document.getElementById('holdlamp'); return { live: g.live, rehearsal: g.rehearsal, directed: g.rehDirected, parks: g.rehParks, lamp: L, lampShown: !!el && el.style.display === 'block', lampText: el ? el.innerText.replace(/\s+/g, ' ') : '' }; });
+  ok('rehearsalNeverStalls', rw0.rehearsal && rw.directed && rw.live && rw.parks > 0, { before: rw0, after: rw });
   await page.keyboard.press('KeyS');
   const aired = await waitFor(page, () => window.__b36.game.live, 60000);
   await waitFor(page, () => { const g = window.__b36.game; return g.active && !g.active.done; }, 60000);
