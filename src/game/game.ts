@@ -363,7 +363,7 @@ const REH_CONE = 0.6, REH_SLOW_AT = 45, REH_SLOW = 0.5, REH_GAP = 3, REH_ROLL_SL
 const REH_LAMP = 0.05, MIN_SWING = 0.09, REH_SKIP_MISSES = 2;
 /** round J2 (u21: a tapping stranger sat 45 s with the ball parked under HOLD Z): a ball parked and never held for REH_PARK_SLOW s (all parks of the
  *  rehearsal shot added up) turns on the slow help (the lamp says FLIP, any flip of that flipper rings it); at REH_PARK_RING s the director rings it himself */
-const REH_PARK_SLOW = 4, REH_PARK_RING = 8;
+const REH_PARK_SLOW = 4, REH_PARK_RING = 8, REH_RING_AT = 20;   // (REH_RING_AT: wall s of the rehearsal shot after which the director rings it whatever the ball does)
 /** round H (u19: "the ordinary player sees 0-1 set pieces"): on the air in an episode's first show, while a dared red (or the lit SIREN) waits, the
  *  rehearsal's catch-and-flip stays on: a ball coming down over the flippers slows to AIR_SLOW under the HOLD lamp, a raised flipper parks it in the cradle,
  *  held AIR_HELD s and let go it rolls in bullet time under the FLIP lamp, and a flip then is carried to the red. A flail never holds AIR_HELD s. One near
@@ -1471,7 +1471,7 @@ export class Game {
     if (this.rehShotT0 < 0) this.rehShotT0 = this.gt; this.rehPlayT += dt;   // (round H: the slow help counts wall seconds of the rehearsal shot; the cue clock it read before stood still while a ball was parked or in bullet time)
     const rh = this.rehHold; if (rh && !rh.air && rh.phase === 'wait' && Math.hypot(rh.tx - rh.x, rh.ty - rh.y) <= 1e-4) this.parkWait += dt;
     if (this.earned && !this.rehSlowOn && this.parkWait >= REH_PARK_SLOW) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn('FLIP ' + (rh ? (rh.side ? '/' : 'Z') : 'NOW') + ': ANY FLIP NOW RINGS IT', 'info'); }
-    if (this.earned && !this.rehDirected && this.parkWait >= REH_PARK_RING && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); return; }
+    if (this.earned && !this.rehDirected && (this.parkWait >= REH_PARK_RING || this.rehPlayT >= REH_RING_AT) && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); return; }
     if (this.earned && !this.rehSlowOn && this.rehPlayT >= REH_SLOW_AT) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn('SLOW MOTION \u00b7 HOLD, LET GO, FLIP: ANY FLIP OF THE CAUGHT BALL RINGS IT', 'info'); }
     if (!this.earned && this.startGt >= 0 && this.showClock() >= this.rehDirect && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); }
   }
