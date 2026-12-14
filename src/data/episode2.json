@@ -34,19 +34,19 @@
    "k": "line",
    "id": "KRL1b",
    "who": "DIRECTOR",
-   "text": "Out West, kid, a wrong sound comes true. Ring the cowbell.",
+   "text": "Out West, kid, a wrong sound comes true. Give me the hooves.",
    "mute": true,
    "pre": true
   },
   {
    "k": "cue",
    "id": "KR00",
-   "prop": "cowbell",
-   "label": "THE WRONG ONE: SHOOT THE RED COWBELL",
+   "prop": "coconuts",
+   "label": "THE WRONG ONE: SHOOT THE RED HOOVES",
    "demo": {
-    "file": "G_cowbell_JIM",
+    "file": "G_coconuts_JIM",
     "who": "JIM",
-    "text": "Was that a cow? Somebody let the cow in again."
+    "text": "Is somebody ridin' a horse through here?"
    },
    "pre": true
   },
@@ -54,7 +54,7 @@
    "k": "line",
    "id": "KRL1t",
    "who": "DIRECTOR",
-   "text": "Thunder, hooves, the siren: they come true too.",
+   "text": "Thunder, the cowbell, the siren: they come true too.",
    "mute": true,
    "pre": true
   },
