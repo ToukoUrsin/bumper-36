@@ -43,7 +43,7 @@ export interface Step { k: string; id: string; who?: string; text?: string; file
   ride?: { label: string; tap?: string; loop?: string; until: string; drop?: { who: string; text: string } } }
 export interface Episode { id: string; title: string; aired: string; steps: Step[] }
 export interface CueView { prop: string; label: string; objLabel: string; pencil: boolean; rehearsal: boolean; hurry: boolean; toyHint: string[]; demo?: boolean }
-export interface Result { verdict?: 'weak' | 'shaky' | 'good'; own?: string[]; tease?: string; weak?: string; cleanReds?: number; listeners: number; ending: string; name?: string; came?: string[]; head?: string; sub?: string; date?: string; tier?: Tier; flags: string[]; clean: number; wrong: number; missed: number; story: number; bestCombo: number; endedEarly: boolean; endingsFound: string[]; adlibs: number; combos?: number; skill?: number; dare?: { text: string; short?: string; made: boolean }; twist?: { name: string; pts: number }; drains?: number; standby?: number; why?: string; how?: string; both?: number; finale?: { hits: number; steps: number; secs: number; toys: string[]; final?: boolean }; direct?: number; flail?: boolean; night2?: boolean; first?: boolean; reh?: string[] }
+export interface Result { verdict?: 'weak' | 'shaky' | 'good'; season?: string; own?: string[]; tease?: string; weak?: string; cleanReds?: number; listeners: number; ending: string; name?: string; came?: string[]; head?: string; sub?: string; date?: string; tier?: Tier; flags: string[]; clean: number; wrong: number; missed: number; story: number; bestCombo: number; endedEarly: boolean; endingsFound: string[]; adlibs: number; combos?: number; skill?: number; dare?: { text: string; short?: string; made: boolean }; twist?: { name: string; pts: number }; drains?: number; standby?: number; why?: string; how?: string; both?: number; finale?: { hits: number; steps: number; secs: number; toys: string[]; final?: boolean }; direct?: number; flail?: boolean; night2?: boolean; first?: boolean; reh?: string[] }
 /** the backglass across the top of the screen (look builder draws it; fields agreed in look-notes.md, round 8): what the story needs where the eyes are */
 export interface BoardView {
   show: { title: string; series: string; aired: string }; scene: string; onAir: boolean; rehearsal: boolean;
@@ -537,6 +537,8 @@ export function showAssets(ep: Episode, props: PropInfo[]): string[] {
   return [...new Set([...head, S('clop'), S('siren'), S('thunder'), S('cowbell'), ...gen(toyProps.filter(p => p in GENERIC)), ...tail, ...gen(Object.keys(GENERIC))])];
 }
 export function loadEndings(): string[] { try { return JSON.parse(localStorage.getItem(SHOW.lsKey) || '[]'); } catch { return []; } }
+/** round K: one episode's endings found (the title's season strip) */
+export function endingsOf(id: string): string[] { const t = SHOW_TEXT[id]; if (!t) return []; try { return JSON.parse(localStorage.getItem(t.lsKey) || '[]'); } catch { return []; } }
 
 interface ActiveCue { st: Step; t: number; T: number; objId: string | null; armed: string[]; res: (o: { outcome: 'hit' | 'wrong' | 'miss' | 'abort'; prop?: string; via?: string }) => void; done: boolean }
 interface Timer { at: number; fn: () => void }

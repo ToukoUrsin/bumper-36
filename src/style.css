@@ -920,3 +920,11 @@ html.quiet #redkey, html:has(#paper:not(.hidden), #pause:not(.hidden)) #redkey {
 
 /* round K: software GL in a show, with the table's canvas and both backdrops covering the room (TableView.studioCover): the room's canvas leaves the page */
 #room.covered > #studio { visibility: hidden !important; }
+
+/* round K: the season strip on the title: both episodes and the season's one next goal */
+#tSeason { margin: 9px auto 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 3px 12px; font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 13px; line-height: 1.3; color: #f6ead0; max-width: 40em; }
+#tSeason .sl { font-family: 'Limelight', serif; font-weight: 400; font-size: 12px; letter-spacing: .2em; color: #cdbd98; }
+#tSeason .se { opacity: .75; } #tSeason .se.cur { opacity: 1; } #tSeason .se b { color: #f0cc6e; }
+#tSeason .sg b { color: #ff9a7c; letter-spacing: .06em; }
+html.band:not(.portrait) #tSeason { margin-top: 6px; font-size: 12px; }
+@media (max-height: 600px) { #tSeason { display: none !important; } }

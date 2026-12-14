@@ -3,7 +3,7 @@ import './style.css';
 import { loadFonts } from './render/fonts.ts';
 import { buildTable } from './sim/table.ts';
 import { TableView, type Tier, type ViewState } from './render/scene.ts';
-import { Game, showAssets, selectShow, loadEndings, loadSaved, SKILL_BANDS, type Episode, type Result, type SavedShow } from './game/game.ts';
+import { Game, showAssets, selectShow, loadEndings, endingsOf, loadSaved, SKILL_BANDS, type Episode, type Result, type SavedShow } from './game/game.ts';
 import { AudioEngine } from './game/audio.ts';
 import { EP1_PROPS, EP2_PROPS, type PropInfo } from './game/props.ts';
 import EP1 from './data/episode1.json';
@@ -95,6 +95,15 @@ const n2Open = (id = showId) => lsJ<string[]>('bumper36.firsts', []).includes(id
 const n2Rec = (id = showId) => lsJ<{ best: number; won: boolean; plays: number } | null>('bumper36.n2.' + id, null);
 let nightMode = false, lastNight = false;
 const firstVisit = () => showsPlayed === 0 && !loadEndings().length;
+/** round K (depth a judge sees inside 10 minutes): the season's one next goal across both episodes: an episode whose first show is not played yet,
+ *  then a second night not won yet; null once both are (the endings' own NEXT takes over). wonNow: a second night just won (the paper is painted
+ *  before its record is written) */
+function seasonGoal(wonNow = ''): string | null {
+  const firsts = lsJ<string[]>('bumper36.firsts', []);
+  for (const id of SHOW_ORDER) if (!firsts.includes(id)) return 'EPISODE ' + SHOWS[id].no + '\u2019S FIRST SHOW';
+  for (const id of SHOW_ORDER) if (id !== wonNow && !n2Rec(id)?.won) return 'WIN ' + SHOWS[id].no + '\u2019S SECOND NIGHT';
+  return null;
+}
 function startShow(resume?: SavedShow, night = false) {
   if (state === 'play') return;
   settleBeforePlay();   // (look round 23: the picture is settled before the first ball)
@@ -152,7 +161,7 @@ let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5
 // round G (u18: a plunger press right after the show skipped the paper): a key still held down from play never acts on the paper; it must be let go and pressed again
 const keysDown = new Set<string>(); let paperHeld = new Set<string>();
 let prePapered = false;
-ui.prePaperCb = (r: Result) => { if (r.first) { const f = lsJ<string[]>('bumper36.firsts', []); if (!f.includes(showId)) lsSet('bumper36.firsts', [...f, showId]); } const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); paperButtons(); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true;
+ui.prePaperCb = (r: Result) => { if (r.first) { const f = lsJ<string[]>('bumper36.firsts', []); if (!f.includes(showId)) lsSet('bumper36.firsts', [...f, showId]); } r.season = seasonGoal(r.night2 && (r.tier === 'great' || r.tier === 'wild') ? showId : '') ?? undefined; const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); paperButtons(); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true;
   // round D (tools/paper-trace.mjs: the whole card rasterised in one 0.3 s task on software GL): the unseen card is painted a block a frame
   if (soft) { const card = document.getElementById('paperCard'); const kids = card ? Array.from(card.children) as HTMLElement[] : []; for (const k of kids) k.style.visibility = 'hidden'; let i = 0;
     const step = () => { if (i < kids.length && state !== 'title') { kids[i++].style.visibility = ''; requestAnimationFrame(step); } }; paperReveal = () => { for (const k of kids) k.style.visibility = ''; i = kids.length; }; requestAnimationFrame(step); } };
@@ -164,6 +173,7 @@ ui.endedCb = (r: Result) => {
   ui.boardLabel = 'EPISODE ' + SHOWS[showId].no + (r.night2 ? ' \u00b7 SECOND NIGHT' : ''); const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId + (r.night2 ? '-n2' : '') });
   if (r.first) { const f = lsJ<string[]>('bumper36.firsts', []); if (!f.includes(showId)) lsSet('bumper36.firsts', [...f, showId]); }
   if (r.night2) { const p = n2Rec(); lsSet('bumper36.n2.' + showId, { best: Math.max(p?.best || 0, r.listeners), won: !!p?.won || r.tier === 'great' || r.tier === 'wild', plays: (p?.plays || 0) + 1 }); }
+  r.season = seasonGoal() ?? undefined;
   if (prePapered) { ui.paperBoard(board); const pc = document.getElementById('paperCard'); if (pc && !soft) { pc.classList.remove('slam'); void pc.offsetWidth; pc.classList.add('slam'); } } else ui.paper(r, board);
   paperReveal?.(); paperReveal = null; prePapered = false; { const pe = document.getElementById('paper')!; pe.style.opacity = ''; pe.style.pointerEvents = ''; pe.classList.remove('hidden'); }
   platform.track('show_end', { listeners: r.listeners, ending: r.ending || 'clean', show: showId });
@@ -319,6 +329,15 @@ function showTitle() {
   document.getElementById('tNext')?.remove();
   if (tc) tc.innerHTML = '<span class="cl">THE ' + ENDING_ORDER.length + ' ENDINGS OF ' + s.no + ' · ' + found.length + ' FOUND</span><span class="cells">' + endingCells(found, nx ? ENDING_ORDER[nx.n - 1] : '') + '</span>' +
     '<span class="nx">' + (nx ? '<b>NEXT: ENDING ' + nx.n + '</b> ' + nx.text : '<b>ALL ' + ENDING_ORDER.length + ' FOUND</b> · the other episode has nine of its own') + '</span>';
+  // round K: the season strip: both episodes (first show played, endings found, second night won) and the season's one next goal, which then
+  // stands in for the endings' NEXT (one goal on the title)
+  const firsts = lsJ<string[]>('bumper36.firsts', []), anySeason = firsts.length > 0 || SHOW_ORDER.some(id => endingsOf(id).length > 0), sg = seasonGoal();
+  let ts = document.getElementById('tSeason'); if (!ts && tc) { ts = document.createElement('div'); ts.id = 'tSeason'; tc.before(ts); }
+  if (ts) { ts.style.display = anySeason ? '' : 'none';
+    ts.innerHTML = '<span class="sl">THE SEASON</span>' + SHOW_ORDER.map(id => { const f = endingsOf(id).filter(k => ENDING_ORDER.includes(k)).length, w = !!n2Rec(id)?.won, p = firsts.includes(id);
+      return '<span class="se' + (id === showId ? ' cur' : '') + '"><b>' + SHOWS[id].no + '</b> ' + (p ? '\u2713' : '\u25cb') + ' \u00b7 ' + f + '/' + ENDING_ORDER.length + (w ? ' \u00b7 \u263e WON' : '') + '</span>'; }).join('') +
+      (sg ? '<span class="sg"><b>NEXT:</b> ' + sg + '</span>' : ''); }
+  const nxe = tc?.querySelector(':scope > span.nx') as HTMLElement | null; if (nxe) nxe.style.display = anySeason && sg ? 'none' : '';
   const sc = document.getElementById('scene'); if (sc) sc.textContent = 'Uncle Sam\u2019s Forest Rangers \u00b7 ' + s.ep.title;
 }
 /** a fresh canvas and view: on a show switch, and when the view reports a blank frame or a context that stays lost */
@@ -419,7 +438,7 @@ function adapt(dt: number) {
   if (state === 'title' && dps < 99 && !view.titleHold && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
   // round D: the probe that sets software GL's pixel ratio, on the title (never in a show): a title that draws under SOFT_PR_DPS pictures a second
   // after 3 s steps the picture to SOFT_PR_LOW once (a 4-vCPU cloud host: 22-25 at 0.507 -> about a fifth faster in play)
-  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3) { probeDps = +titleDps.toFixed(1); prStepped = true; prSteps = titleDps >= SOFT_PR_DPS ? 1 : titleDps >= SOFT_PR_MID ? 3 : 2; pr = softPr(); view.setPixelRatio(pr); titleDps = -1; } }
+  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3) { probeDps = +titleDps.toFixed(1); prStepped = true; prSteps = titleDps >= SOFT_PR_DPS ? 1 : titleDps >= SOFT_PR_MID ? 3 : 2; pr = softPr(); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'probe' + prSteps, +pr.toFixed(3)]); view.setPixelRatio(pr); titleDps = -1; } }
   // round C: the quality is fixed before play (the title's own frame rate, settleBeforePlay): in a show nothing steps the picture down or up, sharper
   // or softer, LITE included; only the half-rate trial (it draws every other frame, the picture is the same) may still run
   const locked = state === 'play'; void liteFor; void liteWant;
@@ -724,6 +743,7 @@ function frame(now: number) {
   // the storm: HOLD_BURST s of pictures) and once every HOLD_TICK s (a lit red shows on the next one); the inserts' light show runs as DOM lamps over it (TableView.titleLamps)
   const hold = soft && onTitle && !ovOpen && game.attractMode && !q.has('livetitle') && now - titleSince > HOLD_AFTER * 1000 && probeDone();
   if (hold) { const vv = v as unknown as { cow?: { on?: boolean }; horse?: { on?: boolean } }; const hk = [vv.cow?.on, vv.horse?.on, v.storm > 0.01, view.placeKey, innerWidth, innerHeight].join('|');   /* (a lens move too: the lamps follow the picture's placement) */ if (hk !== holdKey) { holdKey = hk; holdBurst = now + HOLD_BURST * 1000; if (TEST) ((window as unknown as { __hold: string[] }).__hold ||= []).push(Math.round(now) + ' ' + hk); } }
+  if (TEST && hold !== view.titleHold) ((window as any).__marks ||= []).push([Math.round(performance.now()), hold ? 'hold' : 'unhold']);
   view.titleHold = hold; view.titleLamps(hold);
   const held = hold && now > holdBurst && now - holdPic < HOLD_TICK * 1000; if (hold && !held) holdPic = now;
   view.setRenderEvery(held ? 1e9 : ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
