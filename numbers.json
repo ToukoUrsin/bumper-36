@@ -14984,6 +14984,76 @@
   "renderer": "ANGLE (Intel Inc., Intel HD Graphics 5000 OpenGL Engine, OpenGL 4.1)",
   "chrome": "HeadlessChrome/150.0.7871.124",
   "date": "2026-12-14",
+  "v2-27": {
+   "1366x768": {
+    "tier": "mid",
+    "pixelRatio": 1,
+    "canvas": [
+     1366,
+     674
+    ],
+    "fps": {
+     "titleBoot4s": 50.3,
+     "title": 58.8,
+     "play": 59.9,
+     "cow": 59.8,
+     "storm": 58.8,
+     "fireMultiball": 59.3,
+     "allThreeOn": 59.7,
+     "curtainCall": 59,
+     "paperPage": 60
+    },
+    "p90ms": {
+     "title": 16.7,
+     "play": 16.7,
+     "curtainCall": 16.7
+    },
+    "maxMs": {
+     "titleBoot": 117,
+     "title": 33,
+     "play": 33
+    },
+    "curtainCallToys": [
+     "cow",
+     "storm",
+     "truck"
+    ]
+   },
+   "1920x1080": {
+    "tier": "mid",
+    "pixelRatio": 0.85,
+    "canvas": [
+     1632,
+     804
+    ],
+    "fps": {
+     "titleBoot4s": 36.6,
+     "title": 52.7,
+     "play": 57.6,
+     "cow": 54.5,
+     "storm": 50.4,
+     "fireMultiball": 52.9,
+     "allThreeOn": 55.5,
+     "curtainCall": 38.6,
+     "paperPage": 60
+    },
+    "p90ms": {
+     "title": 16.8,
+     "play": 16.7,
+     "curtainCall": 33.4
+    },
+    "maxMs": {
+     "titleBoot": 150,
+     "title": 133,
+     "play": 67
+    },
+    "curtainCallToys": [
+     "cow",
+     "storm",
+     "truck"
+    ]
+   }
+  },
   "v2-25": {
    "1366x768": {
     "tier": "mid",
