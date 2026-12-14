@@ -917,3 +917,6 @@ html.quiet #redkey, html:has(#paper:not(.hidden), #pause:not(.hidden)) #redkey {
 /* round I: the title's second night lamp */
 #tNight.on { color: #1a0d05; background: #ffd45e; border-color: #ffd45e; }
 #tNight:disabled { opacity: .55; cursor: default; }
+
+/* round K: software GL in a show, with the table's canvas and both backdrops covering the room (TableView.studioCover): the room's canvas leaves the page */
+#room.covered > #studio { visibility: hidden !important; }

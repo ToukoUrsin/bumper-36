@@ -1545,7 +1545,9 @@ export class Game {
       if (!this.setPieces && this.airStories === 1 && this.dareN === 0 && onAir < this.dareAt * 2) return; }
     // THUNDER first in one episode, HOOVES first in the other, the cowbell (the rehearsal's story) last
     // round 22: HOOVES first in both (the centre red: a judge bot put THUNDER, on the orbit wall, on the air in 4 of 12 Pine Cone shows inside 90 s, HOOVES in 11 of 12)
-    const RP = this.rehProp; const order = ['coconuts', 'thunder', 'cowbell'].filter(p => p !== RP).concat(RP);   // (round J: the rehearsal's own red last; Episode 202 rehearses the hooves)
+    // round K (u21: the lamp and judge bots almost never reached the storm in Episode 201, 0 of 24, while 202, which dares THUNDER first, got it 16 of 16):
+    // THUNDER first in both episodes, then HOOVES, the rehearsal's own red last
+    const RP = this.rehProp; const order = ['thunder', 'coconuts', 'cowbell'].filter(p => p !== RP).concat(RP);   // (round J: the rehearsal's own red last; Episode 202 rehearses the hooves)
     const p = order.find(q => { const o = this.objOfProp(q); return !!o && !this.flags.has(o.toy!); }); if (!p) { this.dareOn = false; return; }
     const o = this.objOfProp(p)!; this.dareProp = p; this.dareT0 = this.gt; this.dareN++;
     const what = this.redWhat(o);

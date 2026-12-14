@@ -68,7 +68,7 @@ function resize() {
   de.style.setProperty('--bgw', (portrait ? w : bw) + 'px'); de.style.setProperty('--bgh', bh + 'px');
   de.style.setProperty('--ts', (portrait ? Math.min(bh / 300, w / 420) : band ? Math.min(bhFull / 158, w / 1300) : Math.min(h / 900, bw / 330)).toFixed(3));
   // (round E: software GL's pixel ratio follows the window's area off the air, softArea)
-  if (soft && !q.has('pr') && !lite && state !== 'play') { const np = prStepped ? Math.min(softFloor(), SOFT_PR_LOW * softArea()) : softFloor(); if (Math.abs(np - pr) > 0.01) { pr = np; if (view) view.pr = pr; } }
+  if (soft && !q.has('pr') && !lite && state !== 'play') { const np = softPr(); if (Math.abs(np - pr) > 0.01) { pr = np; if (view) view.pr = pr; } }
   v.backglassW = bw; lastLay = { w, h, bgW: bw, bgH: bh, playBgH: band ? Math.round(bhFull * 0.6) : bh }; view?.resize(w, h, bw, bh, lastLay.playBgH);   // (look round 19: the play band's height, so Space resizes no canvas)
 }
 
@@ -365,11 +365,18 @@ let deep = 0;
 // number of table pixels as 1366x768 does (pr x sqrt(1366x768 / its area); never above 1366's). The labels and plates are drawn sharp
 // over the table at the screen's own resolution (TableView's label layer), so a lower ratio softens only the 3D
 const softArea = () => Math.min(1, Math.sqrt((1366 * 768) / Math.max(1, innerWidth * innerHeight)));
-const softFloor = () => (Math.max(0.5, Math.min(0.66, 540 / Math.max(1, innerWidth - 300))) - deep * 0.05) * softArea();
-let pr = q.has('pr') ? Number(q.get('pr')) : soft ? softFloor() : Math.min(devicePixelRatio || 1, PR_MAX[tier]);   // (round 15: software GL starts on its floor; u9 judge measured 4.4 fps on a 4-core VM)
+const softMin = () => (Math.max(0.5, Math.min(0.66, 540 / Math.max(1, innerWidth - 300))) - deep * 0.05) * softArea();
+// round K (u21 judges: "the playfield reads blurry, low-res, stair-stepped rails at 1366 under SwiftShader"): a machine that passes the title's probe
+// (SOFT_PR_DPS pictures a second at the old ratio, softMin) plays sharper, about SOFT_PX drawn pixels across the table's canvas at 1366 (pr 0.70, was
+// 0.507): the static layer (TableView.scDraw) holds nearly every pixel and is redrawn rarely, so the per-frame cost is its one quad and the live parts
+// (tools/perf-d.mjs pr A/B on 4 vCPU: play 38.8 at 0.75 vs 38.5 at 0.51 table pictures/s). The probe itself runs at the old ratio, so its threshold keeps
+// its calibration; a machine that fails it steps to SOFT_PR_LOW as before. Wider windows keep 1366's number of table pixels (softArea)
+const SOFT_PX = Number(q.get('softpx')) || 750;
+const softSharp = () => Math.max(softMin(), (Math.min(0.8, SOFT_PX / Math.max(1, Math.min(innerWidth, 1366) - 300)) - deep * 0.05) * softArea());
+let pr = q.has('pr') ? Number(q.get('pr')) : soft ? softMin() : Math.min(devicePixelRatio || 1, PR_MAX[tier]);   // (round 15: software GL starts on its floor; u9 judge measured 4.4 fps on a 4-core VM)
 const noAdapt = q.has('pr') || q.has('noadapt'); const jsT = { upd: 0, ren: 0, n: 0 };
 // software GL keeps a resolution floor (softFloor); past it the ladder cuts effects and draw rate instead
-const prFloor = () => soft ? Math.max(softFloor(), Math.min(PR_MIN[tier], 0.75) - deep * 0.05) : PR_MIN[tier];
+const prFloor = () => soft ? Math.max(softMin(), Math.min(PR_MIN[tier], 0.75) - deep * 0.05) : PR_MIN[tier];
 // round J (real GPU, Mac mini 2014 Intel HD 5000: at 1920 the title's boot hitches, a few 100-400 ms frames while programs link and textures go up,
 // read as a slow machine and took mid to low; the same GPU played mid at 1366 at 59-60 fps): on a real GPU the ladder starts after a longer warm-up,
 // waits after each step for its own new programs, and reads the share of frames over 21 ms, not their mean, so a few long frames never step it down.
@@ -385,11 +392,13 @@ let lite = false, liteFor = 0, liteD = -1, liteT = 0;
 let liteWant = false;
 const safeStep = () => state !== 'play' || !ballUp;
 // round C: LITE no longer drops the picture to pr 0.4 (u14 judges: a blur); it keeps the software floor and cuts the effects only
-function goLite() { lite = true; liteWant = false; pr = soft ? softFloor() : Math.max(0.5, pr); view.setPixelRatio(pr); view.setLite(true); ui.lite = true; }
+function goLite() { lite = true; liteWant = false; pr = soft ? Math.min(softPr(), softMin()) : Math.max(0.5, pr); view.setPixelRatio(pr); view.setLite(true); ui.lite = true; }
 /** startShow: LITE before the first ball when the title drew under LITE_DPS pictures a second (it asks for one every 4th page frame:
  *  15 on a machine with room; a 4-vCPU cloud host that plays at 20 draws 8-9 there) */
 const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
-const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0;
+const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0, prSteps = 0;
+/** software GL's pixel ratio: the probe's (softMin) until the title's probe decides, then the sharp one (prSteps 1) or the low one (prSteps 2) */
+function softPr() { return prSteps === 0 ? softMin() : prSteps === 1 ? softSharp() : Math.min(softMin(), SOFT_PR_LOW * softArea()); }
 /** round F: the title's pixel-ratio probe (adapt) has had its 3 s of samples, so the held title (frame) never changes what the show is drawn at */
 const probeDone = () => !soft || noAdapt || prStepped || titleSecs >= 3;
 function settleBeforePlay() { if (TEST) (window as any).__titleMs = titleDps; if (noAdapt || lite || !soft || titleDps < 0) return; if (titleDps < LITE_DPS) goLite(); }
@@ -405,7 +414,7 @@ function adapt(dt: number) {
   if (state === 'title' && dps < 99 && !view.titleHold && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
   // round D: the probe that sets software GL's pixel ratio, on the title (never in a show): a title that draws under SOFT_PR_DPS pictures a second
   // after 3 s steps the picture to SOFT_PR_LOW once (a 4-vCPU cloud host: 22-25 at 0.507 -> about a fifth faster in play)
-  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3 && titleDps < SOFT_PR_DPS) { prStepped = true; pr = Math.min(pr, SOFT_PR_LOW * softArea()); view.setPixelRatio(pr); titleDps = -1; } }
+  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3) { prStepped = true; prSteps = titleDps < SOFT_PR_DPS ? 2 : 1; pr = softPr(); view.setPixelRatio(pr); titleDps = -1; } }
   // round C: the quality is fixed before play (the title's own frame rate, settleBeforePlay): in a show nothing steps the picture down or up, sharper
   // or softer, LITE included; only the half-rate trial (it draws every other frame, the picture is the same) may still run
   const locked = state === 'play'; void liteFor; void liteWant;
@@ -428,7 +437,7 @@ function adapt(dt: number) {
     // (round E: never while software GL is paced (SOFT_HZ): the pacing already leaves empty frames, and half rate on top capped the table at 20 pictures a second, title and play: tools/diag-e.mjs)
     else if (soft && SOFT_HZ >= 59 && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } // only below 30 draws a second: halving never costs drawn frames
   } else if (fastFor >= 5 && ups < 2 && !lite && !locked && safeStep() && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
-  if (TEST) (window as any).__perf = { avg, slowShare: +slowShare.toFixed(2), gpuSteps, pr, tier, half: halfRate, deep, lite, prStepped, titleDps: +titleDps.toFixed(1) };
+  if (TEST) (window as any).__perf = { avg, slowShare: +slowShare.toFixed(2), gpuSteps, pr, tier, half: halfRate, deep, lite, prStepped, prSteps, titleDps: +titleDps.toFixed(1) };
 }
 
 // ---------------- loop ----------------

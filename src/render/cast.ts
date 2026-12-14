@@ -224,6 +224,8 @@ const CAST_PLAY_K = 1.3;
 export class Cast {
   private root: HTMLElement; private L: HTMLElement; private R: HTMLElement; private booth: HTMLElement; private sign: HTMLElement; private signSz = 0; private signSet = 0;
   private dio: Diorama;
+  /** round K: the x where the left backdrop ends and the right one starts, and their top (window px), while both stand beside the table (else null) */
+  cover: [number, number, number] | null = null;
   private figs: Fig[] = []; private bk: [HTMLCanvasElement, HTMLCanvasElement] | null = null; private bkLit = false; private H = 0; private dpr = 1; private key = ''; private stKey = ''; private startleT = -9; private reactT = -9; private lastWrong = -1; private lastChaos = ''; private shown = false;
   constructor(parent: HTMLElement) {
     const r = this.root = document.createElement('div'); r.id = 'cast'; r.setAttribute('aria-hidden', 'true');
@@ -336,7 +338,7 @@ export class Cast {
     const on = HL >= 130 && avail > 300; const showR = on && HR >= 130 && !attract;
     const key = [Math.round(w), Math.round(h), Math.round(top), Math.round(sideL), Math.round(sideR), Math.round(rightEdge), on ? 1 : 0, showR ? 1 : 0].join(',');
     if (key === this.key) return; this.key = key;
-    this.shown = on; this.root.style.display = on ? '' : 'none'; if (!on) return;
+    this.shown = on; this.root.style.display = on ? '' : 'none'; this.cover = on && showR ? [sideL + 2, rightEdge - 2, top] : null; if (!on) return;
     const Hp = Math.max(HL, showR ? HR : 0);
     // (round 19: the title paints the figures at about play's size, so Space repaints none of them; a repaint is a long frame)
     const Hb = attract ? Hp * CAST_PLAY_K : Hp; if (!this.H || Hb / this.H > 1.18 || Hb / this.H < 0.85) { const t0 = performance.now(); this.build(Hb); if ((window as any).__castB) (window as any).__castB.push([Math.round(t0), Math.round(Hb), Math.round(performance.now() - t0), attract ? 1 : 0]); }
