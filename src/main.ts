@@ -372,7 +372,10 @@ const softMin = () => (Math.max(0.5, Math.min(0.66, 540 / Math.max(1, innerWidth
 // (tools/perf-d.mjs pr A/B on 4 vCPU: play 38.8 at 0.75 vs 38.5 at 0.51 table pictures/s). The probe itself runs at the old ratio, so its threshold keeps
 // its calibration; a machine that fails it steps to SOFT_PR_LOW as before. Wider windows keep 1366's number of table pixels (softArea)
 const SOFT_PX = Number(q.get('softpx')) || 750;
-const softSharp = () => Math.max(softMin(), (Math.min(0.8, SOFT_PX / Math.max(1, Math.min(innerWidth, 1366) - 300)) - deep * 0.05) * softArea());
+// (wider than 1366 the page itself costs more per frame (tools/perf-d.mjs at 1920 on 4 vCPU, fixed pr: play page 55 at 0.31, 51 at 0.4, 39 at 0.5), so the
+// sharp ratio there is held to SOFT_WIDE_K of the old one: 1920 0.43, was 0.36)
+const SOFT_WIDE_K = 1.2;
+const softSharp = () => { const s = Math.max(softMin(), (Math.min(0.8, SOFT_PX / Math.max(1, Math.min(innerWidth, 1366) - 300)) - deep * 0.05) * softArea()); return innerWidth > 1400 ? Math.min(s, softMin() * SOFT_WIDE_K) : s; };
 let pr = q.has('pr') ? Number(q.get('pr')) : soft ? softMin() : Math.min(devicePixelRatio || 1, PR_MAX[tier]);   // (round 15: software GL starts on its floor; u9 judge measured 4.4 fps on a 4-core VM)
 const noAdapt = q.has('pr') || q.has('noadapt'); const jsT = { upd: 0, ren: 0, n: 0 };
 // software GL keeps a resolution floor (softFloor); past it the ladder cuts effects and draw rate instead
@@ -396,9 +399,11 @@ function goLite() { lite = true; liteWant = false; pr = soft ? Math.min(softPr()
 /** startShow: LITE before the first ball when the title drew under LITE_DPS pictures a second (it asks for one every 4th page frame:
  *  15 on a machine with room; a 4-vCPU cloud host that plays at 20 draws 8-9 there) */
 const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
-const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0, prSteps = 0, probeDps = -1;
-/** software GL's pixel ratio: the probe's (softMin) until the title's probe decides, then the sharp one (prSteps 1) or the low one (prSteps 2) */
-function softPr() { return prSteps === 0 ? softMin() : prSteps === 1 ? softSharp() : Math.min(softMin(), SOFT_PR_LOW * softArea()); }
+// (round K: a title between SOFT_PR_MID and SOFT_PR_DPS keeps the old ratio (prSteps 3): at 1920 the title's page costs more than play's, where the
+// studio canvas leaves the page, and 4-vCPU hosts read 28-31 there: they stepped to SOFT_PR_LOW on a coin toss)
+const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_MID = 24, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0, prSteps = 0, probeDps = -1;
+/** software GL's pixel ratio: the probe's (softMin) until the title's probe decides, then the sharp one (prSteps 1), the old one (3) or the low one (2) */
+function softPr() { return prSteps === 0 || prSteps === 3 ? softMin() : prSteps === 1 ? softSharp() : Math.min(softMin(), SOFT_PR_LOW * softArea()); }
 /** round F: the title's pixel-ratio probe (adapt) has had its 3 s of samples, so the held title (frame) never changes what the show is drawn at */
 const probeDone = () => !soft || noAdapt || prStepped || titleSecs >= 3;
 function settleBeforePlay() { if (TEST) (window as any).__titleMs = titleDps; if (noAdapt || lite || !soft || titleDps < 0) return; if (titleDps < LITE_DPS) goLite(); }
@@ -414,7 +419,7 @@ function adapt(dt: number) {
   if (state === 'title' && dps < 99 && !view.titleHold && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
   // round D: the probe that sets software GL's pixel ratio, on the title (never in a show): a title that draws under SOFT_PR_DPS pictures a second
   // after 3 s steps the picture to SOFT_PR_LOW once (a 4-vCPU cloud host: 22-25 at 0.507 -> about a fifth faster in play)
-  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3) { probeDps = +titleDps.toFixed(1); prStepped = true; prSteps = titleDps < SOFT_PR_DPS ? 2 : 1; pr = softPr(); view.setPixelRatio(pr); titleDps = -1; } }
+  if (state === 'title' && soft && !q.has('pr') && !prStepped && titleDps >= 0) { titleSecs += 0.5; if (titleSecs >= 3) { probeDps = +titleDps.toFixed(1); prStepped = true; prSteps = titleDps >= SOFT_PR_DPS ? 1 : titleDps >= SOFT_PR_MID ? 3 : 2; pr = softPr(); view.setPixelRatio(pr); titleDps = -1; } }
   // round C: the quality is fixed before play (the title's own frame rate, settleBeforePlay): in a show nothing steps the picture down or up, sharper
   // or softer, LITE included; only the half-rate trial (it draws every other frame, the picture is the same) may still run
   const locked = state === 'play'; void liteFor; void liteWant;
