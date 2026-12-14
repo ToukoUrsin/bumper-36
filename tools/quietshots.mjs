@@ -65,6 +65,9 @@ for (const [w, h] of PARTS.split(',').map(s => s.split('x').map(Number))) {
   if (main) {
     // to the close: the station cuts to the closing, the gold run, then the director's final shot and the closing line
     await page.evaluate(() => window.__b36.game.signOffEarly());
+    // round K: the sign-off card ("...AND ONE COW." with the announcer's figure)
+    S.signoff = await page.waitForFunction(() => { const c = document.querySelector('#signcard.on'); return c ? c.textContent : false; }, null, { timeout: 45000 }).then(h => h.jsonValue()).catch(() => null);
+    if (S.signoff) { await sleep(700); await page.screenshot({ path: OUT + '/signoff-' + tag + '.png' }); }
     const fs0 = await page.waitForFunction(() => window.__b36.game.finalOn && window.__b36.game.finale?.lit, null, { timeout: 90000 }).then(() => true).catch(() => false);
     if (fs0) { await sleep(900); await page.screenshot({ path: OUT + '/final-' + tag + '.png' }); await sample(page, 'final', 2); }
     const out = await page.waitForFunction(() => window.__b36.game.finale?.phase === 'out', null, { timeout: 30000 }).then(() => true).catch(() => false);
