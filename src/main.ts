@@ -43,7 +43,8 @@ const ui = new UI();
 // two shows on one table: Episode 201 (May 29, 1936) and Episode 202 (June 5, 1936); the title screen picks, the choice is remembered
 const SHOWS: Record<string, { ep: Episode; props: PropInfo[]; no: number }> = { ep1: { ep: EP1 as unknown as Episode, props: EP1_PROPS, no: 201 }, ep2: { ep: EP2 as unknown as Episode, props: EP2_PROPS, no: 202 } };
 const SHOW_ORDER = ['ep1', 'ep2'];
-let showId = (() => { const s = q.get('show') || (() => { try { return localStorage.getItem('bumper36.show'); } catch { return null; } })(); return s && SHOWS[s] ? s : 'ep1'; })();   // round 22 (u12): a first visit opens on Episode 201, At the Pine Cone Station
+// round I (u20: "a reload mid-show: RESUME switched the episode"): a show saved mid-air opens the title on its own episode, so RESUME never switches
+let showId = (() => { const sv = q.get('show') ? null : loadSaved(); if (sv && SHOWS[sv.show]) return sv.show; const s = q.get('show') || (() => { try { return localStorage.getItem('bumper36.show'); } catch { return null; } })(); return s && SHOWS[s] ? s : 'ep1'; })();   // round 22 (u12): a first visit opens on Episode 201, At the Pine Cone Station
 let ep = SHOWS[showId].ep; let props = SHOWS[showId].props; selectShow(ep.id);
 // round C (u14: about 1 s after load the title said The Lost Mine over black, then flipped to Pine Cone Station): the title card and the band name tonight's episode from the first paint
 { const s = SHOWS[showId], te = document.querySelector('#title .t-ep'), sc = document.getElementById('scene'); if (te) te.innerHTML = 'Tonight: <b>Uncle Sam\u2019s Forest Rangers &mdash; ' + s.ep.title + '</b><br><span style="font-weight:400;opacity:.8">Episode ' + s.no + ', first aired ' + s.ep.aired + '</span>'; if (sc) sc.textContent = 'Uncle Sam\u2019s Forest Rangers \u00b7 ' + s.ep.title; }
@@ -83,8 +84,16 @@ function resumeShow() {
   startShow(s);
 }
 let showsPlayed = 0; const epPlayed = new Set<string>();
+/** round I (u20: "a reason to play past two 3-minute shows"): an episode's SECOND NIGHT (Game.night2) opens once its first show has reached the paper
+ *  (any visit: bumper36.firsts); the title's N (or its button) picks it, the paper offers it once both first shows are played. Its own record
+ *  (bumper36.n2.<show>: best listeners, won = an ending reached on the wet table) and its own leaderboard (listeners-<show>-n2) */
+const lsJ = <T,>(k: string, d: T): T => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch { return d; } };
+const lsSet = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+const n2Open = (id = showId) => lsJ<string[]>('bumper36.firsts', []).includes(id);
+const n2Rec = (id = showId) => lsJ<{ best: number; won: boolean; plays: number } | null>('bumper36.n2.' + id, null);
+let nightMode = false, lastNight = false;
 const firstVisit = () => showsPlayed === 0 && !loadEndings().length;
-function startShow(resume?: SavedShow) {
+function startShow(resume?: SavedShow, night = false) {
   if (state === 'play') return;
   settleBeforePlay();   // (look round 23: the picture is settled before the first ball)
   audio.stopAll();   // round D: nothing the title queued plays on into the show
@@ -99,18 +108,22 @@ function startShow(resume?: SavedShow) {
   // round 24: the hero moment's hook for the view (look): every story that lands, with its red's table position (Game.onStoryLanded, Game.slowFor)
   game.onStoryLanded = e => { window.dispatchEvent(new CustomEvent('b36:storyLanded', { detail: e })); const k = e.toy === 'fire' ? 'truck' : e.toy; if (k === 'cow' || k === 'horse' || k === 'truck' || k === 'storm') view.castAct(k); };
   game.onFinalShot = e => { if (e.hit) view.hero(e.x, e.y); };
+  // round I (u20): a CLEAN SHOT (the player's own aimed flip, no help) gets the hero moment on its red as well as its 10,000
+  const sl0 = game.onStoryLanded; game.onStoryLanded = e => { sl0?.(e); if (e.clean && e.onAir) view.hero(e.x, e.y); };
   game.everyLine = resume ? resume.everyLine : everyLine;
   // the rehearsal plays only in a session's first show (AGAIN and the other episode go straight to air);
   // each episode's first show of the session gets the newcomer's help (longer cue windows, longer saves, five drains), so the endings mean the same whichever episode is played first
   // round 20: a resumed show is the show it was (a first show keeps its first-show help and words)
-  game.firstShow = resume ? !!resume.first : !epPlayed.has(showId); if (showsPlayed > 0) game.skipReh = true; showsPlayed++; epPlayed.add(showId);
+  const n2 = resume ? !!resume.n2 : night && n2Open(); game.night2 = n2; lastNight = n2;
+  game.firstShow = n2 ? false : resume ? !!resume.first : !epPlayed.has(showId); if (showsPlayed > 0 || n2) game.skipReh = true; showsPlayed++; epPlayed.add(showId);
+  document.body.classList.toggle('night2', n2);
   // round 13 (one rule on the first play): the first show of a visit hides the skill-shot words under the launch prompt; body.first-show lets the stylesheet hide the rest
   document.body.classList.toggle('first-show', game.firstShow);
   const li = document.querySelector('#launch i') as HTMLElement | null; if (li) li.style.display = game.firstShow ? 'none' : '';
   if (resume) game.resume(resume); else game.start(); state = 'play'; setPaused(false); resize(); view.qLock = true;
   // say which cut is playing, so a player who picked EVERY LINE on the title sees it took
   if (game.everyLine) ui.event('EVERY LINE', 'The whole 1936 script tonight: about ' + (ep.id === 'ep1' ? 9 : 7) + ' minutes on the air', 'info');
-  platform.track('show_start', { tier, show: showId, cut: game.everyLine ? 'every' : 'director', resume: resume ? 1 : 0 });
+  platform.track('show_start', { tier, show: showId, cut: game.everyLine ? 'every' : 'director', resume: resume ? 1 : 0, night: game.night2 ? 2 : 1 });
 }
 // round E (u16: calls readable with the sound off): as a sound is called its icon flashes large at the table's centre for 0.6 s (no words);
 // the table's lane of light (TableView.updateBeam) then runs from the flippers to the called target while the cue is open
@@ -137,7 +150,7 @@ let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5
 // round G (u18: a plunger press right after the show skipped the paper): a key still held down from play never acts on the paper; it must be let go and pressed again
 const keysDown = new Set<string>(); let paperHeld = new Set<string>();
 let prePapered = false;
-ui.prePaperCb = (r: Result) => { const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); paperButtons(); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true;
+ui.prePaperCb = (r: Result) => { if (r.first) { const f = lsJ<string[]>('bumper36.firsts', []); if (!f.includes(showId)) lsSet('bumper36.firsts', [...f, showId]); } const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); paperButtons(); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true;
   // round D (tools/paper-trace.mjs: the whole card rasterised in one 0.3 s task on software GL): the unseen card is painted a block a frame
   if (soft) { const card = document.getElementById('paperCard'); const kids = card ? Array.from(card.children) as HTMLElement[] : []; for (const k of kids) k.style.visibility = 'hidden'; let i = 0;
     const step = () => { if (i < kids.length && state !== 'title') { kids[i++].style.visibility = ''; requestAnimationFrame(step); } }; paperReveal = () => { for (const k of kids) k.style.visibility = ''; i = kids.length; }; requestAnimationFrame(step); } };
@@ -146,11 +159,13 @@ ui.endedCb = (r: Result) => {
   state = 'paper'; paperAt = performance.now(); paperArmed = false; paperHeld = new Set(keysDown);
   // round C: the studio's finale glow goes out under the paper (the ON AIR blaze flickered behind it every frame)
   document.querySelectorAll('.blaze').forEach(e => e.classList.remove('blaze')); document.getElementById('room')?.classList.remove('fin');
-  ui.boardLabel = 'EPISODE ' + SHOWS[showId].no; const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId });
+  ui.boardLabel = 'EPISODE ' + SHOWS[showId].no + (r.night2 ? ' \u00b7 SECOND NIGHT' : ''); const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId + (r.night2 ? '-n2' : '') });
+  if (r.first) { const f = lsJ<string[]>('bumper36.firsts', []); if (!f.includes(showId)) lsSet('bumper36.firsts', [...f, showId]); }
+  if (r.night2) { const p = n2Rec(); lsSet('bumper36.n2.' + showId, { best: Math.max(p?.best || 0, r.listeners), won: !!p?.won || r.tier === 'great' || r.tier === 'wild', plays: (p?.plays || 0) + 1 }); }
   if (prePapered) { ui.paperBoard(board); const pc = document.getElementById('paperCard'); if (pc && !soft) { pc.classList.remove('slam'); void pc.offsetWidth; pc.classList.add('slam'); } } else ui.paper(r, board);
   paperReveal?.(); paperReveal = null; prePapered = false; { const pe = document.getElementById('paper')!; pe.style.opacity = ''; pe.style.pointerEvents = ''; pe.classList.remove('hidden'); }
   platform.track('show_end', { listeners: r.listeners, ending: r.ending || 'clean', show: showId });
-  const ag = document.getElementById('again') as HTMLButtonElement; ag.onclick = () => { if (paperClick()) startShow(); };
+  const ag = document.getElementById('again') as HTMLButtonElement; ag.onclick = () => { if (paperClick()) startShow(undefined, lastNight); };
   // AGAIN wakes after the 2 s lock, dimmed until then so the wait reads as deliberate
   ag.style.opacity = '0.45'; setTimeout(() => { ag.style.opacity = ''; }, 2000);   // (Enter works after 2 s; a click after 5 s)
   document.getElementById('pCred')!.onclick = () => openOverlay('credits');
@@ -170,6 +185,9 @@ function paperButtons() {
     b.onclick = () => { if (paperClick()) playOther(); };
     const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperClick()) toTitle(); };
     if (fresh && ag) { ag.className = ''; ag.textContent = 'AGAIN: ' + SHOWS[showId].no + ' (A)'; row.prepend(b); row.append(t); } else row.append(b, t);
+    // round I: once both first shows are played, the paper offers this episode's second night (N); after a second night AGAIN is that night again
+    if (!fresh && (n2Open() || game?.firstShow) && !lastNight) { const nb = document.createElement('button'); nb.id = 'pNight'; nb.textContent = '\u263e SECOND NIGHT ' + SHOWS[showId].no + ' (N)'; nb.onclick = () => { if (paperClick()) startShow(undefined, true); }; row.insertBefore(nb, t); }
+    if (lastNight && ag) ag.textContent = '\u263e SECOND NIGHT AGAIN (SPACE)';
   }
 }
 /** round F: the episode the paper offers next, and whether it is still new this visit */
@@ -204,12 +222,12 @@ addEventListener('keydown', e => {
   if (LEFT.has(c) || RIGHT.has(c) || c === 'Space' || c === 'ArrowUp' || c === 'ArrowDown') e.preventDefault();
   if (e.repeat) return;
   if (c === 'Escape' && closeOverlays()) return;
-  if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); return; }
+  if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(undefined, nightMode); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); else if (c === 'KeyN' && n2Open()) { nightMode = !nightMode; showTitle(); } return; }
   if (state === 'paper') { if (c === 'Enter' || c === 'NumpadEnter') e.preventDefault();   /* (round H: never a focused button's own click as well) */
     if (wasDown || paperHeld.has(c)) return; if (paperLive()) paperArmed = true; if (!paperLive()) return;
     // round H: with CREDITS open over the paper, Space and Enter close it (as Esc does): never a new show behind a panel that does not say so
     if ((c === 'Enter' || c === 'NumpadEnter' || c === 'Space') && closeOverlays()) return;
-    if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (paperSpace === 'other') playOther(); else startShow(); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
+    if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (paperSpace === 'other') playOther(); else startShow(undefined, lastNight); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(undefined, lastNight); else if (c === 'KeyN' && document.getElementById('pNight')) startShow(undefined, true); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
   if (c === 'KeyP' || c === 'Escape') { setPaused(!paused); return; }
   if (c === 'KeyS' && game.skipRehearsal()) { ui.banner('STRAIGHT TO AIR', 'info'); return; }
   if (c === 'KeyN') { userMuted = !userMuted; audio.setMuted(userMuted); ui.banner(userMuted ? 'SOUND OFF' : 'SOUND ON', 'info'); return; }
@@ -252,10 +270,10 @@ function bindCanvas(c: HTMLCanvasElement) {
 }
 bindCanvas(canvas);
 // clicks are flippers, so only the GO button (or Space / Enter) starts the show; a stray click on the title does nothing
-document.getElementById('go')!.addEventListener('click', e => { e.stopPropagation(); if (state === 'title') startShow(); });
+document.getElementById('go')!.addEventListener('click', e => { e.stopPropagation(); if (state === 'title') startShow(undefined, nightMode); });
 // round E (u16): on a touch screen a tap anywhere on the title goes on the air (not on its buttons and links); a mouse still needs GO, Space or Enter
 titleTap(document.getElementById('title')!);
-function titleTap(el: HTMLElement) { el.addEventListener('pointerup', e => { if (e.pointerType !== 'touch' || state !== 'title') return; const t = e.target as HTMLElement; if (t.closest('button, a, .ov:not(#title)')) return; e.preventDefault(); startShow(); }); }
+function titleTap(el: HTMLElement) { el.addEventListener('pointerup', e => { if (e.pointerType !== 'touch' || state !== 'title') return; const t = e.target as HTMLElement; if (t.closest('button, a, .ov:not(#title)')) return; e.preventDefault(); startShow(undefined, nightMode); }); }
 
 // ---------------- show select (title screen) ----------------
 function showTitle() {
@@ -269,7 +287,14 @@ function showTitle() {
   if (row) {
     let cut = document.getElementById('tCut') as HTMLButtonElement | null;
     if (!cut) { cut = document.createElement('button'); cut.id = 'tCut'; row.append(' ', cut); cut.addEventListener('click', () => { everyLine = !everyLine; try { localStorage.setItem('bumper36.cut', everyLine ? 'every' : 'director'); } catch { /* private mode */ } showTitle(); }); }
-    cut.textContent = everyLine ? 'EVERY LINE \u00b7 9 MIN' : !epPlayed.has(showId) ? 'FIRST SHOW \u00b7 3 MIN' : 'DIRECTOR\u2019S CUT \u00b7 5 MIN';   // round 22 (u12): an episode's first show plays the short cut
+    if (nightMode && !n2Open()) nightMode = false;
+    cut.textContent = everyLine ? 'EVERY LINE \u00b7 9 MIN' : nightMode ? 'SECOND NIGHT \u00b7 5 MIN \u00b7 NO HELP' : !epPlayed.has(showId) ? 'FIRST SHOW \u00b7 3 MIN' : 'DIRECTOR\u2019S CUT \u00b7 5 MIN';
+    // round I: the second night's lamp: open once this episode's first show reached the paper; N or a click picks it, its record beside it
+    let nt = document.getElementById('tNight') as HTMLButtonElement | null; const anyFirst = lsJ<string[]>('bumper36.firsts', []).length > 0;
+    if (!nt && (n2Open() || anyFirst)) { nt = document.createElement('button'); nt.id = 'tNight'; row.append(' ', nt); nt.addEventListener('click', () => { if (!n2Open()) return; nightMode = !nightMode; showTitle(); }); }
+    if (nt) { const rec = n2Rec(); nt.classList.toggle('on', nightMode); nt.disabled = !n2Open();
+      nt.textContent = !n2Open() ? '\u263e SECOND NIGHT: PLAY ' + s.no + '\u2019S FIRST SHOW' : (nightMode ? '\u263e SECOND NIGHT ON (N)' : '\u263e SECOND NIGHT (N)') + (rec ? (rec.won ? ' \u00b7 WON' : '') + ' \u00b7 BEST ' + rec.best.toLocaleString('en-US') : '');
+      nt.title = 'The same episode on a wet, faster table: the storm stays all show and the director gives no help'; }   // round 22 (u12): an episode's first show plays the short cut
     cut.title = 'Switch between the tight cut and every line of the 1936 script';
     const sv = loadSaved(); let rb = document.getElementById('tResume') as HTMLButtonElement | null;
     if (sv && SHOWS[sv.show]) {
@@ -488,7 +513,7 @@ function apronRect(): ApronRect | null {
   const r = { x: tl.x + 4, y: top, w: br.x - tl.x - 8, h };
   // the line on the air gets one row above it, in the dead space under the flipper tips and the centre post (table y 0.096,
   // only a draining ball passes there); short of room the card steps down for it, never below a 30 px card
-  const dr = view.screenOf(0, 0.096, 0).y + 1, hL1 = Math.round(Math.max(13, Math.min(24, innerHeight * 0.02)) * 1.42);
+  const dr = view.screenOf(0, 0.096, 0).y + 1, hL1 = Math.round(Math.max(16, Math.min(26, innerHeight * 0.024)) * 1.42);   // (round I, u20: a size larger at 1366: 18 px type, was 15)
   // (round H: up to two lines tall where the card below keeps 65% of the height it has beside a one-line row, never under 30 px; between one and two lines' height it is one line in bigger type)
   const cardMin = Math.max(30, Math.round(Math.min(bot - Math.max(top, dr + 3 + hL1), 110) * 0.65)), hL = Math.max(hL1, Math.min(hL1 * 2, Math.round(bot - cardMin - 3 - dr)));
   let y = top - 3 - hL;
@@ -550,6 +575,17 @@ function placeLaunch() {
   }
   if (sk !== skipKey) { skipKey = sk; const s = skipEl.style; if (sk === 'off') s.display = 'none'; else { const [w, top] = sk.split(',').map(Number); Object.assign(s, { display: 'block', left: '10px', top: top + 'px', width: w + 'px', fontSize: Math.max(13, Math.min(20, w * 0.085)) + 'px' }); } }
 }
+/** round I (u20 readability): between balls (never while one is live) one short line over the flippers says what a red target does */
+let redEl: HTMLElement | null = null, redKey = '';
+function placeRedKey() {
+  const g = game; const on = state === 'play' && !paused && !!g && !!view && g.started && g.live && !g.over && !g.attractMode && !ballUp && !!g.sim.ballOnPlunger();
+  let k = 'off';
+  if (on) { const a = view.screenOf(0, 0.36, 0.02), e0 = view.screenOf(-0.15, 0.36, 0.02), e1 = view.screenOf(0.15, 0.36, 0.02); k = [Math.round(a.x), Math.round(a.y), Math.round(e1.x - e0.x)].join(','); }
+  if (k === redKey) return; redKey = k;
+  if (!redEl) { redEl = document.createElement('div'); redEl.id = 'redkey'; redEl.innerHTML = '<b>RED</b> = IT COMES TRUE ON AIR'; document.body.appendChild(redEl); }
+  if (k === 'off') { redEl.style.display = 'none'; return; }
+  const [x, y, w] = k.split(',').map(Number); Object.assign(redEl.style, { display: 'block', left: x + 'px', top: y + 'px', fontSize: Math.max(15, Math.min(26, w / 13)).toFixed(0) + 'px' });
+}
 /** round G (u18: teach the catch): the HOLD lamp over the flipper the ball came to (Game.holdLamp): HOLD + its key, then LET GO, then FLIP. Big in the
  *  rehearsal; round H: on the air (a first show, while the catch-and-flip assist is on) two thirds of that, with its key and no sub line */
 let holdEl: HTMLElement | null = null, hlKey = '-';
@@ -559,7 +595,7 @@ function placeHold() {
   placeSkip();
   if (!L) { if (hlKey !== 'off') { hlKey = 'off'; holdEl.style.display = 'none'; } return; }
   const reh = game.rehearsal && !game.live, a = view.screenOf(L.side ? 0.055 : -0.055, 0.215, 0.02), e0 = view.screenOf(-0.1, 0.2, 0.02), e1 = view.screenOf(0.1, 0.2, 0.02);
-  const big = Math.max(22, Math.min(46, (e1.x - e0.x) / 5)), fs = reh ? big : Math.max(18, big * 0.66);
+  const big = Math.max(26, Math.min(54, (e1.x - e0.x) / 4.3)), fs = reh ? big : Math.max(22, big * 0.8);   // (round I, u20: a size larger at 1366 on software GL; was 22-46 and 0.66 of it on the air)
   const k = [L.side, L.phase, reh ? 1 : 0, Math.round(a.x), Math.round(a.y), Math.round(fs)].join(',');
   if (k === hlKey) return; hlKey = k;
   const key = coarse ? (L.side ? 'RIGHT' : 'LEFT') : (L.side ? '/' : 'Z');
@@ -664,7 +700,7 @@ function frame(now: number) {
   const held = hold && now > holdBurst && now - holdPic < HOLD_TICK * 1000; if (hold && !held) holdPic = now;
   view.setRenderEvery(held ? 1e9 : ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
   view.render(v, paused ? 0 : dt);
-  placeBanner(); placeLaunch(); placeHold(); placeBandExtras(); placeClock(now);
+  placeBanner(); placeLaunch(); placeRedKey(); placeHold(); placeBandExtras(); placeClock(now);
   const c = performance.now(); jsT.upd += b - a; jsT.ren += c - b; jsT.n++;
   if (jsT.n >= 60) { if (TEST) (window as any).__js = { upd: +(jsT.upd / jsT.n).toFixed(2), ren: +(jsT.ren / jsT.n).toFixed(2) }; jsT.upd = jsT.ren = jsT.n = 0; }
   ui.tick(gdt); adapt(dt);

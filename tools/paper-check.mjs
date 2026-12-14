@@ -16,7 +16,7 @@ export function paperText(r) {
   ];
   if (r.finale?.steps) facts.push('gold run at the close ' + r.finale.hits + ' of ' + r.finale.steps);
   // round H: the final shot is not one of the cues (the cue count never includes it, and its line says so)
-  if (r.finale && r.finale.final != null) facts.push("the director's final shot " + (r.finale.final ? 'HIT' : 'MISSED') + ' · not one of the cues above');
+  if (r.finale && r.finale.final != null) facts.push("bonus at the sign-off: the director's final shot " + (r.finale.final ? 'HIT' : 'MISSED'));
   // round 12: the director's dare and the twist
   if (r.dare) facts.push("director's dare " + (r.dare.made ? 'MADE' : 'missed') + ' · ' + (r.dare.short || r.dare.text));
   if (r.twist) facts.push('twist ' + r.twist.name + ' · ' + (r.twist.pts ? '+' + r.twist.pts.toLocaleString('en-US') : 'not paid'));
@@ -29,7 +29,7 @@ export function fromLog(log, cueLog, labelOf) {
   let air = false, run = 0;
   for (const e of log) {
     if (e.k === 'onair') { air = e.on; continue; }
-    if (e.k === 'score') { L.listeners = e.lis; if (!air) continue; if (e.why && e.d) L.paid[e.why] = (L.paid[e.why] || 0) + e.d; if (/^DEAD AIR/.test(e.why)) L.drains++; if (/^STAND-BY BALL/.test(e.why)) { L.standby++; if (L.standby > 1) L.drains++; } continue; }
+    if (e.k === 'score') { L.listeners = e.lis; if (!air) continue; if (e.why && e.d) L.paid[e.why] = (L.paid[e.why] || 0) + e.d; if (/^(DEAD AIR|FIRST BALL: NO DEAD AIR)/.test(e.why)) L.drains++; if (/^STAND-BY BALL/.test(e.why)) { L.standby++; if (L.standby > 1) L.drains++; } continue; }
     if (!air) continue;
     if (e.k === 'tilt') { if (e.drain) L.drains++; continue; }
     if (e.k === 'event') {
