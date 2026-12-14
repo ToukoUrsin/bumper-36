@@ -361,6 +361,9 @@ const REH_CONE = 0.6, REH_SLOW_AT = 45, REH_SLOW = 0.5, REH_GAP = 3, REH_ROLL_SL
  *  no flip was ever in it). The roll keeps its bullet time until the flip or until the ball leaves the flipper. MIN_SWING: a flipper key let go sooner swings
  *  that long anyway (a key tapped inside one frame used to never flip). REH_SKIP_MISSES: the S SKIP lamp lights after that many failed tries */
 const REH_LAMP = 0.05, MIN_SWING = 0.09, REH_SKIP_MISSES = 2;
+/** round J2 (u21: a tapping stranger sat 45 s with the ball parked under HOLD Z): a ball parked and never held for REH_PARK_SLOW s (all parks of the
+ *  rehearsal shot added up) turns on the slow help (the lamp says FLIP, any flip of that flipper rings it); at REH_PARK_RING s the director rings it himself */
+const REH_PARK_SLOW = 4, REH_PARK_RING = 8, REH_RING_AT = 20;   // (REH_RING_AT: wall s of the rehearsal shot after which the director rings it whatever the ball does)
 /** round H (u19: "the ordinary player sees 0-1 set pieces"): on the air in an episode's first show, while a dared red (or the lit SIREN) waits, the
  *  rehearsal's catch-and-flip stays on: a ball coming down over the flippers slows to AIR_SLOW under the HOLD lamp, a raised flipper parks it in the cradle,
  *  held AIR_HELD s and let go it rolls in bullet time under the FLIP lamp, and a flip then is carried to the red. A flail never holds AIR_HELD s. One near
@@ -400,6 +403,7 @@ const CLEAN_RED = 10000;   // round I (u20: "an unaided aimed shot must pay clea
 /** round I: the dare's ring after the first story on the air (m; DARE_ZONE before): the carry and the wide ring help the first payoff only */
 const DARE_ZONE_LATE = 0.075;   // round J: 0.075 (was 0.06; sweep 12 first shows a bot/ep: aim 3.17/2.75 -> 3.0/3.08, flail 0.92/0.25 -> 0.75/0.17, lamp 2.0/2.75 -> 2.25/2.92; 0.09 lowered aim)
 /** round 22: the radius (m) of the dared red's target ring on a first show's first ball (the red's face is 0.03 m wide) */
+const FREE_DARE_ZONE = 0.09;   // round J2: the first show's free dare ring (any flipper shot, once)
 const DARE_ZONE = 0.13;   // round 23: 0.13 (was 0.07): tools/dare-sweep.mjs, 24 first shows per bot and episode (judge 39/48 own in 90 s, was 36/48; flail 29/48, was 26/48)
 /** round 23: how far (m) the ring's centre sits in front of the dared red, toward the flippers (Game.ringPos) */
 const DARE_SHIFT = 0.03;
@@ -994,7 +998,7 @@ export class Game {
     // round G: the roll's bullet time (rollK), and the rehearsal's slow table after REH_SLOW_AT s of play (rehSlowK)
     if (this.rehRolling() && this.rollNear()) this.slowT = Math.max(this.slowT, 0.1);   // (round H: the roll keeps its bullet time while the ball is on the flipper, unflipped)
     const simK = (this.slowT > 0 ? this.rollK : 1) * this.rehSlowK() * this.airSlowK(); this.curSimK = simK; this.acc += dt * simK; this.slowT = Math.max(0, this.slowT - dt); let n = 0;
-    while (this.acc >= DT && n < 96) { if (this.bot && (n & 3) === 0) this.botTick(DT * 4); this.sim.step(DT); if (this.flipPend[0] >= 0 || this.flipPend[1] >= 0) this.flipPendTick(); if (this.guidePend) this.guidePendTick(); if (this.firstShow) { this.magnetTick(); if (this.dareProp && (n & 3) === 0) this.dareZoneTick(); this.forgiveZoneTick(); this.setZoneTick(); } if (this.rehShot()) { this.rehCatchTick(); if (this.earned) this.rehHoldTick(); } else if (this.earned && this.firstShow && this.live && !this.closing) { this.rehCatchTick(); if (this.rehHold || this.airAssistOn()) this.rehHoldTick(); if (this.airPend) this.airPendTick(); if ((n & 3) === 0) this.nearMissTick(); } this.acc -= DT; n++; }
+    while (this.acc >= DT && n < 96) { if (this.bot && (n & 3) === 0) this.botTick(DT * 4); this.sim.step(DT); if (this.flipPend[0] >= 0 || this.flipPend[1] >= 0) this.flipPendTick(); if (this.guidePend) this.guidePendTick(); if (this.firstShow) { this.magnetTick(); if (this.dareProp && (n & 3) === 0) { this.dareZoneTick(); this.freeDareTick(); } this.forgiveZoneTick(); this.setZoneTick(); } if (this.rehShot()) { this.rehCatchTick(); if (this.earned) this.rehHoldTick(); } else if (this.earned && this.firstShow && this.live && !this.closing) { this.rehCatchTick(); if (this.rehHold || this.airAssistOn()) this.rehHoldTick(); if (this.airPend) this.airPendTick(); if ((n & 3) === 0) this.nearMissTick(); } this.acc -= DT; n++; }
     if (n >= 96) this.acc = 0;
     for (let i = 0; i < 2; i++) if (this.relPend[i] >= 0 && this.gt >= this.relPend[i]) { this.relPend[i] = -1; this.flipper(i, false, true); }
     for (const e of this.sim.drainEvents()) this.onEvent(e);
@@ -1270,7 +1274,7 @@ export class Game {
       return q.live ? { id, tS: r[2], s: [q.x, q.y, q.vx, q.vy] as [number, number, number, number] } : null; } catch { return null; }
   }
   /** round H: the rehearsal's own clock (wall s while its bell waits), failed tries (a hold let go too soon, a ball back without the bell), when S SKIP lit */
-  rehPlayT = 0; rehShotT0 = -1; rehMisses = 0; rehTaps = 0; rehSkipAt = -1; private relPend = [-1, -1];
+  parkWait = 0; rehPlayT = 0; rehShotT0 = -1; rehMisses = 0; rehTaps = 0; rehSkipAt = -1; private relPend = [-1, -1];
   /** round H: the air assist's counts (tools): balls parked, let go too soon, flips carried to the red, near misses counted */
   airSendLog: [number, string, number][] = []; curSimK = 1; airParks = 0; airDrops = 0; airSends = 0; nearMisses = 0; private nearUsed = false; private nearSimT = -99; private airSendSimT = -99; private nearShot = -99; private nearBest = 9;
   private airPend: { b: { id: number; live: boolean; x: number; y: number; vx: number; vy: number }; id: string; until: number } | null = null;
@@ -1465,6 +1469,9 @@ export class Game {
       if (this.gt - this.rehCaughtT > 4) { this.rehCatches++; if (!this.bot && this.gt - this.rehHintT > 5) { this.rehHintT = this.gt; this.bn('CAUGHT \u00b7 LET GO, THEN FLIP IT AT THE RED ' + this.rehLabel(), 'info'); } } this.rehCaughtT = this.gt; }
     else this.rehPulseT = 0;
     if (this.rehShotT0 < 0) this.rehShotT0 = this.gt; this.rehPlayT += dt;   // (round H: the slow help counts wall seconds of the rehearsal shot; the cue clock it read before stood still while a ball was parked or in bullet time)
+    const rh = this.rehHold; if (rh && !rh.air && rh.phase === 'wait' && Math.hypot(rh.tx - rh.x, rh.ty - rh.y) <= 1e-4) this.parkWait += dt;
+    if (this.earned && !this.rehSlowOn && this.parkWait >= REH_PARK_SLOW) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn('FLIP ' + (rh ? (rh.side ? '/' : 'Z') : 'NOW') + ': ANY FLIP NOW RINGS IT', 'info'); }
+    if (this.earned && !this.rehDirected && (this.parkWait >= REH_PARK_RING || this.rehPlayT >= REH_RING_AT) && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); return; }
     if (this.earned && !this.rehSlowOn && this.rehPlayT >= REH_SLOW_AT) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn('SLOW MOTION \u00b7 HOLD, LET GO, FLIP: ANY FLIP OF THE CAUGHT BALL RINGS IT', 'info'); }
     if (!this.earned && this.startGt >= 0 && this.showClock() >= this.rehDirect && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); }
   }
@@ -1589,6 +1596,16 @@ export class Game {
     if (!this.mbLit && (this.airTwo() || onAir >= FIRE_AT)) { this.mbLit = true; this.fireLitT = this.gt; this.ev('MULTIBALL IS LIT', 'Shoot the flashing SIREN: the fire brigade joins the show', 'good'); this.status(); }
     if (!this.earned && !this.fireDrill && this.ballInPlay() && this.showClock() >= this.showSecs() - this.closeSecs() - FIRE_LEAD) {
       this.fireDrill = true; this.ev('FIRE ON THE RIDGE', 'The director rings the siren himself: fire truck multiball', 'chaos'); void this.audio.play('audio/sfx/siren.mp3', 'onair', { gain: 0.6 }); this.flash.set('arrow:t_siren', 2); this.comeTrue('fire', 'SIREN'); }
+  }
+  /** round J2 (u21: a flipper-masher's first show had nothing come true): in an episode's first show the first dared red, while nothing is on the air yet,
+   *  comes true from any flipper shot that carries the ball into its ring (FREE_DARE_ZONE m, moving up-table, inside 2.5 s of a flip), once a show */
+  freeDare = true; private freeDareUsed = false; freeDareHits = 0;
+  private freeDareTick() {
+    if (!this.freeDare || this.freeDareUsed || !this.earned || !this.firstShow || !this.live || this.closing || this.airStories > 0 || this.night2 || this.everyLine || this.gt - this.flipShotT > 2.5) return;
+    const c = this.active; if (!c || c.done || !this.dareProp || !c.armed.includes(this.dareProp)) return;
+    const o = this.objOfProp(this.dareProp); const p = o && this.ringPos(o.id); if (!o || !p) return;
+    if (!this.sim.balls.some(b => b.live && !b.inLane && b.vy > 0.2 && Math.hypot(b.x - p[0], b.y - p[1]) < FREE_DARE_ZONE)) return;
+    this.freeDareUsed = true; this.freeDareHits++; this.zoneSimT = this.flipSimT; this.zoneT = this.gt; this.zoneId = o.id; this.dareAimSimT = this.flipSimT; this.flipLast = true; this.shotClean = true; this.onObject(o.id, 'zone');
   }
   private dareZoneTick() {
     // round G (earned): the wide ring is help for a caught-and-aimed shot only (a held ball flipped, nothing touched since), on every ball of the first show
