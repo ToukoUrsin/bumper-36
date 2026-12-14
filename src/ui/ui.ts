@@ -85,7 +85,7 @@ export function buildDom(root: HTMLElement) {
 <div id="castcap" aria-hidden="true"><div class="who"></div><div class="said"></div></div>
 <div id="callout" class="hidden" aria-hidden="true"><canvas id="coIcon" width="96" height="96"></canvas><span class="co-t"><b id="coText"></b><i id="coSub"></i></span><b class="cw" id="coWord"></b></div>
 <div id="banner" aria-live="polite"></div>
-<div id="launch" aria-hidden="true"><b>${COARSE ? 'HOLD BOTTOM RIGHT' : 'HOLD SPACE'}</b><i>LET GO ON THE GOLD LETTER: SKILL SHOT</i><span class="lm"><u></u>${['A', 'I', 'R'].map(k => '<em data-k="' + k + '" style="left:' + (SKILL_BANDS[k][0] * 100).toFixed(0) + '%;width:' + ((SKILL_BANDS[k][1] - SKILL_BANDS[k][0]) * 100).toFixed(0) + '%">' + k + '</em>').join('')}</span><s>S SKIPS THE REHEARSAL</s></div>
+<div id="launch" aria-hidden="true"><b>${COARSE ? 'TAP BOTTOM RIGHT' : 'PRESS SPACE'}</b><i>OR HOLD, LET GO ON THE GOLD LETTER: SKILL SHOT</i><span class="lm"><u></u>${['A', 'I', 'R'].map(k => '<em data-k="' + k + '" style="left:' + (SKILL_BANDS[k][0] * 100).toFixed(0) + '%;width:' + ((SKILL_BANDS[k][1] - SKILL_BANDS[k][0]) * 100).toFixed(0) + '%">' + k + '</em>').join('')}</span><s>S SKIPS THE REHEARSAL</s></div>
 <div id="holdlamp" aria-hidden="true"><b>HOLD</b><kbd>Z</kbd><i></i></div>
 <div id="rehskip" aria-hidden="true"><b>REHEARSAL</b><span>One practice shot, no score.</span><span class="k">Press <kbd>S</kbd> to skip straight to the show</span></div>
 <style>${HUD_CSS}</style>
@@ -292,6 +292,22 @@ export class UI implements UIHooks {
    *  banner step aside (style.css, html.ballup.apcue) and only the story's own moments (a red coming true, the multiball, a twist)
    *  are said, for 2.5 s, in the caption row on the apron; the rest waits for the ball to be down. main.ts wires storyFlash to it */
   storyFlash: ((text: string, kind: string) => boolean) | null = null;
+  /** round K (u22: "the best joke, the sign-off's '...And one cow.', is audio; a judge who skims muted never gets it"): the sign-off's tail as a card
+   *  over the table for 5 s, beside the announcer's tin figure (his arms up for the bow, copied from the cast's own paintings) */
+  private signT = 0;
+  signoff(text: string) {
+    let c = document.getElementById('signcard');
+    if (!c) { c = document.createElement('div'); c.id = 'signcard'; c.setAttribute('aria-hidden', 'true'); c.innerHTML = '<canvas width="150" height="225"></canvas><div><em>THE ANNOUNCER SIGNS OFF</em><b></b></div>'; document.body.append(c); }
+    c.querySelector('b')!.textContent = text.toUpperCase();
+    const cv = c.querySelector('canvas')!, g = cv.getContext('2d'); const fig = document.querySelector('#cast .fig[data-id="announcer"]');
+    if (g) { g.clearRect(0, 0, cv.width, cv.height);
+      const flat = fig?.querySelector('canvas.flat.up') as HTMLCanvasElement | null;
+      const use = (flat ? [flat] : ['canvas.body', '.head canvas', 'canvas.up'].map(s => fig?.querySelector(s) as HTMLCanvasElement | null)).filter((x): x is HTMLCanvasElement => !!x && x.width > 0);
+      if (use.length) { const w0 = use[0].width, h0 = use[0].height, k = Math.min(cv.width / w0, cv.height / h0); for (const p of use) g.drawImage(p, (cv.width - w0 * k) / 2, cv.height - h0 * k, w0 * k, h0 * k); }
+      cv.style.display = use.length ? '' : 'none'; }
+    c.classList.remove('on'); void c.offsetWidth; c.classList.add('on');
+    clearTimeout(this.signT); this.signT = window.setTimeout(() => c!.classList.remove('on'), 4000);
+  }
   private flT = -1e9; private flBn = false;
   private isLive() { const c = document.documentElement.classList; return c.contains('ballup') && (c.contains('apcue') || c.contains('portrait') || c.contains('band')); }   // (round 23: under the band a live ball between cues gets the marquee too)   // (the marquee itself is for a live ball only)
   private toCaption(text: string, kind: string, fromBanner: boolean, mqText?: string) {
@@ -389,6 +405,10 @@ ${(() => { const own = (r.own || []).filter((x, i, a) => a.indexOf(x) === i);
   // round I (u20): a first show's paper opens with what came true, the rehearsal's cow included, before any coaching
   if (r.first) { const all = [...(r.reh || []).map(x => x + ' (REHEARSAL)'), ...own]; return '<div class="own">' + (all.length ? 'YOU PUT ON THE AIR: <b>' + esc(all.join(' \u00b7 ')) + '</b>' : 'YOUR FIRST NIGHT ON THE AIR: <b>' + fmt(r.listeners) + ' LISTENERS</b>') + '</div>'; }
   return own.length ? '<div class="own">YOUR SHOT: <b>' + esc(own.join(' \u00b7 ')) + '</b></div>' : ''; })()}
+${(() => { // round K (u22: "a flailing bot got A GOOD SHOW, two stories and ending 5 without aiming once: show the skill ladder"): the sound man's grade, which only aim climbs
+  const on = r.clean - (r.both || 0), aim = r.cleanReds || 0; const G = [['STAND-IN', ''], ['ON CUE', '4 cues on the mark'], ['SHARPSHOOTER', 'a red on the air from your own caught-and-aimed shot'], ['STAR SOUND MAN', '7 cues on the mark and 2 aimed reds']];
+  const lv = aim >= 2 && on >= 7 ? 4 : aim >= 1 ? 3 : on >= 4 ? 2 : 1; const nx = G[lv];
+  return '<div class="grade">YOUR GRADE <span class="st">' + '\u2605'.repeat(lv) + '\u2606'.repeat(4 - lv) + '</span> <b>' + G[lv - 1][0] + '</b>' + (nx ? ' \u00b7 NEXT: <b>' + nx[0] + '</b>, ' + esc(nx[1]) : ' \u00b7 THE TOP GRADE') + '</div>'; })()}
 ${r.night2 ? '<div class="own">SECOND NIGHT: <b>' + (r.tier === 'great' || r.tier === 'wild' ? 'WON' : 'NOT WON YET') + '</b> \u00b7 ' + (r.tier === 'great' || r.tier === 'wild' ? 'an ending on the wet table' : 'an ending on the wet table wins it') + '</div>' : ''}
 <div class="cols">
   <div class="big"><div class="k">LISTENERS</div><div class="v">${fmt(r.listeners)}</div><div class="k2">tuned in at sign-off</div></div>

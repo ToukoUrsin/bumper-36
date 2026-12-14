@@ -114,6 +114,8 @@ export interface ReplayView { dare: { id: string; text: string; short: string; n
 export interface FoleyView { steps: { n: number; goal: number }; rollovers: { id: string; x: number; y: number; lit: number }[]; spinner: { x: number; y: number; w: number; angle: number; speed: number } }
 export const QUICK_SECS = 3, B2B_SECS = 15, LOOP_SECS = 3;
 export interface UIHooks {
+  /** round K: the sign-off's joke as a card on the table ("...AND ONE COW.") with the announcer's tin figure */
+  signoff?(text: string): void;
   line(who: string, text: string, file: string, kind: 'line' | 'adlib' | 'director'): void;
   lineWords(file: string, t: number): void;
   lineEnd(): void;
@@ -701,7 +703,8 @@ export class Game {
   plunger(down: boolean) {
     if (!this.started || this.paused || this.over) return;
     if (down) { this.plungerHeld = true; this.audio.pull(); }
-    else if (this.plungerHeld) { this.plungerHeld = false; this.release(this.plungerPull); this.plungerPull = 0; }
+    // round K (u22: "a stranger taps Space first; a 120 ms tap left the ball in the lane"): a tap (under 0.2 s of pull) launches at the auto launch's strength
+    else if (this.plungerHeld) { this.plungerHeld = false; this.release(this.plungerPull < 0.22 ? 0.66 : this.plungerPull); this.plungerPull = 0; }
   }
   release(p: number) {
     if (this.sim.launch(p)) {
@@ -1949,6 +1952,7 @@ export class Game {
     v.balls = this.sim.balls.map(b => ({ id: b.id, x: b.x, y: b.y, vx: b.vx, vy: b.vy }));
     v.flip = this.sim.flippers.map(f => f.a); v.plunger = this.plungerPull;
     v.lamps = this.lamps; v.flash = this.flash;
+    v.beamOff = !this.firstShow;
     v.cueId = this.active && !this.active.done ? (this.dareGoal() ? this.objOfProp(this.dareProp)?.id ?? this.active.objId : this.active.objId) : this.second && this.gt < this.second.until ? this.second.id : this.finale?.lit ?? null;
     const f = this.finale; v.finale = f ? { t: this.gt - f.t0, len: f.len, phase: f.phase, lit: f.lit, step: f.i, steps: f.n, stepFrac: f.lit ? Math.min(1, (this.gt - f.litT) / f.litLen) : 0, hits: f.hits, toys: f.toys, swell: f.phase === 'bow' ? 1 : f.phase === 'out' ? Math.max(0, 1 - (this.gt - f.t0 - f.len) / 1.5) : 0.6 } : null;
     v.cow = this.cow; v.horse = this.horse; v.truck = this.truck; v.gateOpen = this.gateOpen;
@@ -2053,7 +2057,7 @@ export class Game {
   /** round H (u19: "a sound set loose should change the cast's later lines and the sign-off"): a story that comes true on the air brings its own branch line
    *  (the flagline recorded for it, in the version for every story on the air) to the next line of the script, and the sign-off is the version naming
    *  them all ("...And one cow.", altKey). The fire truck has no recording: its lines are captions only */
-  carryQ: string[] = []; carried = new Set<string>(); carryLog: [string, number][] = [];
+  carryQ: string[] = []; signTail = ''; carried = new Set<string>(); carryLog: [string, number][] = [];
   private carryStory(toy: string) { const s = this.ep.steps.find(x => x.k === 'flagline' && x.flag === toy && !x.cut); if (s && !this.carried.has(s.id) && !this.carryQ.includes(s.id)) this.carryQ.push(s.id); }
   private async sayCarry(tok: number) {
     while (this.carryQ.length && tok === this.runToken && !this.over && this.live && !this.closing) {
@@ -2459,7 +2463,7 @@ export class Game {
     if (!toys.length) this.later(0.4, () => { this.audio.jackpot(); this.shake = 0.5; });
     // the announcer signs off over the run
     let signDone = !lines.length;
-    this.later(SIGN_AT, () => { void (async () => { for (const s of lines) { if (tok !== this.runToken || this.over) break; this.stepId = s.id; const ak = this.altKey(s); const fid = s.file || s.id; await this.say(ak ? fid + '_' + ak : fid, s.who!, ak ? s.alt![ak] : s.text!, 'line'); await this.wait(0.15); } if (this.multiUsed && tok === this.runToken && !this.over) { this.carryLog.push(['#fire-signoff', +this.gt.toFixed(1)]); this.ui.line('ANNOUNCER', 'And one fire truck.', '', 'line'); await this.wait(1.6); } if (names.length >= 2 && tok === this.runToken && !this.over) { this.ui.line('ANNOUNCER', 'Back on the table for the bow tonight: ' + list + '. Good night, everybody.', '', 'line'); await this.wait(2.2); } signDone = true; })(); });
+    this.later(SIGN_AT, () => { void (async () => { for (const s of lines) { if (tok !== this.runToken || this.over) break; this.stepId = s.id; const ak = this.altKey(s); const fid = s.file || s.id; { const tx = ak ? s.alt![ak] : ''; if (tx && s.text && tx.startsWith(s.text)) { this.signTail = tx.slice(s.text.length).trim(); this.ui.signoff?.('\u2026' + this.signTail); } } await this.say(ak ? fid + '_' + ak : fid, s.who!, ak ? s.alt![ak] : s.text!, 'line'); await this.wait(0.15); } if (this.multiUsed && tok === this.runToken && !this.over) { this.carryLog.push(['#fire-signoff', +this.gt.toFixed(1)]); this.ui.line('ANNOUNCER', 'And one fire truck.', '', 'line'); this.signTail = (this.signTail ? this.signTail + ' ' : '') + 'And one fire truck.'; this.ui.signoff?.('\u2026' + this.signTail); await this.wait(1.6); } if (names.length >= 2 && tok === this.runToken && !this.over) { this.ui.line('ANNOUNCER', 'Back on the table for the bow tonight: ' + list + '. Good night, everybody.', '', 'line'); await this.wait(2.2); } signDone = true; })(); });
     await this.wait(2.6);
     // the run: gold targets one after another, each a little quicker
     const f = this.finale; f.phase = 'run';
