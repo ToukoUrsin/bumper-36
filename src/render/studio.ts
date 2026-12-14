@@ -14,7 +14,7 @@ export interface StudioLayout { onAir: { x: number; y: number; s: number } | nul
 
 export function paintStudio(cv: HTMLCanvasElement, cam: StudioCam, W: number, H: number, dpr: number, tableCenter: [number, number], tableHalf = 0): StudioLayout {
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  const g = cv.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = cv.getContext('2d', { alpha: false })!; g.setTransform(dpr, 0, 0, dpr, 0, 0);   // (round K: opaque, so the compositor skips the page under it: 1920 play on 2 vCPU 16-22 -> 24-26 fps)
   const P = (x: number, y: number, z: number) => { const c = cam.toCam(x, y, z); if (c[2] > -NEAR) return null; const s = cam.toScreen(c[0], c[1], c[2]); return { x: s[0], y: s[1], d: -c[2] }; };
   /** clip a world polygon at the near plane and trace it as a screen path */
   const poly = (pts: V3[]) => {

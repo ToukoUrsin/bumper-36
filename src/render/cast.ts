@@ -221,9 +221,13 @@ function paintMouth(k: string, w: number, h: number, dpr: number) {
 function twin(m: HTMLCanvasElement): [HTMLCanvasElement, HTMLCanvasElement] { const c = document.createElement('canvas'); c.width = m.width; c.height = m.height; c.style.width = m.style.width; c.style.height = m.style.height; return [c, m]; }
 /** the play layout's figure height over the title's (measured at 1366 and 1920 soft GL, round 19) */
 const CAST_PLAY_K = 1.3;
+/** round K: ?castsync paints a new cast size in one go (the old way, for the A/B) */
+const CAST_SYNC = new URLSearchParams(location.search).has('castsync');
 export class Cast {
   private root: HTMLElement; private L: HTMLElement; private R: HTMLElement; private booth: HTMLElement; private sign: HTMLElement; private signSz = 0; private signSet = 0;
   private dio: Diorama;
+  /** round K: the x where the left backdrop ends and the right one starts, and their top (window px), while both stand beside the table (else null) */
+  cover: [number, number, number] | null = null;
   private figs: Fig[] = []; private bk: [HTMLCanvasElement, HTMLCanvasElement] | null = null; private bkLit = false; private H = 0; private dpr = 1; private key = ''; private stKey = ''; private startleT = -9; private reactT = -9; private lastWrong = -1; private lastChaos = ''; private shown = false;
   constructor(parent: HTMLElement) {
     const r = this.root = document.createElement('div'); r.id = 'cast'; r.setAttribute('aria-hidden', 'true');
@@ -232,15 +236,21 @@ export class Cast {
     this.sign = document.createElement('div'); this.sign.className = 'sign'; this.sign.innerHTML = '<b>APPLAUSE</b>';
     r.append(this.sign, this.L, this.R); this.dio = new Diorama(r, this.sign); parent.append(r);
   }
-  private build(H: number) {
-    this.H = H; this.dpr = Math.min(2, window.devicePixelRatio || 1); const d = this.dpr;
-    this.L.replaceChildren(); this.booth.replaceChildren(); this.R.replaceChildren(this.booth); this.figs = [];
-    const fig = (parent: HTMLElement, id: string, x: number, y: number, s: number, side: number, light: number, half = false) => {
+  private build(H: number) { const g = this.buildGen(H); while (!g.next().done) { /* all at once */ } }
+  /** round K (tools/spike-probe.mjs, 4 vCPU SwiftShader: Space repainted the whole cast in one 380-730 ms frame, cast.build, whenever play's size
+   *  left the title's band): the paint in steps, a figure, the booth or a group's shadows a step, into detached groups that replace the shown
+   *  ones in one swap at the end; the old figures stay up, scaled, meanwhile (layout pumps it, Cast.pend) */
+  private *buildGen(H: number): Generator<void, void, void> {
+    const d = Math.min(2, window.devicePixelRatio || 1);
+    const sL = document.createElement('div'), sB = document.createElement('div'), sR = document.createElement('div'), ph = document.createElement('i'); sR.append(ph);
+    const stg = (p: HTMLElement) => p === this.L ? sL : p === this.booth ? sB : p === this.R ? sR : p; const figs: Fig[] = [];
+    // (a figure is two steps: its five paints, then its light and tone)
+    function* fig(parent: HTMLElement, id: string, x: number, y: number, s: number, side: number, light: number, half = false): Generator<void, Fig, void> {
       const L = LOOKS[id]; const el = document.createElement('div'); el.className = 'fig'; el.dataset.id = id;
       el.style.width = (FW * H).toFixed(1) + 'px'; el.style.height = H.toFixed(1) + 'px';
       const glow = document.createElement('i'); glow.className = 'glow';
       const pB = twin(paintBody(L, H, d, side, light, half)), pA = twin(paintArms(L, H, d, side, light, 'script')), pU = twin(paintArms(L, H, d, side, light, 'up')), pH = twin(paintHead(L, H, d, side, light));
-      const pG = twin(paintArms(L, H, d, side, light, 'gest'));
+      const pG = twin(paintArms(L, H, d, side, light, 'gest')); yield;
       for (const p of [pA, pU, pG]) castOn(p[1], pB[1], light, H, d); castOn(pH[1], pB[1], light, H, d, 0.42);
       const body = pB[0]; body.className = 'body'; const arms = pA[0]; arms.className = 'arms'; const up = pU[0]; up.className = 'up'; const gest = pG[0]; gest.className = 'gest';
       const head = document.createElement('div'); head.className = 'head'; head.append(pH[0]); const cvs = [pB, pA, pU, pH, pG]; tone(cvs, false);
@@ -252,7 +262,7 @@ export class Cast {
       // the CSS mouth re-rastered on every syllable, inside the long frames)
       for (const k of ['R', 'E', 'M']) mouth.append(paintMouth(k, mw, mh, d));
       head.append(mouth);
-      el.append(glow, body, head, up, arms, gest); parent.append(el);
+      el.append(glow, body, head, up, arms, gest); stg(parent).append(el);
       let flat: [HTMLCanvasElement, HTMLCanvasElement] | undefined;
       if (document.documentElement.classList.contains('lean')) {
         const mk = (k: string) => { const c = document.createElement('canvas'); c.width = pB[0].width; c.height = pB[0].height; c.style.width = pB[0].style.width; c.style.height = pB[0].style.height; c.className = 'flat ' + k; return c; };
@@ -260,34 +270,38 @@ export class Cast {
         for (const c of [body, arms, up, gest, pH[0]]) c.style.display = 'none'; glow.style.display = 'none';
       }
       const base = 'translate(' + (x * H).toFixed(1) + 'px,' + (y * H).toFixed(1) + 'px) scale(' + s + ')';
-      const f: Fig = { id, el, head, side, mouth, v: '', cv: cvs, lit: false, x, y, s, parent, base, k: 0, dy: 0, flat }; this.figs.push(f); reflat(f); el.dataset.face = side > 0 ? 'r' : 'l';
+      const f: Fig = { id, el, head, side, mouth, v: '', cv: cvs, lit: false, x, y, s, parent, base, k: 0, dy: 0, flat }; figs.push(f); reflat(f); el.dataset.face = side > 0 ? 'r' : 'l';
       el.style.transform = base;
       el.style.zIndex = String(Math.round(s * 10));
       return f;
-    };
+    }
     // left: three players round one ribbon mic (Bess in front, Jim behind her, Jerry across the mic)
     // in depth: Jim further back (higher, smaller), Jerry across the mic, Bess nearest
-    fig(this.L, 'jim', 0.0, -0.3, 0.82, 1, 1);
-    const mic = paintMic(H, d, 1.4); mic.className = 'mic'; mic.style.transform = 'translate(' + (0.6 * H).toFixed(1) + 'px,' + (-0.1 * H).toFixed(1) + 'px)'; this.L.append(mic);
-    fig(this.L, 'jerry', 0.66, -0.17, 0.92, -1, 1);
-    fig(this.L, 'bess', 0.2, 0.0, 1.12, 1, 1);
+    yield* fig(this.L, 'jim', 0.0, -0.3, 0.82, 1, 1); yield;
+    const mic = paintMic(H, d, 1.4); mic.className = 'mic'; mic.style.transform = 'translate(' + (0.6 * H).toFixed(1) + 'px,' + (-0.1 * H).toFixed(1) + 'px)'; sL.append(mic);
+    yield* fig(this.L, 'jerry', 0.66, -0.17, 0.92, -1, 1); yield;
+    yield* fig(this.L, 'bess', 0.2, 0.0, 1.12, 1, 1); yield;
     // right: the director behind the control-room glass; the announcer at his stand
-    const bw = 0.95, bh = 0.62; this.booth.style.width = (bw * H).toFixed(1) + 'px'; this.booth.style.height = (bh * H).toFixed(1) + 'px';
-    const bkP = this.bk = twin(paintBooth(H, d, bw, bh, false)); const back = bkP[0]; back.className = 'bk'; tone([bkP], false, 0.3); this.bkLit = false; this.booth.append(back);
-    const dir = fig(this.booth, 'director', bw / 2 - FW * 0.62 / 2, 0.08, 0.62, -1, -1, true); dir.el.style.zIndex = '1';
-    const front = paintBooth(H, d, bw, bh, true); front.className = 'gl'; this.booth.append(front);
-    const mic2 = paintMic(H, d, 1.4); mic2.className = 'mic'; mic2.style.transform = 'translate(' + (0.0 * H).toFixed(1) + 'px,' + (-0.08 * H).toFixed(1) + 'px)'; this.R.append(mic2);
-    fig(this.R, 'announcer', 0.12, 0.0, 1.12, -1, -1);
+    const bw = 0.95, bh = 0.62;
+    const bkP = twin(paintBooth(H, d, bw, bh, false)); const back = bkP[0]; back.className = 'bk'; tone([bkP], false, 0.3); sB.append(back); yield;
+    const dir = yield* fig(this.booth, 'director', bw / 2 - FW * 0.62 / 2, 0.08, 0.62, -1, -1, true); dir.el.style.zIndex = '1';
+    const front = paintBooth(H, d, bw, bh, true); front.className = 'gl'; sB.append(front); yield;
+    const mic2 = paintMic(H, d, 1.4); mic2.className = 'mic'; mic2.style.transform = 'translate(' + (0.0 * H).toFixed(1) + 'px,' + (-0.08 * H).toFixed(1) + 'px)'; sR.append(mic2);
+    yield* fig(this.R, 'announcer', 0.12, 0.0, 1.12, -1, -1); yield;
     // round 16: each group throws its shadow on the studio wall behind it, away from the table's light (painted once, soft;
     // a second copy with the arms thrown up shows while they are)
     for (const [grp, light, mics] of [[this.L, 1, [[mic, 0.6, -0.1]]], [this.R, -1, [[mic2, 0, -0.08]]]] as [HTMLElement, number, [HTMLCanvasElement, number, number][]][]) {
-      const fs = this.figs.filter(f => f.parent === grp);
-      for (const pose of ['sc', 'up'] as const) { const c = Cast.shadow(fs, mics, pose, light, H, d); c.className = 'shd ' + pose; grp.prepend(c); }
+      const fs = figs.filter(f => f.parent === grp);
+      for (const pose of ['sc', 'up'] as const) { const c = Cast.shadow(fs, mics, pose, light, H, d); c.className = 'shd ' + pose; stg(grp).prepend(c); yield; }
       // round 19: the floor they stand on, darkened round their feet (a soft pool across the group, its top half above the window's edge)
-      const fl = Cast.floor(H, d, grp === this.L ? 0.62 : 0.45, grp === this.L ? 0.78 : 0.6); fl.className = 'shd flr'; grp.prepend(fl);
+      const fl = Cast.floor(H, d, grp === this.L ? 0.62 : 0.45, grp === this.L ? 0.78 : 0.6); fl.className = 'shd flr'; stg(grp).prepend(fl);
     }
     // round 19: depth for the drift with the camera (further back moves more with the room)
-    for (const f of this.figs) f.k = f.parent === this.booth ? 0 : Math.max(0, Math.min(0.5, (1.16 - f.s) * 1.2));
+    for (const f of figs) f.k = f.parent === this.booth ? 0 : Math.max(0, Math.min(0.5, (1.16 - f.s) * 1.2));
+    // the swap: one frame, nothing painted in it
+    this.H = H; this.dpr = d; this.L.replaceChildren(...Array.from(sL.childNodes)); this.booth.replaceChildren(...Array.from(sB.childNodes));
+    this.booth.style.width = (bw * H).toFixed(1) + 'px'; this.booth.style.height = (bh * H).toFixed(1) + 'px';
+    this.R.replaceChildren(...Array.from(sR.childNodes).map(n => n === ph ? this.booth : n)); this.figs = figs; this.bk = bkP; this.bkLit = false;
     this.driftY = 0; this.driftBase = NaN;
   }
   private static floor(H: number, dpr: number, cx: number, rx: number) {
@@ -299,7 +313,7 @@ export class Cast {
     pool(0.3, 0.2, 0.6); pool(0.27, 0.09, 0.35);
     return c;
   }
-  private driftY = 0; private driftBase = NaN;
+  private driftY = 0; private driftBase = NaN; private pend: Generator<void, void, void> | null = null; private pendH = 0;
   /** round 19 (judges: "flat cut-outs"): layered depth. When the camera follows the ball up or down the table, the room moves with
    *  it; the players further back drift a little with the room and the nearest hardly at all, then all settle back. Transforms only,
    *  and only when a figure moves by half a pixel */
@@ -335,13 +349,19 @@ export class Cast {
     const HL = Math.min(avail * 0.78, (sideL - mg) / kw, 900); const HR = Math.min(HL * (attract ? 1.05 : 1.2), avail * 0.78, (sideR - 14) / 0.8, 900);
     const on = HL >= 130 && avail > 300; const showR = on && HR >= 130 && !attract;
     const key = [Math.round(w), Math.round(h), Math.round(top), Math.round(sideL), Math.round(sideR), Math.round(rightEdge), on ? 1 : 0, showR ? 1 : 0].join(',');
+    // (round K: a repaint in progress takes one more step, and on its last swaps in and lays out again)
+    if (this.pend) { const t0 = performance.now(); const done = !!this.pend.next().done; if ((window as any).__castB) (window as any).__castB.push([Math.round(t0), Math.round(this.pendH), Math.round(performance.now() - t0), attract ? 1 : 0, done ? 'swap' : 'step']); if (done) { this.pend = null; this.key = ''; } }
     if (key === this.key) return; this.key = key;
-    this.shown = on; this.root.style.display = on ? '' : 'none'; if (!on) return;
+    this.shown = on; this.root.style.display = on ? '' : 'none'; this.cover = on && showR ? [sideL + 2, rightEdge - 2, top] : null; if (!on) return;
     const Hp = Math.max(HL, showR ? HR : 0);
     // (round 19: the title paints the figures at about play's size, so Space repaints none of them; a repaint is a long frame)
-    const Hb = attract ? Hp * CAST_PLAY_K : Hp; if (!this.H || Hb / this.H > 1.18 || Hb / this.H < 0.85) { const t0 = performance.now(); this.build(Hb); if ((window as any).__castB) (window as any).__castB.push([Math.round(t0), Math.round(Hb), Math.round(performance.now() - t0), attract ? 1 : 0]); }
+    const Hb = attract ? Hp * CAST_PLAY_K : Hp; const outB = !this.H || Hb / this.H > 1.18 || Hb / this.H < 0.85;
+    if (!outB) this.pend = null; else if ((this.H || !attract) && !CAST_SYNC) { if (!this.pend || Math.abs(this.pendH / Hb - 1) > 0.02) { this.pend = this.buildGen(Hb); this.pendH = Hb; } }
+    if (outB && ((!this.H && attract) || CAST_SYNC)) { const t0 = performance.now(); this.pend = null; this.build(Hb); if ((window as any).__castB) (window as any).__castB.push([Math.round(t0), Math.round(Hb), Math.round(performance.now() - t0), attract ? 1 : 0]); }
     else if ((window as any).__castB) (window as any).__castB.push([Math.round(performance.now()), Math.round(Hb), 0, attract ? 1 : 0, 'keep', Math.round(this.H)]);
-    const kl = HL / this.H, xL = Math.max(attract ? 8 : 4, (sideL - (attract ? 1.22 : 1.12) * HL) * 0.45);
+    // (round K: a first cast painted in play, in steps: the groups are empty until it swaps in, so the layout runs on the size it will have)
+    const HH = this.H || Hb;
+    const kl = HL / HH, xL = Math.max(attract ? 8 : 4, (sideL - (attract ? 1.22 : 1.12) * HL) * 0.45);
     this.L.style.transform = 'translate(' + xL.toFixed(1) + 'px,' + (h - 0.8 * HL).toFixed(1) + 'px) scale(' + kl.toFixed(4) + ')';
     // the APPLAUSE light box high on the left wall, between the band and the players' heads (lit on a clean cue)
     const sw = Math.min(sideL * 0.6, 360), sh = sw * 0.3, sTop = top + Math.max(16, avail * 0.08), headTop = h - 1.12 * HL;
@@ -353,13 +373,13 @@ export class Cast {
     Object.assign(this.sign.style, { display: sOn ? '' : 'none', transform: 'translate(' + ((sideL - sw) / 2).toFixed(1) + 'px,' + sTop.toFixed(1) + 'px)' + (ss === sw ? '' : ' scale(' + (sw / ss).toFixed(4) + ')') });
     this.R.style.display = showR ? '' : 'none';
     if (showR) {
-      const kr = HR / this.H, x0 = rightEdge + Math.max(8, (sideR - 0.8 * HR) * 0.55), y0 = h - 0.8 * HR;
+      const kr = HR / HH, x0 = rightEdge + Math.max(8, (sideR - 0.8 * HR) * 0.55), y0 = h - 0.8 * HR;
       this.R.style.transform = 'translate(' + x0.toFixed(1) + 'px,' + y0.toFixed(1) + 'px) scale(' + kr.toFixed(4) + ')';
       // the control-room window high on the wall, under the band; no room for it over the announcer, no window
       // (a tall window over a big announcer shrinks the window, it never drops it on his head)
-      const bY = (top + avail * 0.05 - y0) / kr; const sb = Math.min(1, (-bY - 0.06 * this.H) / (0.62 * this.H)); const fits = sb >= 0.55;
-      Object.assign(this.booth.style, { display: fits ? '' : 'none', transformOrigin: '0 0', transform: 'translate(' + (-0.1 * this.H).toFixed(1) + 'px,' + bY.toFixed(1) + 'px) scale(' + sb.toFixed(4) + ')' });
-      boothBot = fits ? top + avail * 0.05 + kr * 0.62 * this.H * sb : -1; annTop = y0;
+      const bY = (top + avail * 0.05 - y0) / kr; const sb = Math.min(1, (-bY - 0.06 * HH) / (0.62 * HH)); const fits = sb >= 0.55;
+      Object.assign(this.booth.style, { display: fits ? '' : 'none', transformOrigin: '0 0', transform: 'translate(' + (-0.1 * HH).toFixed(1) + 'px,' + bY.toFixed(1) + 'px) scale(' + sb.toFixed(4) + ')' });
+      boothBot = fits ? top + avail * 0.05 + kr * 0.62 * HH * sb : -1; annTop = y0;
     }
     // round C: the panels beside the table are the backbox diorama: a painted backdrop behind each group, and a stage above the
     // players' heads (under the APPLAUSE box) and between the booth and the announcer, where the acts run

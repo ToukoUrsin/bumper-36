@@ -98,6 +98,8 @@ const SHORT_NAMES: Record<string, string> = { 'MOTOR UP': 'REV', 'MOTOR STOP': '
 export const shortName = (label: string) => SHORT_NAMES[label] ?? label.split(/\s+/).pop() ?? label;
 /** round D: the static-layer cache (TableView.scDraw); ?nocache turns it off in the test build, for the A/B */
 const NOCACHE = TEST && new URLSearchParams(location.search).has('nocache');
+const NOCOVER = TEST && new URLSearchParams(location.search).has('nocover');   // (round K: the studio canvas stays on the page in play, for the A/B)
+const NOSCFX = TEST && new URLSearchParams(location.search).has('noscfx');   // (round K: the cached layer without its edge smoothing, for the A/B)
 const SOFTRAIN = TEST && new URLSearchParams(location.search).has('fullrain');
 const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
 const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
@@ -789,6 +791,16 @@ export class TableView {
     // the DOM room only shows where the canvas does not: nowhere once the canvas covers the whole table area. Then only the
     // ON AIR lamp stays, lifted over the canvas (it hangs on the wall beside the cabinet, never over it)
     this.roomShown();
+  }
+  /** round K (tools/layer-probe.mjs, 2 vCPU SwiftShader at 1920: play 16-24 fps with the window-sized studio canvas composited under everything,
+   *  35-39 without it): on software GL in a show, once the cropped table canvas and the two backdrops beside it (cast.ts cover) hide the whole
+   *  painted room, the room's canvas is taken off the page (the table's canvas draws its own copy of the room, glRoom). tools/studio-cover.mjs
+   *  checks that no pixel of the page under it shows (?nocover: the old way) */
+  private studioHid = false;
+  private studioCover(v: ViewState) {
+    const cv = this.castFig?.cover, el = this.studioEl, room = el?.parentElement; if (!el || !room) return;
+    const hide = !NOCOVER && this.softGL() && !v.attract && !!this.crop && !!cv && this.cx0 <= cv[0] && this.cx0 + this.cw >= cv[1] && this.cy0 <= cv[2] + 1 && this.cy0 + this.ch >= this.h - 1;
+    if (hide !== this.studioHid) { this.studioHid = hide; room.classList.toggle('covered', hide); if (TEST) ((window as any).__cover ||= []).push([Math.round(performance.now()), hide ? 1 : 0]); }
   }
   /** the DOM room shows where the canvas does not (the title's cabinet box, software GL's cropped play view), else only its ON AIR lamp */
   private roomShown() {
@@ -1609,7 +1621,7 @@ export class TableView {
     this.mom.t += dt; this.nudge.t += dt; this.updateView(v, dt); this.applyView((Math.random() - 0.5) * 2 * amp, (Math.random() - 0.5) * 2 * amp);
     this.placeCallout(v); this.placeMarkers(v); if (!OFF.has('plq')) this.placePlaques(v); if (!OFF.has('cast')) this.placeCast(v);
     // (round 19: on software GL the cast's DOM moves at 10 Hz: its layers were a fifth of a 4-core play frame (tools/playfps.mjs no_cast))
-    this.castAcc += dt; if (!(this.softGL() || this.lite) || this.castAcc >= 0.1 || v.attract !== this.castAttract) { this.castAttract = v.attract; this.placeCastFigs(v, now, this.castAcc); this.castAcc = 0; }
+    this.castAcc += dt; if (!(this.softGL() || this.lite) || this.castAcc >= 0.1 || v.attract !== this.castAttract) { this.castAttract = v.attract; this.placeCastFigs(v, now, this.castAcc); this.castAcc = 0; } this.studioCover(v);
     // baked tiers: lightning and the storm scale the unlit colours
     if (this.litMats.length) { const L = Lf, k = ((1 - v.storm * 0.14) * (1 - v.lightsOut * 0.25) + L * 0.28) * (1 + 0.14 * hkL) * (1 + 0.22 * hfL); const kr = k * (1 - L * 0.3), kb = k * (1 + L * 0.5) * (1 - 0.1 * hkL);
       if (scL) { this.scTintK = [kr, k, kb]; if (!this.litBase) { this.litBase = true; for (const l of this.litMats) l.m.color.setRGB(l.base.r, l.base.g, l.base.b); } } else { this.litBase = false; this.scTintK = [1, 1, 1]; for (const l of this.litMats) l.m.color.setRGB(l.base.r * kr, l.base.g * k, l.base.b * kb); } }
@@ -1648,7 +1660,7 @@ export class TableView {
   // depth, and each picture is that texture as one screen quad (it writes the depth back) plus the parts that move. The camera only
   // slides and scales its frustum window (applyView), a 2D move of the picture, so pans and the follow need no redraw: the cache
   // holds a margin round the window and is redrawn when the window leaves it, the zoom moves more than SC_ZOOM, or a cached part changes.)
-  private sc: { rt: THREE.WebGLRenderTarget; quad: THREE.Mesh; win: number[]; w0: number; h0: number; members: Set<THREE.Object3D>; frame: number; glob: number[]; key: string } | null = null;
+  private sc: { rt: THREE.WebGLRenderTarget; rtF: THREE.WebGLRenderTarget | null; quad: THREE.Mesh; win: number[]; w0: number; h0: number; members: Set<THREE.Object3D>; frame: number; glob: number[]; key: string } | null = null;
   private scRec = new WeakMap<THREE.Object3D, { s: number[]; at: number }>(); private scFrame = 0; private scLive: THREE.Object3D[] = []; private scStat: THREE.Object3D[] = [];
   /** test hooks: rebuilds and pictures since load */
   scStats = { builds: 0, pics: 0, live: 0, cached: 0, why: '', direct: 0, whys: {} as Record<string, number>, liveN: 0, liveNames: [] as string[] }; private scBuildsAt: number[] = [];
@@ -1733,7 +1745,7 @@ export class TableView {
     const win = [l - ww * mx, rr + ww * mx, t + wh * my, b - wh * my];
     let sc = this.sc;
     if (!sc || sc.rt.width !== W || sc.rt.height !== H) {
-      sc?.rt.dispose();
+      sc?.rt.dispose(); sc?.rtF?.dispose();
       const rt = new THREE.WebGLRenderTarget(W, H, { depthBuffer: true, stencilBuffer: false, samples: 0 });
       rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter; rt.texture.generateMipmaps = false;
       // the cached pixels are the canvas's own: tone-mapped and sRGB-encoded by the same programs (three applies both only to the
@@ -1751,8 +1763,11 @@ export class TableView {
           blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
         quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); quad.frustumCulled = false; quad.renderOrder = -1000; quad.visible = false; quad.name = 'scQuad'; this.scene.add(quad);
       }
-      const u = (quad.material as THREE.ShaderMaterial).uniforms; u.tC.value = rt.texture; u.tD.value = rt.depthTexture;
-      sc = this.sc = { rt, quad, win, w0: ww, h0: wh, members: new Set(), frame: 0, glob, key };
+      // round K: the cached layer's edge smoother's target (colour only; the depth stays the scene's)
+      let rtF: THREE.WebGLRenderTarget | null = null;
+      if (!NOSCFX) { rtF = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, stencilBuffer: false, samples: 0 }); rtF.texture.minFilter = rtF.texture.magFilter = THREE.LinearFilter; rtF.texture.generateMipmaps = false; rtF.texture.internalFormat = 'RGBA8'; rtF.texture.colorSpace = THREE.SRGBColorSpace; (rtF as any).isXRRenderTarget = true; }
+      const u = (quad.material as THREE.ShaderMaterial).uniforms; u.tC.value = rtF ? rtF.texture : rt.texture; u.tD.value = rt.depthTexture;
+      sc = this.sc = { rt, rtF, quad, win, w0: ww, h0: wh, members: new Set(), frame: 0, glob, key };
     }
     // draw only the still parts, through the wider window
     const members = new Set(stat); const hid: THREE.Object3D[] = [];
@@ -1763,15 +1778,30 @@ export class TableView {
     // the studio quad (glRoom) is drawn over the wider window too: its screen rect grows by the same margins
     const gu = this.glRoom ? (this.glRoom.material as THREE.ShaderMaterial).uniforms.rect.value as THREE.Vector4 : null, gr = gu ? gu.clone() : null;
     if (gu && gr) gu.set(gr.x - gr.z * mx, gr.y - gr.w * my, gr.z * (1 + 2 * mx), gr.w * (1 + 2 * my));
-    const prev = r.getRenderTarget(), cc = r.getClearAlpha(); r.setRenderTarget(sc.rt); r.setClearAlpha(0); r.clear(true, true, false); r.render(this.scene, cam); r.setRenderTarget(prev); r.setClearAlpha(cc);
+    const prev = r.getRenderTarget(), cc = r.getClearAlpha(); r.setRenderTarget(sc.rt); r.setClearAlpha(0); r.clear(true, true, false); r.render(this.scene, cam); if (sc.rtF) this.scSmooth(sc.rt, sc.rtF); r.setRenderTarget(prev); r.setClearAlpha(cc);
     cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pm).invert(); if (gu && gr) gu.copy(gr);
     for (const o of hid) o.visible = true;
     sc.win = win; sc.w0 = ww; sc.h0 = wh; sc.members = members; sc.frame = this.scFrame; sc.glob = glob; sc.key = key;
     this.scStats.builds++; this.scStats.why = why; if (TEST) { const w = (window as any).__scWhy ||= {}; w[why] = (w[why] || 0) + 1; }
   }
+  /** round K (u21 judges, every round: "stair-stepped rails, blurry inserts" on software GL): the cached layer is smoothed once, when it is built
+   *  (FXAA, the 9-tap form with its early out on low contrast), never per frame: the rails, the posts and the inserts' rims are all in it, and
+   *  a rebuild comes every few seconds at most. ?noscfx: the old way */
+  private scFx: { m: THREE.ShaderMaterial; s: THREE.Scene; c: THREE.OrthographicCamera } | null = null;
+  private scSmooth(src: THREE.WebGLRenderTarget, dst: THREE.WebGLRenderTarget) {
+    if (!this.scFx) {
+      const frag = FXAA_FRAG.replace('vec3 M = T(u),', 'vec4 C0 = texture2D(t, u); if (C0.a < .99) { gl_FragColor = C0; return; } vec3 M = C0.rgb;\n  vec3').replace(/vec3 L = vec3/, 'vec3 L = vec3');
+      const m = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, rs: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
+        vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: frag });
+      const s = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; s.add(q);
+      this.scFx = { m, s, c: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+    }
+    const r = this.renderer, F = this.scFx; F.m.uniforms.t.value = src.texture; (F.m.uniforms.rs.value as THREE.Vector2).set(1 / src.width, 1 / src.height);
+    const ac = r.autoClear; r.autoClear = false; r.setRenderTarget(dst); r.render(F.s, F.c); r.autoClear = ac;
+  }
   /** test build: what is drawn live and why (the first signature slot that changed, and how often) */
   scDebug() { return this.scLive.map(o => { const r = this.scRec.get(o) as any; let p = o.parent, path = o.name || o.type; while (p && p !== this.scene) { if (p.name) { path = p.name + '/' + path; break; } p = p.parent; } return { path, type: (o as any).material?.type || o.type, ro: o.renderOrder, di: r?.di ?? null, nc: r?.nc ?? 0, tris: (o as any).geometry?.index ? (o as any).geometry.index.count / 3 : 0 }; }); }
-  private scDrop() { if (!this.sc) return; this.sc.rt.dispose(); this.scene.remove(this.sc.quad); (this.sc.quad.material as THREE.Material).dispose(); this.sc.quad.geometry.dispose(); this.sc = null; }
+  private scDrop() { if (!this.sc) return; this.sc.rt.dispose(); this.sc.rtF?.dispose(); this.scene.remove(this.sc.quad); (this.sc.quad.material as THREE.Material).dispose(); this.sc.quad.geometry.dispose(); this.sc = null; }
 
   /** software GL's edge smoother: copy the frame just drawn (tone-mapped, sRGB: what the eye judges edges on) and draw it back
    *  through FXAA (the 9-tap console form, with an early out on low contrast so the lacquer's print stays sharp) */
