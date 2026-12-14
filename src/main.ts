@@ -373,8 +373,8 @@ const prFloor = () => soft ? Math.max(softFloor(), Math.min(PR_MIN[tier], 0.75) 
 // round J (real GPU, Mac mini 2014 Intel HD 5000: at 1920 the title's boot hitches, a few 100-400 ms frames while programs link and textures go up,
 // read as a slow machine and took mid to low; the same GPU played mid at 1366 at 59-60 fps): on a real GPU the ladder starts after a longer warm-up,
 // waits after each step for its own new programs, and reads the share of frames over 21 ms, not their mean, so a few long frames never step it down.
-// Mid steps its pixels (to 0.85, MSAA kept) before it gives up effects; low only for a GPU that still misses 60 on most frames
-const GPU_WARM = 6, GPU_SETTLE = 3.5, GPU_SLOW_SHARE = 0.25, GPU_SLOW_FOR = 2; let slowN = 0; let gpuSteps = 0;
+// Mid steps its pixels (0.85, then 0.75, MSAA kept) and never takes the low tier (software GL's settings)
+const GPU_WARM = 6, GPU_SETTLE = 3.5, GPU_SLOW_SHARE = 0.15, GPU_SLOW_FOR = 2; let slowN = 0; let gpuSteps = 0;
 let ftAcc = 0, ftN = 0, slowFor = 0, adaptAfter = soft ? 2.5 : GPU_WARM, ups = 0, fastFor = 0, halfTrial = 0, fullDraws = 0, halfDone = false, halfD0 = 0, halfT0 = 0;
 // round 20 (look): LITE, the last step and said once: play under 15 fps for 4 s takes pr 0.4, no post pass, the cast frozen, the
 // plaques from the atlas, the listeners at 1 Hz (?lite forces it in the test build). It never goes lower: the table stays playable
@@ -421,7 +421,7 @@ function adapt(dt: number) {
   if (slowFor >= 1.5 && locked) { slowFor = 0; if (soft && SOFT_HZ >= 59 && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } }
   else if (slowFor >= (soft ? 1.5 : GPU_SLOW_FOR) && safeStep()) {
     slowFor = 0; adaptAfter = soft ? 1.5 : GPU_SETTLE; gpuSteps++;
-    if (!soft && tier === 'mid' && pr > 0.86) { pr = 0.85; view.setPixelRatio(pr); }   // (round J: a real GPU at mid gives a few pixels before its effects)
+    if (!soft && tier === 'mid') { if (pr > 0.76) { pr = pr > 0.86 ? 0.85 : 0.75; view.setPixelRatio(pr); } }   // (round J: a real GPU at mid gives a few pixels, to 0.75, and never takes software GL's low tier: Intel HD 5000 at 1920 played low at 55-60 but its title stayed slow on low too)
     else if (tier === 'high') { tier = 'mid'; view.setTier(tier); pr = Math.min(pr, PR_MAX[tier]); view.setPixelRatio(pr); }
     else if (tier === 'mid') { tier = 'low'; view.setTier(tier); pr = Math.min(Math.max(pr, PR_MIN.low), PR_MAX.low); view.setPixelRatio(pr); }   // effects go before pixels
     else if (pr > prFloor() + 0.01) { pr = Math.max(prFloor(), pr - 0.1); view.setPixelRatio(pr); }

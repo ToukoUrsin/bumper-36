@@ -1532,7 +1532,9 @@ export class Game {
     if (!this.firstShow) { if (this.airStories >= 1 || this.dareN >= 1 || onAir < LATER_DARE_AT) return; }
     // round F (u17: a first show must show the storm, the horse and the fire truck): the dares go on until the horse and the storm are both on the air,
     // FIRST_DARE_NEXT s apart; then the SIREN lights the fire truck multiball (setPieceTick)
-    else { if ((this.flags.has('horse') && this.flags.has('storm')) || onAir < this.dareAt || this.gt - this.dareDoneT < (this.setPieces ? FIRST_DARE_NEXT : DARE_NEXT) || (!this.setPieces && (this.airStories >= 2 || (this.dareN >= 1 && !this.dareOwn)))) return;
+    // round J: the two stories that are not the rehearsal's (Episode 201: the horse and the storm; 202: the storm and the cow); with dareAll the director
+    // then dares the rehearsal's own red too, so an aiming player has a third story to go for while the SIREN waits
+    else { if ((this.dareAll ? (['cow', 'horse', 'storm'] as const).every(t => this.flags.has(t)) : this.airTwo()) || onAir < this.dareAt || this.gt - this.dareDoneT < (this.setPieces ? FIRST_DARE_NEXT : DARE_NEXT) || (!this.setPieces && (this.airStories >= 2 || (this.dareN >= 1 && !this.dareOwn)))) return;
       if (!this.setPieces && this.airStories === 1 && this.dareN === 0 && onAir < this.dareAt * 2) return; }
     // THUNDER first in one episode, HOOVES first in the other, the cowbell (the rehearsal's story) last
     // round 22: HOOVES first in both (the centre red: a judge bot put THUNDER, on the orbit wall, on the air in 4 of 12 Pine Cone shows inside 90 s, HOOVES in 11 of 12)
@@ -1578,10 +1580,13 @@ export class Game {
   fireLitT = -1;
   /** round F: the first show's set pieces, every frame on the air: with the horse and the storm on (or FIRE_AT s on the air) the SIREN lights the fire truck
    *  multiball; if no multiball has run FIRE_LEAD s before the station clock's closing, the director rings the siren himself (the fire drill) */
+  /** round J: the episode's two stories other than the rehearsal's are both on the air */
+  airTwo() { const rt = this.objOfProp(this.rehProp)?.toy; return (['cow', 'horse', 'storm'] as const).filter(t => t !== rt).every(t => this.flags.has(t)); }
+  dareAll = true;
   private setPieceTick() {
     if (!this.setPieces || !this.firstShow || this.everyLine || !this.live || this.closing || this.over || this.wizard || this.endedEarly || this.timeCut || this.multiball || this.multiUsed || this.airT0 < 0) return;
     const onAir = this.gt - this.airT0; if (this.mbLit && this.fireLitT < 0) this.fireLitT = this.gt;
-    if (!this.mbLit && ((this.flags.has('horse') && this.flags.has('storm')) || onAir >= FIRE_AT)) { this.mbLit = true; this.fireLitT = this.gt; this.ev('MULTIBALL IS LIT', 'Shoot the flashing SIREN: the fire brigade joins the show', 'good'); this.status(); }
+    if (!this.mbLit && (this.airTwo() || onAir >= FIRE_AT)) { this.mbLit = true; this.fireLitT = this.gt; this.ev('MULTIBALL IS LIT', 'Shoot the flashing SIREN: the fire brigade joins the show', 'good'); this.status(); }
     if (!this.earned && !this.fireDrill && this.ballInPlay() && this.showClock() >= this.showSecs() - this.closeSecs() - FIRE_LEAD) {
       this.fireDrill = true; this.ev('FIRE ON THE RIDGE', 'The director rings the siren himself: fire truck multiball', 'chaos'); void this.audio.play('audio/sfx/siren.mp3', 'onair', { gain: 0.6 }); this.flash.set('arrow:t_siren', 2); this.comeTrue('fire', 'SIREN'); }
   }

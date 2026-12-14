@@ -30,6 +30,8 @@ for (const item of LIST.split(',')) {
     R.plain = await sample(null);
     for (const [toy, lab] of [['cow', 'COWBELL'], ['storm', 'THUNDER'], ['fire', 'SIREN']]) { await page.waitForFunction(() => window.__b36.game.sim.balls.some(b => b.live && !b.inLane), null, { timeout: 20000 }).catch(() => {}); R[toy] = await sample([toy, lab]); await page.screenshot({ path: 'test-out/perf-sp/' + tag + '-' + toy + '.png' }); }
     R.allOn = await sample(null);
+    // round J: the curtain call with every story back at once (the cow, the horse, the storm, the truck's multiball) under the sign-off
+    await page.evaluate(() => { window.__b36.game.signOffEarly(); }); await sleep(3500); R.finale = await sample(null); R.finaleToys = await page.evaluate(() => (window.__b36.game.finale || {}).toys || null); await page.screenshot({ path: 'test-out/perf-sp/' + tag + '-finale.png' });
     R.toyVerts = await page.evaluate(() => { const v = window.__b36.view, out = {}; for (const k of ['cow', 'horse', 'truck', 'car']) { const t = v[k]; if (!t) continue; let n = 0, m = 0, f = 0; t.root.traverse(o => { if (o.isMesh) { m++; n += o.geometry.attributes.position.count; if (o.userData.flat) f += o.geometry.attributes.position.count; } }); out[k] = { meshes: m, verts: n, flatVerts: f }; } const tot = { meshes: 0, verts: 0 }; v.scene.traverse(o => { if (o.isMesh && o.visible) { tot.meshes++; tot.verts += o.geometry.attributes.position.count; } }); out.sceneVisible = tot; out.pr = window.__perf; out.canvas = [v.renderer.domElement.width, v.renderer.domElement.height]; return out; });
   } catch (e) { R.err = String(e).slice(0, 300); }
   R.errs = errs.slice(0, 5);

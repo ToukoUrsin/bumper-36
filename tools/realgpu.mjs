@@ -47,7 +47,7 @@ try {
       await ev('window.__b36.game.signOffEarly() || 1'); R.closing = await ev(SAMPLE(6)); await shot('closing-' + SIZE);
       await sleep(9000); await shot('finale-' + SIZE); R.finale = await ev(SAMPLE(6)); R.finaleToys = await ev('(window.__b36.game.finale || {}).toys || null');
       await waitFor("window.__b36.state === 'paper'", 150000); await sleep(2500); R.paper = await ev(SAMPLE(6)); await shot('paper-' + SIZE);
-      if (process.env.LATER) { await key(' ', 'Space', 32); await sleep(1500); await ev('(() => { const g = window.__b36.game; g.bot = true; g.ballsTotal = 99; return 1; })()'); await waitFor("document.documentElement.classList.contains('quiet')", 40000); await sleep(4000); R.later = await ev(SAMPLE(6)); R.laterCls = await ev('document.documentElement.className'); R.laterText = await ev("document.body.innerText.replace(/\\s+/g, ' ').slice(0, 600)"); await shot('later-' + SIZE); }
+      if (process.env.LATER) { await key('a', 'KeyA', 65); await sleep(1500); await ev('(() => { const g = window.__b36.game; g.bot = true; g.ballsTotal = 99; return 1; })()'); await waitFor("document.documentElement.classList.contains('quiet')", 40000); await sleep(4000); R.later = await ev(SAMPLE(6)); R.laterCls = await ev('document.documentElement.className'); R.laterText = await ev("document.body.innerText.replace(/\\s+/g, ' ').slice(0, 600)"); await shot('later-' + SIZE); }
     } else {
       // prod: no hooks; press Space to go on the air, play a while with flippers, sample
       await key(' ', 'Space', 32); await sleep(4000);
