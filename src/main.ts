@@ -54,6 +54,8 @@ const v = { balls: [], flip: [0, 0], plunger: 0, lamps: new Map(), flash: new Ma
 const muteUI = { enabled: false } as any;
 
 function bgWidth() { return Math.round(Math.min(420, Math.max(250, innerWidth * 0.22))); }
+/** round I: the layout resize() last computed (the view is built with it, so its first canvas size is the final one) */
+let lastLay: { w: number; h: number; bgW: number; bgH: number; playBgH: number } | null = null;
 function resize() {
   // portrait (phones): the backglass is a band across the top and the table fills the rest
   // landscape: the backglass is a lit band across the top, over the table (the story where the eyes are); ?strip keeps the old side strip
@@ -66,8 +68,8 @@ function resize() {
   de.style.setProperty('--bgw', (portrait ? w : bw) + 'px'); de.style.setProperty('--bgh', bh + 'px');
   de.style.setProperty('--ts', (portrait ? Math.min(bh / 300, w / 420) : band ? Math.min(bhFull / 158, w / 1300) : Math.min(h / 900, bw / 330)).toFixed(3));
   // (round E: software GL's pixel ratio follows the window's area off the air, softArea)
-  if (view && soft && !q.has('pr') && !lite && state !== 'play') { const np = prStepped ? Math.min(softFloor(), SOFT_PR_LOW * softArea()) : softFloor(); if (Math.abs(np - pr) > 0.01) { pr = np; view.pr = pr; } }
-  v.backglassW = bw; view?.resize(w, h, bw, bh, band ? Math.round(bhFull * 0.6) : bh);   // (look round 19: the play band's height, so Space resizes no canvas)
+  if (soft && !q.has('pr') && !lite && state !== 'play') { const np = prStepped ? Math.min(softFloor(), SOFT_PR_LOW * softArea()) : softFloor(); if (Math.abs(np - pr) > 0.01) { pr = np; if (view) view.pr = pr; } }
+  v.backglassW = bw; lastLay = { w, h, bgW: bw, bgH: bh, playBgH: band ? Math.round(bhFull * 0.6) : bh }; view?.resize(w, h, bw, bh, lastLay.playBgH);   // (look round 19: the play band's height, so Space resizes no canvas)
 }
 
 function attract() {
@@ -325,7 +327,7 @@ function rebuildView(why: string) {
   const nc = canvas.cloneNode(false) as HTMLCanvasElement; canvas.replaceWith(nc);
   try { view?.dispose(); } catch { /* old context already gone */ }
   canvas = nc; bindCanvas(nc);
-  view = new TableView(canvas, buildTable(), props, tier); view.setPixelRatio(pr); resize(); if (halfRate) view.setRenderEvery(2);
+  view = new TableView(canvas, buildTable(), props, tier, lastLay ? { pr, ...lastLay } : undefined); view.setPixelRatio(pr); resize(); if (halfRate) view.setRenderEvery(2);
   view.qLock = state === 'play'; guardView(); if (why !== 'show') recovers.push({ why, at: Math.round(performance.now()) });
 }
 function guardView() {
@@ -712,7 +714,8 @@ const bootT: Record<string, number> = {};
 async function boot() {
   bootT.start = performance.now();
   await loadFonts(); bootT.fonts = performance.now();
-  view = new TableView(canvas, buildTable(), props, tier); bootT.view = performance.now(); if (halfRate) view.setRenderEvery(2);
+  resize();   // (round I: the layout first, then a view built at its size: one canvas allocation and one studio painting at boot)
+  view = new TableView(canvas, buildTable(), props, tier, lastLay ? { pr, ...lastLay } : undefined); bootT.view = performance.now(); if (halfRate) view.setRenderEvery(2);
   view.setPixelRatio(pr); guardView();
   resize(); addEventListener('resize', resize);
   attract(); showTitle();
