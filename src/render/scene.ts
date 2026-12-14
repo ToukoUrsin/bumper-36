@@ -225,6 +225,8 @@ export class TableView {
     // ---------- materials ----------
     const brass = new THREE.MeshStandardMaterial({ color: 0xd9ab52, metalness: 1, roughness: 0.28 });
     const chrome = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.05 });
+    // round J2 (u21: on software GL the ball read as a white faceted gem): the ball is its own polished steel (the low tiers' steel matcap, a rounder sphere)
+    const ballSteel = new THREE.MeshStandardMaterial({ color: 0xd8dce2, metalness: 1, roughness: 0.12 }); ballSteel.userData.cap = 'steel';
     const rubber = new THREE.MeshStandardMaterial({ color: 0xa82a1a, roughness: 0.55, metalness: 0 });
     const whiteRubber = new THREE.MeshStandardMaterial({ color: 0xece4d2, roughness: 0.5 });
     const plastic = new THREE.MeshStandardMaterial({ color: 0xcfc0a0, roughness: 0.35, metalness: 0 }); plastic.userData.cap = 'plastic';
@@ -428,7 +430,7 @@ export class TableView {
     this.bootMark('balls');
     // ---------- balls ----------
     for (let i = 0; i < 3; i++) {
-      const bm = new THREE.Mesh(new THREE.SphereGeometry(T.ballR, softGLHint() ? 16 : 32, softGLHint() ? 12 : 20), chrome); bm.castShadow = hi; bm.visible = false; bm.scale.setScalar(1.1); g.add(bm); this.ballMeshes.push(bm); this.ballQuat.push(new THREE.Quaternion());   // (drawn a tenth over its true size: u9 judge found it small)
+      const bm = new THREE.Mesh(new THREE.SphereGeometry(T.ballR, softGLHint() ? 28 : 32, softGLHint() ? 20 : 20), ballSteel); bm.castShadow = hi; bm.visible = false; bm.scale.setScalar(1.1); g.add(bm); this.ballMeshes.push(bm); this.ballQuat.push(new THREE.Quaternion());   // (drawn a tenth over its true size: u9 judge found it small)
       const sm = new THREE.Mesh(new THREE.CircleGeometry(T.ballR * 1.5, 20), new THREE.MeshBasicMaterial({ map: (this as any)._haloTex, color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.NormalBlending }));
       sm.material = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false, alphaMap: blobTex() });
       sm.rotation.x = -Math.PI / 2; sm.visible = false; g.add(sm); this.shadows.push(sm);

@@ -543,10 +543,13 @@ function placeLaunch() {
   // just below the flippers where the eyes already are (the band keeps the dialogue; nothing covers the slings)
   const ar = apronRect();
   if (wait && ar) {
-    k = 'ap' + [ar.x, ar.y, ar.w, ar.h].map(Math.round).join(',');
+    // round J2 (u21: at 1920 the caption row sat on a squashed HOLD SPACE strip): while the ball waits in the lane the caption row steps aside
+    // (the band keeps the line) and the plate takes the row's height too, between the table's left wall and the lane's inner wall
+    const t0 = apLineR ? Math.min(apLineR.y, ar.y) : ar.y, ph = ar.y + ar.h - t0;
+    k = 'ap' + [ar.x, t0, ar.w, ph].map(Math.round).join(',');
     if (k !== launchKey) {
-      const s = launchEl.style; s.display = 'flex'; s.left = (ar.x + ar.w / 2) + 'px'; s.top = (ar.y + ar.h / 2) + 'px'; s.width = Math.round(ar.w) + 'px'; s.height = Math.round(ar.h) + 'px';
-      s.fontSize = Math.max(14, Math.min(ar.h * 0.5, 40, ar.w / 16)).toFixed(1) + 'px';
+      const s = launchEl.style; s.display = 'flex'; s.left = (ar.x + ar.w / 2) + 'px'; s.top = (t0 + ph / 2) + 'px'; s.width = Math.round(ar.w) + 'px'; s.height = Math.round(ph) + 'px';
+      s.fontSize = Math.max(14, Math.min(ph * 0.5, 40, ar.w / 16)).toFixed(1) + 'px';
       launchEl.classList.add('ap'); launchEl.classList.remove('reh');
     }
   } else if (wait) {
@@ -577,7 +580,7 @@ function placeLaunch() {
   const apOn = !!ar; if (apOn !== apMode) { apMode = apOn; document.documentElement.classList.toggle('apcue', apOn); }
   (apron ||= new ApronCue()).update(ar, wait || paused);
   if (!apLine) { const al = apLine = new ApronLine(); ui.storyFlash = (t, k) => al.flash(t, k); }   // (look round 21: story moments are said in the caption row while the ball is live)
-  apLine.update(paused ? null : apLineR, performance.now());
+  apLine.update(paused || (wait && !!ar) ? null : apLineR, performance.now());
   // the rehearsal skip, beside the table (the margin left of the cabinet), while there is room for it
   let sk = 'off';
   if (live && g.rehearsal && !g.skipReh && !g.rehCow && !coarse && v.backglassW > 0) {
