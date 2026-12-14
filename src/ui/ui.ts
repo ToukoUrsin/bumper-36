@@ -159,11 +159,15 @@ export class UI implements UIHooks {
     if (p.d) { const d = $('#delta'); const m = /^(\S+)(\s+)(.*)$/.exec(p.d[0]); if (m) { d.textContent = m[1]; const w = document.createElement('i'); w.textContent = ' ' + m[3]; d.append(w); } else d.textContent = p.d[0]; d.className = p.d[1]; this.deltaT = p.d[2]; }   // (round 21: the why is its own <i>: while the ball is live only the number shows)
   }
   /** round C: the listeners on a mechanical score reel: seven drums that roll to each digit (transform only), no words */
-  private reel: HTMLElement[] = []; private reelN = '';
+  // (round J, u20: the reel put 70 loose digits in the DOM and before screen readers: the drums' digits are CSS-drawn (attr), the reel is
+  // aria-hidden, and one visually hidden span says the number)
+  private reel: HTMLElement[] = []; private reelN = ''; private reelSr: HTMLElement | null = null;
   private setReel(n: string) {
     const ne = $('#num'); if (!ne) return;
-    if (!this.reel.length || !ne.querySelector('.reel')) { this.reel = []; ne.textContent = ''; const r = document.createElement('span'); r.className = 'reel';
-      for (let i = 0; i < 7; i++) { const dr = document.createElement('i'), s = document.createElement('b'); s.innerHTML = ['\u00a0', 0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(x => '<span>' + x + '</span>').join(''); dr.append(s); r.append(dr); this.reel.push(s); } ne.append(r); this.reelN = ''; }
+    if (!this.reel.length || !ne.querySelector('.reel')) { this.reel = []; ne.textContent = ''; const r = document.createElement('span'); r.className = 'reel'; r.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < 7; i++) { const dr = document.createElement('i'), s = document.createElement('b'); s.innerHTML = ['\u00a0', 0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(x => '<span data-d="' + x + '"></span>').join(''); dr.append(s); r.append(dr); this.reel.push(s); }
+      const sr = this.reelSr = document.createElement('span'); sr.className = 'rsr'; ne.append(r, sr); this.reelN = ''; }
+    const t = /\d/.test(n) ? n.trim() : '\u2014'; if (this.reelSr && this.reelSr.textContent !== t) this.reelSr.textContent = t;
     const d = n.replace(/\D/g, '').slice(-7); if (d === this.reelN) return; this.reelN = d; const pad = d.padStart(7, ' ');
     for (let i = 0; i < 7; i++) { const ch = pad[i], k = ch === ' ' ? 0 : +ch + 1, tf = 'translateY(' + (-k) + 'em)'; if (this.reel[i].style.transform !== tf) this.reel[i].style.transform = tf; }
   }

@@ -370,7 +370,12 @@ let pr = q.has('pr') ? Number(q.get('pr')) : soft ? softFloor() : Math.min(devic
 const noAdapt = q.has('pr') || q.has('noadapt'); const jsT = { upd: 0, ren: 0, n: 0 };
 // software GL keeps a resolution floor (softFloor); past it the ladder cuts effects and draw rate instead
 const prFloor = () => soft ? Math.max(softFloor(), Math.min(PR_MIN[tier], 0.75) - deep * 0.05) : PR_MIN[tier];
-let ftAcc = 0, ftN = 0, slowFor = 0, adaptAfter = 2.5, ups = 0, fastFor = 0, halfTrial = 0, fullDraws = 0, halfDone = false, halfD0 = 0, halfT0 = 0;
+// round J (real GPU, Mac mini 2014 Intel HD 5000: at 1920 the title's boot hitches, a few 100-400 ms frames while programs link and textures go up,
+// read as a slow machine and took mid to low; the same GPU played mid at 1366 at 59-60 fps): on a real GPU the ladder starts after a longer warm-up,
+// waits after each step for its own new programs, and reads the share of frames over 21 ms, not their mean, so a few long frames never step it down.
+// Mid steps its pixels (0.85, then 0.75, MSAA kept) and never takes the low tier (software GL's settings)
+const GPU_WARM = 6, GPU_SETTLE = 3.5, GPU_SLOW_SHARE = 0.15, GPU_SLOW_FOR = 2; let slowN = 0; let gpuSteps = 0;
+let ftAcc = 0, ftN = 0, slowFor = 0, adaptAfter = soft ? 2.5 : GPU_WARM, ups = 0, fastFor = 0, halfTrial = 0, fullDraws = 0, halfDone = false, halfD0 = 0, halfT0 = 0;
 // round 20 (look): LITE, the last step and said once: play under 15 fps for 4 s takes pr 0.4, no post pass, the cast frozen, the
 // plaques from the atlas, the listeners at 1 Hz (?lite forces it in the test build). It never goes lower: the table stays playable
 let lite = false, liteFor = 0, liteD = -1, liteT = 0;
@@ -392,9 +397,9 @@ function adapt(dt: number) {
   if (TEST && !lite && state === 'play' && q.has('lite')) goLite();
   if (noAdapt) return;
   if (adaptAfter > 0) { adaptAfter -= dt; return; }
-  ftAcc += dt; ftN++;
+  ftAcc += dt; ftN++; if (dt > 0.021) slowN++;
   if (ftAcc < 0.5) return;
-  const avg = ftAcc / ftN; ftAcc = 0; ftN = 0;
+  const avg = ftAcc / ftN, slowShare = slowN / ftN; ftAcc = 0; ftN = 0; slowN = 0;
   // (counted in pictures of the table, not page frames: half rate and the title's quarter rate draw less often than the page ticks)
   const nowT = performance.now(), dps = liteD >= 0 ? (view.draws - liteD) * 1000 / Math.max(1, nowT - liteT) : 99; liteD = view.draws; liteT = nowT;
   if (state === 'title' && dps < 99 && !view.titleHold && !document.querySelector('#credits:not(.hidden), #gallery:not(.hidden)')) titleDps = titleDps < 0 ? dps : titleDps * 0.7 + dps * 0.3;
@@ -411,17 +416,19 @@ function adapt(dt: number) {
   // (round 16: kept unless it costs more than 8% of the drawn frames. Whole shows at 1366 on p8: with half rate the page ran at
   // 41-44 frames a second against 23-26 at full, the same ~22 GL draws, and a third of the frames over 250 ms (7-10 vs 21-36): the
   // skipped draws leave the GPU thread room to raster the page's layers, which is what held the long frames)
-  if (avg > 0.0195) { slowFor += 0.5; fastFor = 0; } else { slowFor = 0; if (avg < 0.0135) fastFor += 0.5; else fastFor = 0; }
+  const slowWin = soft ? avg > 0.0195 : slowShare >= GPU_SLOW_SHARE;
+  if (slowWin) { slowFor += 0.5; fastFor = 0; } else { slowFor = 0; if (avg < 0.0135) fastFor += 0.5; else fastFor = 0; }
   if (slowFor >= 1.5 && locked) { slowFor = 0; if (soft && SOFT_HZ >= 59 && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } }
-  else if (slowFor >= 1.5 && safeStep()) {
-    slowFor = 0; adaptAfter = 1.5;
-    if (tier === 'high') { tier = 'mid'; view.setTier(tier); pr = Math.min(pr, PR_MAX[tier]); view.setPixelRatio(pr); }
+  else if (slowFor >= (soft ? 1.5 : GPU_SLOW_FOR) && safeStep()) {
+    slowFor = 0; adaptAfter = soft ? 1.5 : GPU_SETTLE; gpuSteps++;
+    if (!soft && tier === 'mid') { if (pr > 0.76) { pr = pr > 0.86 ? 0.85 : 0.75; view.setPixelRatio(pr); } }   // (round J: a real GPU at mid gives a few pixels, to 0.75, and never takes software GL's low tier: Intel HD 5000 at 1920 played low at 55-60 but its title stayed slow on low too)
+    else if (tier === 'high') { tier = 'mid'; view.setTier(tier); pr = Math.min(pr, PR_MAX[tier]); view.setPixelRatio(pr); }
     else if (tier === 'mid') { tier = 'low'; view.setTier(tier); pr = Math.min(Math.max(pr, PR_MIN.low), PR_MAX.low); view.setPixelRatio(pr); }   // effects go before pixels
     else if (pr > prFloor() + 0.01) { pr = Math.max(prFloor(), pr - 0.1); view.setPixelRatio(pr); }
     // (round E: never while software GL is paced (SOFT_HZ): the pacing already leaves empty frames, and half rate on top capped the table at 20 pictures a second, title and play: tools/diag-e.mjs)
     else if (soft && SOFT_HZ >= 59 && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } // only below 30 draws a second: halving never costs drawn frames
   } else if (fastFor >= 5 && ups < 2 && !lite && !locked && safeStep() && pr < Math.min(devicePixelRatio || 1, PR_MAX[tier])) { fastFor = 0; ups++; pr = Math.min(PR_MAX[tier], pr + 0.1); view.setPixelRatio(pr); }
-  if (TEST) (window as any).__perf = { avg, pr, tier, half: halfRate, deep, lite, prStepped, titleDps: +titleDps.toFixed(1) };
+  if (TEST) (window as any).__perf = { avg, slowShare: +slowShare.toFixed(2), gpuSteps, pr, tier, half: halfRate, deep, lite, prStepped, titleDps: +titleDps.toFixed(1) };
 }
 
 // ---------------- loop ----------------
@@ -561,6 +568,8 @@ function placeLaunch() {
   // round C (nothing to read while the ball is live): on the air with a ball in play the page shows no words at all, only the score
   // reel's digits, the called prop's icon and lamps (style.css html.quiet); rules and hints wait for the ball to be down, the rehearsal and the paper
   const qt = up && g.live && !g.rehearsal; if (qt !== quietOn) { quietOn = qt; document.documentElement.classList.toggle('quiet', qt); }
+  // round J (u20: "calmer frames while the ball is live"): after a visit's first show a live ball has the call lamp and the table, nothing else
+  const cm = qt && !g.firstShow; if (cm !== calmOn) { calmOn = cm; document.documentElement.classList.toggle('calm', cm); }
   // round 14: a rehearsal ball left in the lane: the prompt pulses until the player plunges (the director has called for it)
   const nag = !!g.plungeNag && launchKey !== 'off';
   if (nag && !nagAnim) nagAnim = launchEl.animate([{ filter: 'brightness(1)', scale: '1' }, { filter: 'brightness(1.7)', scale: '1.08' }, { filter: 'brightness(1)', scale: '1' }], { duration: 800, iterations: Infinity, easing: 'ease-in-out' });
@@ -590,7 +599,7 @@ function placeRedKey() {
 }
 /** round G (u18: teach the catch): the HOLD lamp over the flipper the ball came to (Game.holdLamp): HOLD + its key, then LET GO, then FLIP. Big in the
  *  rehearsal; round H: on the air (a first show, while the catch-and-flip assist is on) two thirds of that, with its key and no sub line */
-let holdEl: HTMLElement | null = null, hlKey = '-';
+let holdEl: HTMLElement | null = null, hlKey = '-'; let calmOn = false;
 function placeHold() {
   holdEl ||= document.getElementById('holdlamp'); if (!holdEl || !view) return;
   const L = state === 'play' && game && !paused ? game.holdLamp() : null;
