@@ -574,7 +574,7 @@ export class TableView {
   private warmBusy = false; private parallel: boolean | null = null;
   private warmStep(now: number, title = false) {
     if (!this.warmQ.length || !this.warmUndo || this.warmBusy || (TEST && (window as any).__noWarm)) return;   // (tools/progprobe.mjs holds the queue)
-    if (this.parallel === null) this.parallel = !!this.renderer.extensions.get('KHR_parallel_shader_compile') && WARM !== 'old';
+    if (this.parallel === null) this.parallel = this.renderer.extensions.has('KHR_parallel_shader_compile') && WARM !== 'old';   // (has: no console warning where it is missing)
     if (TEST) (window as any).__warmPar = this.parallel;
     if (this.parallel) { if (now - this.warmAt < 30) return; this.warmAt = now; this.warmAsync(); return; }
     if (now - this.warmAt < (title ? 250 : 150)) return; this.warmAt = now;
