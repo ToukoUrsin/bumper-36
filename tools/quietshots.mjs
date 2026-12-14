@@ -19,7 +19,7 @@ async function words(page) {
   return page.evaluate(() => {
     const vis = e => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false;
       let op = 1; for (let x = e; x && x.nodeType === 1; x = x.parentElement) { const cs = getComputedStyle(x); if (cs.display === 'none' || cs.visibility === 'hidden') return false; op *= +cs.opacity; } return op > 0.1; };
-    const out = [], label = [], lamp = [], call = [], beat = [];   // (round K: the story beat's cover plate and the sign-off card are sanctioned) const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const out = [], label = [], lamp = [], call = [], beat = [];   /* (round K: the story beat's cover plate and the sign-off card are sanctioned) */ const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n; (n = tw.nextNode());) { const t = (n.textContent || '').trim(); if (!/[A-Za-z]/.test(t)) continue; const e = n.parentElement; if (!e || e.closest('script,style') || !vis(e)) continue;
       if (e.matches('#plq > span.qk') && /^[A-Z]+$/.test(t)) { label.push(t); continue; } if (e.closest('#holdlamp')) { lamp.push(t); continue; } if (e.closest('#castcap.big, #signcard')) { beat.push(t); continue; } if (e.matches('#callout > b.cw') && /^[A-Z]+$/.test(t)) { call.push(t); continue; } out.push((e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + (e.className || '')) + ': ' + t.slice(0, 40)); }
     const cl = document.documentElement.classList; const reel = document.querySelectorAll('#num .reel i').length;

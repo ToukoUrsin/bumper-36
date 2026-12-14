@@ -946,3 +946,6 @@ html:has(#paper:not(.hidden), #title:not(.hidden)) #signcard { display: none !im
 #paperCard .grade { margin: .25em auto .1em; text-align: center; font-family: 'Courier Prime', monospace; font-size: 13px; letter-spacing: .04em; color: #3a2414; }
 #paperCard .grade b { font-family: 'Limelight', serif; font-weight: 400; letter-spacing: .08em; color: #8a2a18; }
 #paperCard .grade .st { color: #b07a1a; letter-spacing: .1em; font-size: 15px; }
+/* round K: the big cover plate's type is its own (html.band.slim's smaller caption type won on specificity: 18 px at 1366) */
+html #castcap.big .said { font-size: var(--bfs, 40px) !important; line-height: 1.1 !important; }
+html #castcap.big .who { font-size: calc(var(--bfs, 40px) * .52) !important; }
