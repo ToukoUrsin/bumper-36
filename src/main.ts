@@ -396,7 +396,7 @@ const softMin = () => (Math.max(0.5, Math.min(0.66, 540 / Math.max(1, innerWidth
 // 0.507): the static layer (TableView.scDraw) holds nearly every pixel and is redrawn rarely, so the per-frame cost is its one quad and the live parts
 // (tools/perf-d.mjs pr A/B on 4 vCPU: play 38.8 at 0.75 vs 38.5 at 0.51 table pictures/s). The probe itself runs at the old ratio, so its threshold keeps
 // its calibration; a machine that fails it steps to SOFT_PR_LOW as before. Wider windows keep 1366's number of table pixels (softArea)
-// (round L: 800, was 750: perf-d on 4 vCPU SwiftShader at 1366, 2 alternated runs in one sandbox: play page v2-28 (0.70) 48.7/52.6, 0.84 (900 px) 50.7/51.7,
+// (round L, after round K3's 900 px / pr 0.84: 800, was 750: perf-d on 4 vCPU SwiftShader at 1366, 2 alternated runs in one sandbox: play page v2-28 (0.70) 48.7/52.6, 0.84 (900 px) 50.7/51.7,
 // 0.75 (800 px) 55.6/56.4; fixed ratios: 0.70 55.1, 0.85 54.6, 1.0 48.5/42.7. The table's still layer is also sharpened once per build (scSmooth, CAS))
 const SOFT_PX = Number(q.get('softpx')) || 800;
 // (wider than 1366 the page itself costs more per frame (tools/perf-d.mjs at 1920 on 4 vCPU, fixed pr: play page 55 at 0.31, 51 at 0.4, 39 at 0.5), so the
@@ -657,12 +657,14 @@ function placeHold() {
   if (!L) { if (hlKey !== 'off') { hlKey = 'off'; holdEl.style.display = 'none'; } return; }
   const reh = game.rehearsal && !game.live, a = view.screenOf(L.side ? 0.13 : -0.13, -0.035, 0.02), e0 = view.screenOf(-0.1, 0.2, 0.02), e1 = view.screenOf(0.1, 0.2, 0.02);
   const big = Math.max(26, Math.min(54, (e1.x - e0.x) / 4.3)), fs = reh ? big : Math.max(22, big * 0.8);   // (round I, u20: a size larger at 1366 on software GL; was 22-46 and 0.66 of it on the air)
-  const k = [L.side, L.phase, reh ? 1 : 0, Math.round(a.x), Math.round(a.y), Math.round(fs)].join(',');
+  // round K3 (u23 j2: "cut the HOLD / LET GO / FLIP text burden"): on the air the lamp is full size for a visit's first two catches, then a small tag (word and key)
+  const small = !reh && game.airParks > 2;
+  const k = [L.side, L.phase, reh ? 1 : 0, small ? 1 : 0, Math.round(a.x), Math.round(a.y), Math.round(fs)].join(',');
   if (k === hlKey) return; hlKey = k;
   const key = coarse ? (L.side ? 'RIGHT' : 'LEFT') : (L.side ? '/' : 'Z');
   const word = L.phase === 'hold' ? 'HOLD' : L.phase === 'held' ? 'LET GO' : L.phase === 'flip' ? 'FLIP' : 'GET READY';
   const sub = L.phase === 'hold' ? 'HOLD THE FLIPPER UP: THE BALL STAYS' : L.phase === 'held' ? 'THEN FLIP WHEN THIS LAMP SAYS FLIP' : L.phase === 'flip' ? (game.rehHold ? 'ANY FLIP NOW RINGS THE BELL' : 'NOW: IT GOES TO THE RED') : 'FLIP WHEN THIS LAMP SAYS FLIP';
-  holdEl.innerHTML = '<b>' + word + '</b><kbd>' + key + '</kbd>' + (reh ? '<i>' + sub + '</i>' : ''); holdEl.className = L.phase;
+  holdEl.innerHTML = '<b>' + word + '</b><kbd>' + key + '</kbd>' + (reh ? '<i>' + sub + '</i>' : ''); holdEl.className = L.phase + (small ? ' small' : '');
   const s = holdEl.style; s.display = 'block'; s.left = a.x.toFixed(0) + 'px'; s.top = a.y.toFixed(0) + 'px'; s.fontSize = fs.toFixed(0) + 'px';
 }
 /** round H (u19: "the S skip is never shown": #rehskip hid whenever the ball was up): after REH_SKIP_MISSES failed tries in the rehearsal a gold
@@ -682,12 +684,15 @@ function placeSkip() {
   skip2.style.setProperty('visibility', 'visible', 'important');
 }
 /** round E: the first show's clock dial in the band (Game.clockFrac), redrawn at most twice a second and only when its step changes (120 steps) */
-let clockEl: HTMLElement | null = null, clockKey = '', clockAt = 0;
+let clockEl: HTMLElement | null = null, clockTxt: HTMLElement | null = null, clockKey = '', clockAt = 0;
 function placeClock(now: number) {
   if (now - clockAt < 500) return; clockAt = now;
   const el = clockEl ||= document.getElementById('clockd'); if (!el) return;
   const f = state === 'play' && game ? game.clockFrac() : null; const st = f == null ? -1 : Math.round(f * 120);
-  const key = String(st); if (key === clockKey) return; clockKey = key;
+  // round K3 (u23 j2: "the paper came at BALL 3/5 with no warning"): the dial carries its time in words, seconds to the sign-off
+  const secs = f == null ? -1 : Math.ceil(game.clockLeft() ?? 0), tl = clockTxt ||= document.getElementById('clockt');
+  const key = st + '|' + secs; if (key === clockKey) return; clockKey = key;
+  if (tl) { if (st < 0) tl.classList.remove('on'); else { tl.textContent = secs > 0 ? Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ' TO SIGN-OFF' : 'CLOSING'; tl.classList.add('on'); tl.classList.toggle('late', secs <= 30); } }
   if (st < 0) { el.classList.remove('on'); return; }
   const left = 100 - st / 1.2, col = left <= 20 ? '#ff5a3c' : '#ffcf6a';
   el.style.background = 'conic-gradient(' + col + ' 0 ' + left.toFixed(1) + '%, #2a1a0c ' + left.toFixed(1) + '% 100%)'; el.classList.add('on');
