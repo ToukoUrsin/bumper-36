@@ -189,7 +189,9 @@ function sconce(g: CanvasRenderingContext2D, P: (x: number, y: number, z: number
 }
 
 function grain(g: CanvasRenderingContext2D, W: number, H: number) {
-  const n = document.createElement('canvas'); n.width = n.height = 128; const ng = n.getContext('2d', { willReadFrequently: true })!;   // (round L: a CPU canvas: tools/title-trace.mjs at 1920 on SwiftShader, the GPU-backed noise tile read back for the room's pattern (CanvasRenderingContext2D::FinalizeFrame -> ReadbackImagePixels) was the title's 650-1030 ms frame right after prepStudio) const id = ng.createImageData(128, 128);
+  // (round L: the noise tile is a CPU canvas: tools/title-trace.mjs at 1920 on SwiftShader, the GPU-backed tile read back for the room's pattern
+  // (CanvasRenderingContext2D::FinalizeFrame -> ReadbackImagePixels) was the title's 650-1030 ms frame right after prepStudio)
+  const n = document.createElement('canvas'); n.width = n.height = 128; const ng = n.getContext('2d', { willReadFrequently: true })!; const id = ng.createImageData(128, 128);
   let s = 7; for (let i = 0; i < id.data.length; i += 4) { s = (s * 16807) % 2147483647; const v = s % 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 10; }
   ng.putImageData(id, 0, 0); g.fillStyle = g.createPattern(n, 'repeat')!; g.fillRect(0, 0, W, H);
 }
