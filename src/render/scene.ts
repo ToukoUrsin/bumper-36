@@ -1354,6 +1354,7 @@ export class TableView {
     }
     return best;
   }
+  private plW = 0; private plH = 0;
   private placeCast(v: ViewState) {
     if (!this.castEl) this.castEl = document.getElementById('castcap'); const el = this.castEl; if (!el || !this.fit) return;
     const c = v.cast; const on = !!c && (!v.attract || !!v.demo) && c.age < c.len;
@@ -1374,9 +1375,11 @@ export class TableView {
         const p = this.screenOf(this.mom.x, this.mom.y, 0.05), yy = Math.max(0.2, Math.min(1.0, this.mom.y));
         const xl = Math.max(f.ax + 4, this.screenOf(-0.225, yy, 0).x), xr = Math.min(f.ax + f.aw - 4, this.screenOf(0.225, yy, 0).x);
         const tT = Math.max(f.ay + 4, this.screenOf(0, 1.1, 0).y), tB = Math.min(H - 6, this.screenOf(0, 0.14, 0).y);
-        const w = Math.max(200, Math.min(560, xr - xl - 8)); el.style.width = w.toFixed(0) + 'px';
-        const bfs = Math.max(15, Math.min(40, w / 13.5)); el.style.setProperty('--bfs', bfs.toFixed(1) + 'px');
-        const h = el.offsetHeight || 120;
+        // (round L: the plate's width and type are written only when they change, by 6 px or more, and its height is read once for each: written
+        // every picture while the lens pushed in, they re-laid out and re-rastered the plate on every frame of a set piece, a 2D layer over the table)
+        const w0 = Math.max(200, Math.min(560, xr - xl - 8)), w = Math.abs(w0 - this.plW) < 6 && !fresh ? this.plW : Math.round(w0);
+        if (w !== this.plW || fresh || !this.plH) { this.plW = w; el.style.width = w + 'px'; el.style.setProperty('--bfs', Math.max(15, Math.min(40, w / 13.5)).toFixed(1) + 'px'); this.plH = el.offsetHeight || 120; }
+        const h = this.plH;
         // where on the table (u8 4): once per moment, the playfield height whose plate covers the least of what is in play
         // (bumpers, targets, the flippers, the balls, the toy itself most of all); then it rides the camera at that height
         const x = Math.max(xl + 4, Math.min(xr - w - 4, p.x - w / 2));

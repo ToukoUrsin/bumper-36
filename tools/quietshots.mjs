@@ -68,6 +68,7 @@ for (const [w, h] of PARTS.split(',').map(s => s.split('x').map(Number))) {
     // round K: the sign-off card ("...AND ONE COW." with the announcer's figure)
     S.signoff = await page.waitForFunction(() => { const c = document.querySelector('#signcard.on'); return c ? c.textContent : false; }, null, { timeout: 45000 }).then(h => h.jsonValue()).catch(() => null);
     if (S.signoff) { await sleep(700); await page.screenshot({ path: OUT + '/signoff-' + tag + '.png' }); }
+    S.signDiag = await page.evaluate(() => { const g = window.__b36.game; return { closing: !!g.closing, over: !!g.over, flags: [...(g.flags || [])], multi: !!g.multiUsed, tail: g.signTail || '', finale: g.finale?.phase || '', state: window.__b36.state }; });
     const fs0 = await page.waitForFunction(() => window.__b36.game.finalOn && window.__b36.game.finale?.lit, null, { timeout: 90000 }).then(() => true).catch(() => false);
     if (fs0) { await sleep(900); await page.screenshot({ path: OUT + '/final-' + tag + '.png' }); await sample(page, 'final', 2); }
     const out = await page.waitForFunction(() => window.__b36.game.finale?.phase === 'out', null, { timeout: 30000 }).then(() => true).catch(() => false);
