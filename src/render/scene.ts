@@ -485,6 +485,7 @@ export class TableView {
     [2, 3, 4, 5].forEach((m, i) => { specs.push({ key: 'combo:' + m, shape: 'round', text: m + '\u00d7', color: jade }); places.push({ key: 'combo:' + m, x: -0.045 + i * 0.03, y: 0.235, ang: Math.PI / 2, w: 0.02, h: 0.02 }); });
     // round C (no words on screen while the ball is live): the printed inserts are lamps and symbols, no lettering
     const toys: [string, string, string][] = [['cow', '', white], ['storm', '', blue], ['horse', '', amber], ['fire', '', red]];
+    // (round L: these four stars are also the season's stars: Game.heldStars keeps a story's star lit in later shows)
     toys.forEach(([k, txt, col], i) => { specs.push({ key: 'toy:' + k, shape: 'star', text: txt, color: col }); places.push({ key: 'toy:' + k, x: -0.072 + i * 0.048, y: 0.31, ang: Math.PI / 2, w: 0.03, h: 0.03 }); });
     specs.push({ key: 'shoot', shape: 'oval', text: '', color: red }); places.push({ key: 'shoot', x: 0, y: 0.125, ang: Math.PI / 2, w: 0.04, h: 0.024 });
     specs.push({ key: 'xball', shape: 'oval', text: '+1', color: amber }); places.push({ key: 'xball', x: 0, y: 0.19, ang: Math.PI / 2, w: 0.036, h: 0.022 });

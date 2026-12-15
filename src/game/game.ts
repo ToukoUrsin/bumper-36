@@ -1932,7 +1932,7 @@ export class Game {
     for (let m = 2; m <= 5; m++) if (this.combo >= m) L.set('combo:' + m, 1);
     for (const f of ['cow', 'storm', 'horse']) if (this.flags.has(f)) L.set('toy:' + f, 1);
     if (this.multiball) L.set('toy:fire', Math.sin(t * 10) > 0 ? 1.3 : 0.4); else if (this.multiUsed) L.set('toy:fire', 0.6);
-    for (const f of this.heldStars) if (!L.has('toy:' + f)) L.set('toy:' + f, t - this.starsT < 2.4 ? (Math.sin(t * 9) > 0 ? 1.2 : 0.3) : 0.42);
+    for (const f of this.heldStars) if (!L.has('toy:' + f)) L.set('toy:' + f, t - this.starsT < 2.4 ? (Math.sin(t * 9) > 0 ? 1.3 : 0.3) : 0.75);
     if (t < this.saveUntil) L.set('shoot', Math.sin(t * 8) > 0 ? 1 : 0.2);
     if (this.extraLit) { L.set('xball', 1); L.set('orbit', Math.sin(t * 9) > 0 ? 1.3 : 0.2); }
     if (this.extraBalls > 0) L.set('shoot', 1);
@@ -2316,7 +2316,7 @@ export class Game {
     if (this.nagShown) { this.nagShown = false; this.ui.line('DIRECTOR', "We're on the air.", '', 'director'); this.ui.lineEnd(); }
     // round 21 (u11): the rehearsal's cow never carries over, so the switch says so in one word
     this.nightTable();
-    this.ui.onAir(true); this.bn(this.night2 ? 'SECOND NIGHT \u00b7 THE STORM STAYS' : this.firstShow ? 'ON THE AIR \u00b7 NOW IT COUNTS' : 'ON THE AIR', 'good'); if (this.night2) this.ev('SECOND NIGHT', 'The storm stays all show: a wet, faster table and no help from the director. Your own aimed shot puts a red on the air; a clean one pays ' + CLEAN_RED.toLocaleString('en-US') + '.', 'chaos'); else this.ev('ON THE AIR', '10,000 listeners tuned in. Every cue counts now.' + (this.firstShow ? ' Thunder, hooves and the siren come true too.' : '') + (this.heldStars.length ? ' ' + this.starsLine() : ''), 'good');
+    this.ui.onAir(true); this.bn(this.night2 ? 'SECOND NIGHT \u00b7 THE STORM STAYS' : this.firstShow ? 'ON THE AIR \u00b7 NOW IT COUNTS' : this.heldStars.length ? 'ON THE AIR \u00b7 \u2605 ' + this.heldStars.length + ' OF 4 STARS LIT' : 'ON THE AIR', 'good'); if (this.night2) this.ev('SECOND NIGHT', 'The storm stays all show: a wet, faster table and no help from the director. Your own aimed shot puts a red on the air; a clean one pays ' + CLEAN_RED.toLocaleString('en-US') + '.', 'chaos'); else this.ev('ON THE AIR', '10,000 listeners tuned in. Every cue counts now.' + (this.firstShow ? ' Thunder, hooves and the siren come true too.' : '') + (this.heldStars.length ? ' ' + this.starsLine() : ''), 'good');
     if (this.heldStars.length) this.starsT = this.gt;
     void this.audio.play('audio/sfx/onair.mp3', 'onair', { gain: 0.7 });
     // the ball save starts with the ball in play: going on the air with it still in the plunger lane arms it for the launch
