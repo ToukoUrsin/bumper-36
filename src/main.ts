@@ -390,11 +390,12 @@ const softMin = () => (Math.max(0.5, Math.min(0.66, 540 / Math.max(1, innerWidth
 // 0.507): the static layer (TableView.scDraw) holds nearly every pixel and is redrawn rarely, so the per-frame cost is its one quad and the live parts
 // (tools/perf-d.mjs pr A/B on 4 vCPU: play 38.8 at 0.75 vs 38.5 at 0.51 table pictures/s). The probe itself runs at the old ratio, so its threshold keeps
 // its calibration; a machine that fails it steps to SOFT_PR_LOW as before. Wider windows keep 1366's number of table pixels (softArea)
-const SOFT_PX = Number(q.get('softpx')) || 750;
+// (round L: 900, was 750: perf-d at fixed ratios on 4 vCPU SwiftShader, 1366 play page 55.1 at 0.70, 54.6 at 0.85, 48.5/42.7 at 1.0: 0.84 is free there)
+const SOFT_PX = Number(q.get('softpx')) || 900;
 // (wider than 1366 the page itself costs more per frame (tools/perf-d.mjs at 1920 on 4 vCPU, fixed pr: play page 55 at 0.31, 51 at 0.4, 39 at 0.5), so the
 // sharp ratio there is held to SOFT_WIDE_K of the old one: 1920 0.43, was 0.36)
 const SOFT_WIDE_K = 1.2;
-const softSharp = () => { const s = Math.max(softMin(), (Math.min(0.8, SOFT_PX / Math.max(1, Math.min(innerWidth, 1366) - 300)) - deep * 0.05) * softArea()); return innerWidth > 1400 ? Math.min(s, softMin() * SOFT_WIDE_K) : s; };
+const softSharp = () => { const s = Math.max(softMin(), (Math.min(0.85, SOFT_PX / Math.max(1, Math.min(innerWidth, 1366) - 300)) - deep * 0.05) * softArea()); return innerWidth > 1400 ? Math.min(s, softMin() * SOFT_WIDE_K) : s; };
 let pr = q.has('pr') ? Number(q.get('pr')) : soft ? softMin() : Math.min(devicePixelRatio || 1, PR_MAX[tier]);   // (round 15: software GL starts on its floor; u9 judge measured 4.4 fps on a 4-core VM)
 const noAdapt = q.has('pr') || q.has('noadapt'); const jsT = { upd: 0, ren: 0, n: 0 };
 // software GL keeps a resolution floor (softFloor); past it the ladder cuts effects and draw rate instead
