@@ -407,7 +407,8 @@ const DARE_ZONE_LATE = 0.075;   // round J: 0.075 (was 0.06; sweep 12 first show
 /** round 22: the radius (m) of the dared red's target ring on a first show's first ball (the red's face is 0.03 m wide) */
 /** round K: a first show's first dare hands over to the next red after DARE_SWAP s with no story on the air */
 const DARE_SWAP = 30;   // (sweep 16 first shows a bot/ep: 22 s judge storm 9/11 of 16; 30 s 15/10, flail shows with no story 0/1 (no swap: 4/2))
-const FREE_DARE_ZONE = 0.09;   // round J2: the first show's free dare ring (any flipper shot, once)
+const FREE_DARE_ZONE = 0.13, FREE_DARE_SECS = 4;   // round J2: the first show's free dare ring (any flipper shot, once); round K2 (u23: a random-flipping stranger still put nothing on the air): 0.09 m and 2.5 s were too tight
+const CRADLE_MAX = 3.5;   // round K2: on the air a ball is held at most this long before its flipper drops
 const DARE_ZONE = 0.13;   // round 23: 0.13 (was 0.07): tools/dare-sweep.mjs, 24 first shows per bot and episode (judge 39/48 own in 90 s, was 36/48; flail 29/48, was 26/48)
 /** round 23: how far (m) the ring's centre sits in front of the dared red, toward the flippers (Game.ringPos) */
 const DARE_SHIFT = 0.03;
@@ -1073,6 +1074,9 @@ export class Game {
       // a held ball: resting (under 0.3 m/s) on a raised flipper, a cradle; an aimed shot starts from one or within a second of letting one go (round 12)
       const h = this.sim.flippers.some((f, i) => f.pressed && this.nearFlipper(b, i)) && Math.hypot(b.vx, b.vy) < 0.3; const hk = this.heldT.get(b.id) ?? 0;
       if (h) this.heldT.set(b.id, hk + dt); else if (hk > 0) { this.heldT.set(b.id, 0); this.heldLast.set(b.id, [hk, this.gt]); this.relSimT = this.sim.t; }
+      // round K2 (u23: a cautious player cradled the ball ~90 s while the show clock ran and the show ended on BALL 1): on the air a ball held CRADLE_MAX s
+      // drops its flipper (the key has to be pressed again), so the ball rolls on as if let go
+      if (h && hk + dt >= CRADLE_MAX && this.live && !this.rehShot() && !this.closing) this.sim.flippers.forEach((f, i) => { if (f.pressed && this.nearFlipper(b, i)) { this.flipper(i, false, true); this.cradleDrops++; if (!this.cradleTold && !this.bot) { this.cradleTold = true; this.bn('THE BALL CAN\u2019T WAIT \u00b7 FLIP IT AT A LIT TARGET', 'info'); } } });
       if (still && k > 4 && this.rehHold?.id !== b.id) { b.vx += (b.x > 0 ? -0.5 : 0.5); b.vy += 0.6; this.stillT.set(b.id, 0); this.audio.knocker(); this.bn('BALL SEARCH', 'info'); }
     }
     // tilt bob
@@ -1612,9 +1616,15 @@ export class Game {
   }
   /** round J2 (u21: a flipper-masher's first show had nothing come true): in an episode's first show the first dared red, while nothing is on the air yet,
    *  comes true from any flipper shot that carries the ball into its ring (FREE_DARE_ZONE m, moving up-table, inside 2.5 s of a flip), once a show */
-  freeDare = true; private freeDareUsed = false; freeDareHits = 0;
+  freeDare = true; private freeDareUsed = false; freeDareHits = 0; cradleDrops = 0; private cradleTold = false;
+  /** round K2 (u23): the free dare also takes a stray hit on the dared red itself (any ball off a flip in the last FREE_DARE_SECS), once, while nothing is on the air */
+  private freeHit(prop: string): boolean {
+    if (!this.freeDare || this.freeDareUsed || !this.earned || !this.firstShow || !this.live || this.closing || this.airStories > 0 || this.night2 || this.everyLine || prop !== this.dareProp || this.gt - this.flipShotT > FREE_DARE_SECS) return false;
+    this.freeDareUsed = true; this.freeDareHits++; this.freeStray++; return true;
+  }
+  freeStray = 0;
   private freeDareTick() {
-    if (!this.freeDare || this.freeDareUsed || !this.earned || !this.firstShow || !this.live || this.closing || this.airStories > 0 || this.night2 || this.everyLine || this.gt - this.flipShotT > 2.5) return;
+    if (!this.freeDare || this.freeDareUsed || !this.earned || !this.firstShow || !this.live || this.closing || this.airStories > 0 || this.night2 || this.everyLine || this.gt - this.flipShotT > FREE_DARE_SECS) return;
     const c = this.active; if (!c || c.done || !this.dareProp || !c.armed.includes(this.dareProp)) return;
     const o = this.objOfProp(this.dareProp); const p = o && this.ringPos(o.id); if (!o || !p) return;
     if (!this.sim.balls.some(b => b.live && !b.inLane && b.vy > 0.2 && Math.hypot(b.x - p[0], b.y - p[1]) < FREE_DARE_ZONE)) return;
@@ -1676,6 +1686,7 @@ export class Game {
       if (c.armed.includes(info.prop)) this.redHits.push([+this.gt.toFixed(2), info.prop, this.cueN, +(this.gt - this.flipShotT).toFixed(2), this.shotClean ? 1 : 0, +this.flipSpd.toFixed(2), +this.flipHeld.toFixed(2)]);
       if (c.armed.includes(info.prop) && !this.shotClean && this.forgiveOn()) this.forgiven++;   // (round E: the first on-air minute's forgiving red, forgiveOn)
       else if (c.armed.includes(info.prop) && !this.shotClean && this.setForgiveOn(info.prop)) this.setForgiven++;   // (round F: the dared set piece keeps the forgiving rule)
+      else if (c.armed.includes(info.prop) && !this.shotClean && this.freeHit(info.prop)) { /* round K2: the first show's free dare, from a stray hit */ }
       else if (c.armed.includes(info.prop) && !this.shotClean && !(this.earned ? this.firstShow && info.prop === this.dareProp && this.flipLast && this.gt - this.flipShotT < SHOT_SECS && (this.airSendSimT === this.flipSimT || (this.flipSpd < AIM_SPD && this.flipHeld >= 0.2 && this.helpSimT !== this.flipSimT)) : this.firstHelp && info.prop === this.dareProp && ((this.flipLast && this.dareAimSimT === this.flipSimT) || (this.catchOn() && this.gt - this.demoSendT < DEMO_SEND)))) { this.rattle(info); return; }   // (round G: a dared red also takes a direct clean hit: the player's flip the last touch, nothing hit on the way)
       if (c.armed.includes(info.prop)) { this.redClean = this.cleanShot(info.prop, via); this.shotId = id; this.shotN++; this.flash.set('arrow:' + id, 2); this.flash.set(id, 1); this.announceShot(info); const fresh = !this.flags.has(info.toy || ''); this.redLog.push([this.gt - this.flipShotT < 2.2 && !this.bounced ? 1 : 0, +this.flipSpd.toFixed(2), fresh ? 1 : 0, this.shotClean ? 1 : 0, +(this.gt - (this.rung.get(info.prop) ?? -99)).toFixed(2)]); this.coverHitAt = this.audio.now; this.endCue('wrong', info.prop, this.direct ? 'direct' : this.bounced ? 'bounce' : 'flip'); return; }
       // any other prop: a stray noise the cast ignores

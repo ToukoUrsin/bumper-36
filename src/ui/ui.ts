@@ -29,7 +29,7 @@ export function nextEnding(found: string[]): { n: number; text: string } | null 
   return { n: i + 1, text };
 }
 
-export const KEYS_HTML = '<span class="kr"><kbd>Z</kbd><kbd>/</kbd> or <kbd class="w">Shift</kbd> or <kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd class="w">mouse</kbd> <i>flippers</i></span> <span class="kr"><kbd class="sp">Space</kbd> <i>hold, release: plunger</i></span> <span class="kr"><kbd>X</kbd><kbd>C</kbd> <i>nudge</i> <kbd>P</kbd> <i>pause</i> <kbd>N</kbd> <i>mute</i></span>';
+export const KEYS_HTML = '<span class="kr"><kbd>Z</kbd><kbd>/</kbd> or <kbd class="w">Shift</kbd> or <kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd class="w">mouse</kbd> <i>flippers</i></span> <span class="kr"><kbd class="sp">Space</kbd> <i>hold, release: plunger</i></span> <span class="kr"><kbd>X</kbd><kbd>C</kbd> <i>nudge</i> <kbd>P</kbd> <i>pause</i> <kbd>M</kbd> <i>mute</i></span>';
 
 const COARSE = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
 /** the launch prompt, the rehearsal skip plate and the strip's type size (placed each frame by main.ts placeLaunch) */
@@ -120,7 +120,7 @@ export function buildDom(root: HTMLElement) {
     <div class="t-links"><button id="tEnd">ENDINGS FOUND <span id="tEndN"></span></button><button id="tCred">CREDITS</button></div>
   </div>
 </div>
-<div id="pause" class="ov hidden"><div class="pcard"><h2>STAND BY</h2><p>Paused. <b>P</b> or <b>Esc</b> to go back on the air.</p><p class="small"><b>N</b> mutes &middot; <button id="pQuit">SIGN OFF</button></p><div class="t-keys">${KEYS_HTML}</div></div></div>
+<div id="pause" class="ov hidden"><div class="pcard"><h2>STAND BY</h2><p>Paused. <b>P</b> or <b>Esc</b> to go back on the air.</p><p class="small"><b>M</b> mutes &middot; <button id="pQuit">SIGN OFF</button></p><div class="t-keys">${KEYS_HTML}</div></div></div>
 <div id="paper" class="ov hidden"><div class="paper" id="paperCard"></div></div>
 <div id="credits" class="ov hidden"><div class="pcard cred">
   <h2>CREDITS</h2>
@@ -416,7 +416,7 @@ ${r.night2 ? '<div class="own">SECOND NIGHT: <b>' + (r.tier === 'great' || r.tie
     <div><b>${r.clean - (r.both || 0)}</b> ${pl(r.clean - (r.both || 0), 'cue')} on the mark${r.first && !(r.clean - (r.both || 0)) ? ' &middot; next show: shoot the gold target the director calls' : ''}${r.direct ? ' &middot; <b>' + r.direct + '</b> of them ' + pl(r.direct, 'direct hit') + ' (double pay)' : ''}</div>
     <div><b>${r.wrong - (r.both || 0)}</b> wrong ${pl(r.wrong - (r.both || 0), 'sound')} on the air${r.both ? ' &middot; <b>' + r.both + '</b> wrong ' + pl(r.both, 'sound') + ' the cast saved' : ''}</div>
     <div><b>${r.missed}</b> ${pl(r.missed, 'cue')} missed &middot; <b>${r.drains ?? 0}</b> ${pl(r.drains ?? 0, 'drain')}${r.standby ? ' &middot; <b>' + r.standby + '</b> stand-by' : ''}</div>
-    <div><b>${r.story}</b> ${pl(r.story, 'thing')} came true${r.came?.length ? ': ' + esc(r.came.join(', ')) : ''}${r.cleanReds ? ' &middot; <b>' + r.cleanReds + '</b> clean ' + pl(r.cleanReds, 'shot') : ''}</div>
+    <div><b>${r.story}</b> ${pl(r.story, 'thing')} came true on the air${r.came?.length ? ': ' + esc(r.came.join(', ')) : ''}${r.reh?.length ? ' &middot; ' + esc(r.reh.join(', ').toLowerCase()) + ' came true in the rehearsal' : ''}${r.cleanReds ? ' &middot; <b>' + r.cleanReds + '</b> clean ' + pl(r.cleanReds, 'shot') : ''}</div>
     <div>top streak lamp <b>\u00d7${r.bestCombo}</b> &middot; <b>${r.adlibs}</b> ${pl(r.adlibs, 'ad-lib')}${r.combos ? ' &middot; <b>' + r.combos + '</b> ' + pl(r.combos, 'combo') : ''}${r.skill ? ' &middot; <b>' + r.skill + '</b> skill ' + pl(r.skill, 'shot') : ''}</div>${r.finale?.steps ? '<div>gold run at the close <b>' + r.finale.hits + '</b> of ' + r.finale.steps + '</div>' : ''}${r.finale && r.finale.final != null ? '<div>bonus at the sign-off: the director\'s final shot <b>' + (r.finale.final ? 'HIT' : 'MISSED') + '</b></div>' : ''}${r.dare ? '<div>director\'s dare <b>' + (r.dare.made ? 'MADE' : 'missed') + '</b> &middot; ' + esc(r.dare.short || r.dare.text) + '</div>' : ''}${r.twist ? '<div>twist <b>' + esc(r.twist.name) + '</b> &middot; ' + (r.twist.pts ? '+' + fmt(r.twist.pts) : 'not paid') + '</div>' : ''}
   </div>
 </div>

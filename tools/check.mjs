@@ -42,7 +42,7 @@ try {
     // pause / unpause / mute
     await page.keyboard.press('KeyP'); await sleep(300); rep.pausedP = (await G(page)).paused; await page.screenshot({ path: OUT + '/' + TAG + '03-pause.png' });
     await page.keyboard.press('Escape'); await sleep(300); rep.unpausedEsc = !(await G(page)).paused;
-    await page.keyboard.press('KeyN'); await sleep(100); rep.muted = await page.evaluate(() => window.__b36.game.audio.muted); await page.keyboard.press('KeyN');
+    await page.keyboard.press('KeyM'); await sleep(100); rep.muted = await page.evaluate(() => window.__b36.game.audio.muted); await page.keyboard.press('KeyM');
     // story chaos on the table: cow, horse, storm, fire truck multiball
     // go on the air the way a player does (S skips the rehearsal), then bring the toys in
     await page.keyboard.press('KeyS'); await page.waitForFunction(() => window.__b36.game.live, null, { timeout: 15000 }).catch(() => {}); rep.skipToAir = await page.evaluate(() => window.__b36.game.live);
