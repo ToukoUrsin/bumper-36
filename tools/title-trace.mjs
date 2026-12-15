@@ -17,7 +17,7 @@ await browser.startTracing(page, { categories: ['toplevel', 'devtools.timeline',
 await page.goto('http://127.0.0.1:' + port + '/?show=ep1' + (qs ? '&' + qs : '')); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
 const mark = await page.evaluate(() => { console.timeStamp('B36MARK'); return performance.now(); });
 await sleep(+SECS * 1000);
-const pg = await page.evaluate(() => ({ tf: window.__tf, loaf: window.__loaf, marks: window.__marks || [], hold: window.__hold || [], sz: window.__sz || [], perf: window.__perf, boot: window.__boot }));
+const pg = await page.evaluate(() => ({ tf: window.__tf, loaf: window.__loaf, marks: (window.__marks || []).concat((window.__warmT || []).map(w => [w[0], 'wT ' + w[2] + ' ' + w[1] + 'ms +' + w[3]])).sort((a, b) => a[0] - b[0]), hold: window.__hold || [], sz: window.__sz || [], perf: window.__perf, boot: window.__boot }));
 const cdp = await page.context().newCDPSession(page); let lay = null; cdp.on('LayerTree.layerTreeDidChange', e => { if (e.layers) lay = e.layers; }); await cdp.send('LayerTree.enable'); await sleep(800);
 const buf = await browser.stopTracing(); const T = JSON.parse(buf.toString()); const evs = T.traceEvents || T;
 const tn = {}, pn = {}; for (const e of evs) { if (e.ph === 'M' && e.name === 'thread_name') tn[e.pid + ':' + e.tid] = e.args.name; if (e.ph === 'M' && e.name === 'process_name') pn[e.pid] = e.args.name; }

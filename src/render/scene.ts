@@ -108,6 +108,9 @@ const GLPSHARP = (() => { const s = new URLSearchParams(location.search).get('gl
 /** round L: the cached layer's sharpening (scSmooth): ?nocas = FXAA only (the v2-28 way), ?cas=0..1 its amount */
 const NOCAS = TEST && new URLSearchParams(location.search).has('nocas');
 const SC_CAS = (() => { const s = new URLSearchParams(location.search).get('cas'); return TEST && s != null ? Math.max(0, Math.min(1, Number(s))) : 0.6; })();
+/** round L: test-build knobs for the title-stall hunt (tools/title-trace.mjs): ?noprep, ?noglpwarm; tmark() writes a timed mark into window.__marks */
+const TKNOB = new Set(TEST ? [...new URLSearchParams(location.search).keys()] : []);
+const tmark = (k: string) => { ((window as any).__marks ||= []).push([Math.round(performance.now()), k]); };
 const SOFTRAIN = TEST && new URLSearchParams(location.search).has('fullrain');
 const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
 const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
@@ -585,7 +588,7 @@ export class TableView {
    *  linked nothing new letting the next one go at once */
   private warmBusy = false; private parallel: boolean | null = null;
   private warmStep(now: number, title = false) {
-    if (!this.warmQ.length || !this.warmUndo || this.warmBusy || (TEST && (window as any).__noWarm)) return;   // (tools/progprobe.mjs holds the queue)
+    if (!this.warmQ.length || !this.warmUndo || this.warmBusy || (TEST && ((window as any).__noWarm || TKNOB.has('nowarmq')))) return;   // (tools/progprobe.mjs holds the queue)
     if (this.parallel === null) this.parallel = this.renderer.extensions.has('KHR_parallel_shader_compile') && WARM !== 'old';   // (has: no console warning where it is missing)
     if (TEST) (window as any).__warmPar = this.parallel;
     if (this.parallel) { if (now - this.warmAt < 30) return; this.warmAt = now; this.warmAsync(); return; }
@@ -596,6 +599,7 @@ export class TableView {
     const o = this.warmQ.shift()!; if (o.visible || !o.parent) return;
     const t0 = performance.now(), p0 = this.renderer.info.programs?.length ?? 0; let p: Promise<unknown> | null = null;
     o.visible = true; const back = this.warmUndo!(o); try { p = this.renderer.compileAsync(o, this.camera, this.scene); } catch { p = null; } finally { back(); o.visible = false; }
+    if (TEST) tmark('warm:' + (o.name || o.type));
     const done = () => { this.warmBusy = false; if (TEST) { ((window as any).__warmT ||= []).push([Math.round(t0), Math.round(performance.now() - t0), 'async ' + (o.name || o.type), (this.renderer.info.programs?.length ?? 0) - p0]); if (!this.warmQ.length) (window as any).__sceneT.warmDone = Math.round(performance.now()); } };
     if (!p) { done(); return; } this.warmBusy = true; p.then(done, done);
   }
@@ -1677,9 +1681,9 @@ export class TableView {
     if (this.renderEvery > 1 && (++this.frameN % this.renderEvery) !== 0) return;
     const d0 = TEST ? performance.now() : 0, dp0 = TEST ? this.renderer.info.programs?.length ?? 0 : 0;
     this.dark = v.lightsOut > 0.5; this.draw(); const wn = performance.now(); if (TEST && wn - d0 > 150) ((window as any).__warmT ||= []).push([Math.round(d0), Math.round(wn - d0), 'draw' + (v.attract ? ' title' : ''), (this.renderer.info.programs?.length ?? 0) - dp0]); this.warmStep(wn, v.attract);
-    if (v.attract && !this.warmQ.length && !this.studioNext && wn - this.warmAt > 400 && wn - this.prepAt > 2000) { this.prepAt = wn; this.prepStudio(); }
+    if (v.attract && !this.warmQ.length && !this.studioNext && wn - this.warmAt > 400 && wn - this.prepAt > 2000 && !TKNOB.has('noprep')) { this.prepAt = wn; if (TEST) tmark('prepStudio'); this.prepStudio(); }
     // (round 20: the plaque atlas is built, uploaded and its program linked behind the title, not on Space's first frame)
-    else if (v.attract && this.softGL() && !this.glp && this.plqFont && this.plq.length && !this.warmQ.length && wn - this.warmAt > 400) { this.glpBuild(); const G = this.glp!, r = this.renderer, ac = r.autoClear; G.geo.setDrawRange(0, 6); r.autoClear = false; r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(G.scene, G.cam); r.setScissorTest(false); r.autoClear = ac; G.geo.setDrawRange(0, 0); }
+    else if (v.attract && this.softGL() && !this.glp && this.plqFont && this.plq.length && !this.warmQ.length && wn - this.warmAt > 400 && !TKNOB.has('noglpwarm')) { if (TEST) tmark('glpBuild'); this.glpBuild(); const G = this.glp!, r = this.renderer, ac = r.autoClear; G.geo.setDrawRange(0, 6); r.autoClear = false; r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(G.scene, G.cam); r.setScissorTest(false); r.autoClear = ac; G.geo.setDrawRange(0, 0); }
   }
   private draw() {
     this.draws++;
