@@ -968,14 +968,16 @@ export class Game {
   /** round L (u24 j2: "the LISTENERS reel fell 15,525 -> 11,260 on penalties while the ball was live, with no reason shown: it reads as broken scoring"):
    *  a loss while a ball is in play is held (lossPend) and taken when no ball is in play (a drain, the plunger lane, the closing), in one step with its
    *  reasons on the banner, which shows then ("-3,000 LISTENERS · MISSED CUE + DEAD AIR: BALL DRAINED"); the show's total is the same */
-  lossPend = 0; private lossWhy: string[] = [];
-  flushLoss() { if (!this.lossPend) return; const n = this.lossPend, w = this.lossWhy.join(' + '); this.lossPend = 0; this.lossWhy = [];
-    this.listeners = Math.max(0, Math.round(this.listeners + n)); this.ui.score(this.listeners, n, w); this.lastDelta = { n: Math.round(n), why: w, t: this.gt };
+  lossPend = 0; private lossParts: [string, number][] = [];
+  flushLoss() { if (!this.lossPend) return; const n = this.lossPend, parts = this.lossParts; this.lossPend = 0; this.lossParts = [];
+    // (each reason its own score line, as before, so the paper and the tools count them; the banner says the total and why)
+    for (const [why, d] of parts) { this.listeners = Math.max(0, Math.round(this.listeners + d)); this.ui.score(this.listeners, d, why); this.lastDelta = { n: Math.round(d), why, t: this.gt }; }
+    const w = [...new Set(parts.map(p => p[0]))].join(' + ');
     this.bn('\u2212' + Math.abs(Math.round(n)).toLocaleString('en-US') + ' LISTENERS \u00b7 ' + w, 'bad'); }
   addListeners(n: number, why: string) {
     if (!this.live || this.tilted) return;
-    if (n < 0 && !this.closing && !this.over && this.ballInPlay()) { this.lossPend += n; if (why && !this.lossWhy.includes(why)) this.lossWhy.push(why); return; }
-    if (n < 0 && this.lossPend) { this.lossPend += n; if (why && !this.lossWhy.includes(why)) this.lossWhy.push(why); this.flushLoss(); return; }
+    if (n < 0 && !this.closing && !this.over && this.ballInPlay()) { this.lossPend += n; this.lossParts.push([why, n]); return; }
+    if (n < 0 && this.lossPend) { this.lossPend += n; this.lossParts.push([why, n]); this.flushLoss(); return; }
     // the closing pays at most a third of what the show earned before it (a quarter of the final count)
     if (this.wizard && n > 0) { n = Math.min(n, Math.max(0, this.wizCap - this.wizGain)); this.wizGain += n; if (!n) return; }
     this.listeners = Math.max(0, Math.round(this.listeners + n)); this.ui.score(this.listeners, n, why); if (n) this.lastDelta = { n: Math.round(n), why, t: this.gt };
