@@ -1798,6 +1798,12 @@ export class Game {
   /** the wet table after the storm comes true */
   wet: Partial<SimParams> = { ...WET_PARAMS }; dryP: Partial<SimParams> | null = null;
   /** the first show of a session: cue windows FIRST_SHOW_EXTRA s longer (set by main.ts) */
+  /** round L (depth a judge sees inside 10 minutes): the season's stars, every story put on the air in an earlier show (main.ts, bumper36.stars): their star
+   *  inserts above the flippers stay lit from the first ball, dim gold until the story comes true again */
+  heldStars: string[] = []; private starsT = -99;
+  /** "The season's stars stay lit: THE COW and THE STORM (2 of 4)." */
+  starsLine() { const N: Record<string, string> = { cow: 'THE COW', storm: 'THE STORM', horse: 'THE HORSE', fire: 'THE FIRE TRUCK' }; const n = this.heldStars.map(f => N[f] || f.toUpperCase());
+    return 'The season\u2019s stars stay lit over the flippers: ' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0]) + ' (' + this.heldStars.length + ' of 4' + (this.heldStars.length < 4 ? '; light the rest' : '') + ').'; }
   firstShow = false; stepIdx = 0; firstAirDrains = FIRST_AIR_DRAINS; airDrains = AIR_DRAINS;
   /** a later show's cue windows: LATER_EXTRA s over the director's cut clock (a first show gets FIRST_SHOW_EXTRA) */
   laterExtra = LATER_EXTRA;
@@ -1926,6 +1932,7 @@ export class Game {
     for (let m = 2; m <= 5; m++) if (this.combo >= m) L.set('combo:' + m, 1);
     for (const f of ['cow', 'storm', 'horse']) if (this.flags.has(f)) L.set('toy:' + f, 1);
     if (this.multiball) L.set('toy:fire', Math.sin(t * 10) > 0 ? 1.3 : 0.4); else if (this.multiUsed) L.set('toy:fire', 0.6);
+    for (const f of this.heldStars) if (!L.has('toy:' + f)) L.set('toy:' + f, t - this.starsT < 2.4 ? (Math.sin(t * 9) > 0 ? 1.2 : 0.3) : 0.42);
     if (t < this.saveUntil) L.set('shoot', Math.sin(t * 8) > 0 ? 1 : 0.2);
     if (this.extraLit) { L.set('xball', 1); L.set('orbit', Math.sin(t * 9) > 0 ? 1.3 : 0.2); }
     if (this.extraBalls > 0) L.set('shoot', 1);
@@ -2309,7 +2316,8 @@ export class Game {
     if (this.nagShown) { this.nagShown = false; this.ui.line('DIRECTOR', "We're on the air.", '', 'director'); this.ui.lineEnd(); }
     // round 21 (u11): the rehearsal's cow never carries over, so the switch says so in one word
     this.nightTable();
-    this.ui.onAir(true); this.bn(this.night2 ? 'SECOND NIGHT \u00b7 THE STORM STAYS' : this.firstShow ? 'ON THE AIR \u00b7 NOW IT COUNTS' : 'ON THE AIR', 'good'); if (this.night2) this.ev('SECOND NIGHT', 'The storm stays all show: a wet, faster table and no help from the director. Your own aimed shot puts a red on the air; a clean one pays ' + CLEAN_RED.toLocaleString('en-US') + '.', 'chaos'); else this.ev('ON THE AIR', '10,000 listeners tuned in. Every cue counts now.' + (this.firstShow ? ' Thunder, hooves and the siren come true too.' : ''), 'good');
+    this.ui.onAir(true); this.bn(this.night2 ? 'SECOND NIGHT \u00b7 THE STORM STAYS' : this.firstShow ? 'ON THE AIR \u00b7 NOW IT COUNTS' : 'ON THE AIR', 'good'); if (this.night2) this.ev('SECOND NIGHT', 'The storm stays all show: a wet, faster table and no help from the director. Your own aimed shot puts a red on the air; a clean one pays ' + CLEAN_RED.toLocaleString('en-US') + '.', 'chaos'); else this.ev('ON THE AIR', '10,000 listeners tuned in. Every cue counts now.' + (this.firstShow ? ' Thunder, hooves and the siren come true too.' : '') + (this.heldStars.length ? ' ' + this.starsLine() : ''), 'good');
+    if (this.heldStars.length) this.starsT = this.gt;
     void this.audio.play('audio/sfx/onair.mp3', 'onair', { gain: 0.7 });
     // the ball save starts with the ball in play: going on the air with it still in the plunger lane arms it for the launch
     if (this.ballsTotal < 99) this.ballsTotal = ballsFor(this.showCues());   // (99: the tools' endless-ball runs)

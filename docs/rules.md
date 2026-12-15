@@ -94,3 +94,5 @@ Once an episode's first show has reached the paper, its **second night** opens (
 ## The season (round K)
 
 After the first show, the title carries a **season strip**: both episodes, each with its first show played (✓ or ○), its endings found (n/9) and ☾ WON once its second night is won, and one next goal for the season: an episode's first show not played yet, then a second night not won yet (that goal takes the place of the endings' NEXT line). Once both second nights are won, the endings' own NEXT is the goal. The paper names the same goal under the endings found (NEXT FOR THE SEASON).
+
+**The season's stars (round L).** Every story put on the air in any show (the cow, the storm, the horse, and the fire truck's multiball) is a season's star, kept in this browser. From the next show on, its star insert in the row above the flippers is lit from the first ball (dim gold, flashing for 2.4 s as the show goes on the air), and the ON THE AIR card says which stars stay lit (n of 4). A story that comes true again lights its star full. The title's season strip counts them (★ n/4 STARS).
