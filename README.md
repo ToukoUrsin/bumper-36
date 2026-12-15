@@ -25,7 +25,7 @@
 - **With the sound off:** each call flashes its sound's icon large at the table's centre (each sound has its own: the phone is a ringing candlestick phone, the cowbell a cowbell), and in a visit's first show a lane of gold chevrons runs on the playfield from the flippers to the called target while the cue is open; after that the gold lamp and the icon carry it.
 
 <!-- numbers: measured by tools/make-numbers.mjs (numbers.json), written here by tools/make-docs.mjs -->
-- **The director calls each sound by voice** as its target lights (147 calls in 48 bot first shows), and when a wrong sound goes out the cast's pre-rendered cover is heard 610 ms (median; 712 ms at the 95th percentile, 128 wrong hits in a real browser) after the hit: right after the wrong sound's designed 0.55 s pause.
+- **The director calls each sound by voice** as its target lights (147 calls in 48 bot first shows), and when a wrong sound goes out the cast's pre-rendered cover is heard 610 ms (median; 712 ms at the 95th percentile, 128 scripted wrong hits on the test build in a real browser) after the hit: right after the wrong sound's designed 0.55 s pause.
 - **19 ms** from each spoken word to its lit caption word (median over 2,158 words, checked against a separate ElevenLabs Scribe transcript of the same recordings), using the ElevenLabs character timestamps of each line; without them, the best guess (each word placed by its characters over the speech read off the waveform, trailing-silence threshold the best of seven, one fitted offset) is 118 ms off, and words spaced evenly over each clip 206 ms. The same timestamps move the tin figures' mouths.
 - **308 recorded lines** of cast, 96 of them heard only if you set something loose (covers and alternate takes).
 <!-- /numbers -->
