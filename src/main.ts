@@ -396,8 +396,9 @@ const softMin = () => (Math.max(0.5, Math.min(0.66, 540 / Math.max(1, innerWidth
 // 0.507): the static layer (TableView.scDraw) holds nearly every pixel and is redrawn rarely, so the per-frame cost is its one quad and the live parts
 // (tools/perf-d.mjs pr A/B on 4 vCPU: play 38.8 at 0.75 vs 38.5 at 0.51 table pictures/s). The probe itself runs at the old ratio, so its threshold keeps
 // its calibration; a machine that fails it steps to SOFT_PR_LOW as before. Wider windows keep 1366's number of table pixels (softArea)
-// (round L: 900, was 750: perf-d at fixed ratios on 4 vCPU SwiftShader, 1366 play page 55.1 at 0.70, 54.6 at 0.85, 48.5/42.7 at 1.0: 0.84 is free there)
-const SOFT_PX = Number(q.get('softpx')) || 900;
+// (round L: 800, was 750: perf-d on 4 vCPU SwiftShader at 1366, 2 alternated runs in one sandbox: play page v2-28 (0.70) 48.7/52.6, 0.84 (900 px) 50.7/51.7,
+// 0.75 (800 px) 55.6/56.4; fixed ratios: 0.70 55.1, 0.85 54.6, 1.0 48.5/42.7. The table's still layer is also sharpened once per build (scSmooth, CAS))
+const SOFT_PX = Number(q.get('softpx')) || 800;
 // (wider than 1366 the page itself costs more per frame (tools/perf-d.mjs at 1920 on 4 vCPU, fixed pr: play page 55 at 0.31, 51 at 0.4, 39 at 0.5), so the
 // sharp ratio there is held to SOFT_WIDE_K of the old one: 1920 0.43, was 0.36)
 const SOFT_WIDE_K = 1.2;
