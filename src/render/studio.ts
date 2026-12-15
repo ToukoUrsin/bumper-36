@@ -14,7 +14,11 @@ export interface StudioLayout { onAir: { x: number; y: number; s: number } | nul
 
 export function paintStudio(cv: HTMLCanvasElement, cam: StudioCam, W: number, H: number, dpr: number, tableCenter: [number, number], tableHalf = 0): StudioLayout {
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  const g = cv.getContext('2d', { alpha: false })!; g.setTransform(dpr, 0, 0, dpr, 0, 0);   // (round K: opaque, so the compositor skips the page under it: 1920 play on 2 vCPU 16-22 -> 24-26 fps)
+  // (round L: on software GL the room is painted on the CPU (willReadFrequently), as its noise tile is (below): a GPU-backed 2D canvas there is read back
+  // when a CPU one draws from it, and the play layout's room, painted behind the title (prepStudio), held the title's one 550-1030 ms frame at 1920
+  // with no JavaScript in it; ?gpustudio: the old way)
+  const cpu = document.documentElement.classList.contains('softgl') && !/[?&]gpustudio/.test(location.search);
+  const g = cv.getContext('2d', cpu ? { alpha: false, willReadFrequently: true } : { alpha: false })!; g.setTransform(dpr, 0, 0, dpr, 0, 0);   // (round K: opaque, so the compositor skips the page under it: 1920 play on 2 vCPU 16-22 -> 24-26 fps)
   const P = (x: number, y: number, z: number) => { const c = cam.toCam(x, y, z); if (c[2] > -NEAR) return null; const s = cam.toScreen(c[0], c[1], c[2]); return { x: s[0], y: s[1], d: -c[2] }; };
   /** clip a world polygon at the near plane and trace it as a screen path */
   const poly = (pts: V3[]) => {
@@ -185,7 +189,9 @@ function sconce(g: CanvasRenderingContext2D, P: (x: number, y: number, z: number
 }
 
 function grain(g: CanvasRenderingContext2D, W: number, H: number) {
-  const n = document.createElement('canvas'); n.width = n.height = 128; const ng = n.getContext('2d')!; const id = ng.createImageData(128, 128);
+  // (round L: the noise tile is a CPU canvas: tools/title-trace.mjs at 1920 on SwiftShader, the GPU-backed tile read back for the room's pattern
+  // (CanvasRenderingContext2D::FinalizeFrame -> ReadbackImagePixels) was the title's 650-1030 ms frame right after prepStudio)
+  const n = document.createElement('canvas'); n.width = n.height = 128; const ng = n.getContext('2d', { willReadFrequently: true })!; const id = ng.createImageData(128, 128);
   let s = 7; for (let i = 0; i < id.data.length; i += 4) { s = (s * 16807) % 2147483647; const v = s % 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 10; }
   ng.putImageData(id, 0, 0); g.fillStyle = g.createPattern(n, 'repeat')!; g.fillRect(0, 0, W, H);
 }

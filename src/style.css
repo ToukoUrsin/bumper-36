@@ -572,7 +572,7 @@ html.softgl .tcard { box-shadow: inset 0 0 0 4px rgba(0,0,0,.4), inset 0 0 0 5px
 html.softgl .tcard h1 { text-shadow: 0 3px 0 #3a2a10 !important; }
 html.softgl #cast .fig.lit .head { animation-timing-function: steps(3, jump-none); }
 /* software GL: a tight shadow (a 44 px blur under a scaling plate re-rasters every frame of its entrance) */
-html.softgl #castcap.big { box-shadow: 0 8px 18px rgba(0,0,0,.6), 0 0 0 1px rgba(255,200,120,.25); }
+html.softgl #castcap.big { will-change: transform; box-shadow: 0 8px 18px rgba(0,0,0,.6), 0 0 0 1px rgba(255,200,120,.25); }
 @keyframes castbig { 0% { opacity: 0; scale: .7; } 30% { opacity: 1; } 100% { opacity: 1; scale: 1; } }   /* opaque within 0.13 s: no see-through frame */
 /* and the cast jumps at it */
 #cast.startle .fig { animation: castJolt .5s cubic-bezier(.3,1.5,.5,1); }

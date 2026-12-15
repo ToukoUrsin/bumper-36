@@ -94,6 +94,9 @@ const lsSet = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.st
 const n2Open = (id = showId) => lsJ<string[]>('bumper36.firsts', []).includes(id);
 const n2Rec = (id = showId) => lsJ<{ best: number; won: boolean; plays: number } | null>('bumper36.n2.' + id, null);
 let nightMode = false, lastNight = false;
+/** round L: the season's stars, stories put on the air in earlier shows (bumper36.stars), in the inserts' order */
+const STAR_ORDER = ['cow', 'storm', 'horse', 'fire'];
+const seasonStars = () => lsJ<string[]>('bumper36.stars', []).filter(f => STAR_ORDER.includes(f));
 const firstVisit = () => showsPlayed === 0 && !loadEndings().length;
 /** round K (depth a judge sees inside 10 minutes): the season's one next goal across both episodes: an episode whose first show is not played yet,
  *  then a second night not won yet; null once both are (the endings' own NEXT takes over). wonNow: a second night just won (the paper is painted
@@ -126,6 +129,7 @@ function startShow(resume?: SavedShow, night = false) {
   // each episode's first show of the session gets the newcomer's help (longer cue windows, longer saves, five drains), so the endings mean the same whichever episode is played first
   // round 20: a resumed show is the show it was (a first show keeps its first-show help and words)
   const n2 = resume ? !!resume.n2 : night && n2Open(); game.night2 = n2; lastNight = n2;
+  game.heldStars = seasonStars();
   game.firstShow = n2 ? false : resume ? !!resume.first : !epPlayed.has(showId); if (showsPlayed > 0 || n2) game.skipReh = true; showsPlayed++; epPlayed.add(showId);
   document.body.classList.toggle('night2', n2);
   // round 13 (one rule on the first play): the first show of a visit hides the skill-shot words under the launch prompt; body.first-show lets the stylesheet hide the rest
@@ -172,6 +176,8 @@ ui.endedCb = (r: Result) => {
   document.querySelectorAll('.blaze').forEach(e => e.classList.remove('blaze')); document.getElementById('room')?.classList.remove('fin');
   ui.boardLabel = 'EPISODE ' + SHOWS[showId].no + (r.night2 ? ' \u00b7 SECOND NIGHT' : ''); const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId + (r.night2 ? '-n2' : '') });
   if (r.first) { const f = lsJ<string[]>('bumper36.firsts', []); if (!f.includes(showId)) lsSet('bumper36.firsts', [...f, showId]); }
+  // round L: the season's stars (every story put on the air in any show; game.heldStars lights them in later shows)
+  { const st = new Set(seasonStars()); for (const f of r.flags) if (STAR_ORDER.includes(f)) st.add(f); if (r.finale?.toys?.some(t => t === 'truck' || t === 'fire')) st.add('fire'); lsSet('bumper36.stars', STAR_ORDER.filter(f => st.has(f))); }
   if (r.night2) { const p = n2Rec(); lsSet('bumper36.n2.' + showId, { best: Math.max(p?.best || 0, r.listeners), won: !!p?.won || r.tier === 'great' || r.tier === 'wild', plays: (p?.plays || 0) + 1 }); }
   r.season = seasonGoal() ?? undefined;
   if (prePapered) { ui.paperBoard(board); const pc = document.getElementById('paperCard'); if (pc && !soft) { pc.classList.remove('slam'); void pc.offsetWidth; pc.classList.add('slam'); } } else ui.paper(r, board);
@@ -336,7 +342,7 @@ function showTitle() {
   if (ts) { ts.style.display = anySeason ? '' : 'none';
     ts.innerHTML = '<span class="sl">THE SEASON</span>' + SHOW_ORDER.map(id => { const f = endingsOf(id).filter(k => ENDING_ORDER.includes(k)).length, w = !!n2Rec(id)?.won, p = firsts.includes(id);
       return '<span class="se' + (id === showId ? ' cur' : '') + '"><b>' + SHOWS[id].no + '</b> ' + (p ? '\u2713' : '\u25cb') + ' \u00b7 ' + f + '/' + ENDING_ORDER.length + (w ? ' \u00b7 \u263e WON' : '') + '</span>'; }).join('') +
-      (sg ? '<span class="sg"><b>NEXT:</b> ' + sg + '</span>' : ''); }
+      '<span class="se st"><b>\u2605</b> ' + seasonStars().length + '/4 STARS</span>' + (sg ? '<span class="sg"><b>NEXT:</b> ' + sg + '</span>' : ''); }
   const nxe = tc?.querySelector(':scope > span.nx') as HTMLElement | null; if (nxe) nxe.style.display = anySeason && sg ? 'none' : '';
   const sc = document.getElementById('scene'); if (sc) sc.textContent = 'Uncle Sam\u2019s Forest Rangers \u00b7 ' + s.ep.title;
 }
@@ -390,12 +396,13 @@ const softMin = () => (Math.max(0.5, Math.min(0.66, 540 / Math.max(1, innerWidth
 // 0.507): the static layer (TableView.scDraw) holds nearly every pixel and is redrawn rarely, so the per-frame cost is its one quad and the live parts
 // (tools/perf-d.mjs pr A/B on 4 vCPU: play 38.8 at 0.75 vs 38.5 at 0.51 table pictures/s). The probe itself runs at the old ratio, so its threshold keeps
 // its calibration; a machine that fails it steps to SOFT_PR_LOW as before. Wider windows keep 1366's number of table pixels (softArea)
-// (round K3, u23 both judges: "the table is soft inside a crisp frame"; play at 1366 drew 59.3 of 60 pictures a second at 0.70): 900 px, pr 0.84 at 1366
-const SOFT_PX = Number(q.get('softpx')) || 900;
+// (round L, after round K3's 900 px / pr 0.84: 800, was 750: perf-d on 4 vCPU SwiftShader at 1366, 2 alternated runs in one sandbox: play page v2-28 (0.70) 48.7/52.6, 0.84 (900 px) 50.7/51.7,
+// 0.75 (800 px) 55.6/56.4; fixed ratios: 0.70 55.1, 0.85 54.6, 1.0 48.5/42.7. The table's still layer is also sharpened once per build (scSmooth, CAS))
+const SOFT_PX = Number(q.get('softpx')) || 800;
 // (wider than 1366 the page itself costs more per frame (tools/perf-d.mjs at 1920 on 4 vCPU, fixed pr: play page 55 at 0.31, 51 at 0.4, 39 at 0.5), so the
 // sharp ratio there is held to SOFT_WIDE_K of the old one: 1920 0.43, was 0.36)
 const SOFT_WIDE_K = 1.2;
-const softSharp = () => { const s = Math.max(softMin(), (Math.min(0.9, SOFT_PX / Math.max(1, Math.min(innerWidth, 1366) - 300)) - deep * 0.05) * softArea()); return innerWidth > 1400 ? Math.min(s, softMin() * SOFT_WIDE_K) : s; };
+const softSharp = () => { const s = Math.max(softMin(), (Math.min(0.85, SOFT_PX / Math.max(1, Math.min(innerWidth, 1366) - 300)) - deep * 0.05) * softArea()); return innerWidth > 1400 ? Math.min(s, softMin() * SOFT_WIDE_K) : s; };
 let pr = q.has('pr') ? Number(q.get('pr')) : soft ? softMin() : Math.min(devicePixelRatio || 1, PR_MAX[tier]);   // (round 15: software GL starts on its floor; u9 judge measured 4.4 fps on a 4-core VM)
 const noAdapt = q.has('pr') || q.has('noadapt'); const jsT = { upd: 0, ren: 0, n: 0 };
 // software GL keeps a resolution floor (softFloor); past it the ladder cuts effects and draw rate instead

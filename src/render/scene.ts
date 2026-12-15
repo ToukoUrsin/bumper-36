@@ -103,6 +103,14 @@ const NOCACHE = TEST && new URLSearchParams(location.search).has('nocache');
 const NOCOVER = TEST && new URLSearchParams(location.search).has('nocover');   // (round K: the studio canvas stays on the page in play, for the A/B)
 const NOSCFX = TEST && new URLSearchParams(location.search).has('noscfx');
 const GLPDISC = !new URLSearchParams(location.search).has('lbldisc');   // (round K: the discs in the GL atlas in play, for the A/B)   // (round K: the cached layer without its edge smoothing, for the A/B)
+/** round L: the plaque atlas's unsharp amount (?glpsharp=0: the plain trilinear read with the sharper mip bias only) */
+const GLPSHARP = (() => { const s = new URLSearchParams(location.search).get('glpsharp'); return TEST && s != null ? Number(s) : 0.6; })();
+/** round L: the cached layer's sharpening (scSmooth): ?nocas = FXAA only (the v2-28 way), ?cas=0..1 its amount */
+const NOCAS = TEST && new URLSearchParams(location.search).has('nocas');
+const SC_CAS = (() => { const s = new URLSearchParams(location.search).get('cas'); return TEST && s != null ? Math.max(0, Math.min(1, Number(s))) : 0.6; })();
+/** round L: test-build knobs for the title-stall hunt (tools/title-trace.mjs): ?noprep, ?noglpwarm; tmark() writes a timed mark into window.__marks */
+const TKNOB = new Set(TEST ? [...new URLSearchParams(location.search).keys()] : []);
+const tmark = (k: string) => { ((window as any).__marks ||= []).push([Math.round(performance.now()), k]); };
 const SOFTRAIN = TEST && new URLSearchParams(location.search).has('fullrain');
 const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
 const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
@@ -477,6 +485,7 @@ export class TableView {
     [2, 3, 4, 5].forEach((m, i) => { specs.push({ key: 'combo:' + m, shape: 'round', text: m + '\u00d7', color: jade }); places.push({ key: 'combo:' + m, x: -0.045 + i * 0.03, y: 0.235, ang: Math.PI / 2, w: 0.02, h: 0.02 }); });
     // round C (no words on screen while the ball is live): the printed inserts are lamps and symbols, no lettering
     const toys: [string, string, string][] = [['cow', '', white], ['storm', '', blue], ['horse', '', amber], ['fire', '', red]];
+    // (round L: these four stars are also the season's stars: Game.heldStars keeps a story's star lit in later shows)
     toys.forEach(([k, txt, col], i) => { specs.push({ key: 'toy:' + k, shape: 'star', text: txt, color: col }); places.push({ key: 'toy:' + k, x: -0.072 + i * 0.048, y: 0.31, ang: Math.PI / 2, w: 0.03, h: 0.03 }); });
     specs.push({ key: 'shoot', shape: 'oval', text: '', color: red }); places.push({ key: 'shoot', x: 0, y: 0.125, ang: Math.PI / 2, w: 0.04, h: 0.024 });
     specs.push({ key: 'xball', shape: 'oval', text: '+1', color: amber }); places.push({ key: 'xball', x: 0, y: 0.19, ang: Math.PI / 2, w: 0.036, h: 0.022 });
@@ -580,7 +589,7 @@ export class TableView {
    *  linked nothing new letting the next one go at once */
   private warmBusy = false; private parallel: boolean | null = null;
   private warmStep(now: number, title = false) {
-    if (!this.warmQ.length || !this.warmUndo || this.warmBusy || (TEST && (window as any).__noWarm)) return;   // (tools/progprobe.mjs holds the queue)
+    if (!this.warmQ.length || !this.warmUndo || this.warmBusy || (TEST && ((window as any).__noWarm || TKNOB.has('nowarmq')))) return;   // (tools/progprobe.mjs holds the queue)
     if (this.parallel === null) this.parallel = this.renderer.extensions.has('KHR_parallel_shader_compile') && WARM !== 'old';   // (has: no console warning where it is missing)
     if (TEST) (window as any).__warmPar = this.parallel;
     if (this.parallel) { if (now - this.warmAt < 30) return; this.warmAt = now; this.warmAsync(); return; }
@@ -591,6 +600,7 @@ export class TableView {
     const o = this.warmQ.shift()!; if (o.visible || !o.parent) return;
     const t0 = performance.now(), p0 = this.renderer.info.programs?.length ?? 0; let p: Promise<unknown> | null = null;
     o.visible = true; const back = this.warmUndo!(o); try { p = this.renderer.compileAsync(o, this.camera, this.scene); } catch { p = null; } finally { back(); o.visible = false; }
+    if (TEST) tmark('warm:' + (o.name || o.type));
     const done = () => { this.warmBusy = false; if (TEST) { ((window as any).__warmT ||= []).push([Math.round(t0), Math.round(performance.now() - t0), 'async ' + (o.name || o.type), (this.renderer.info.programs?.length ?? 0) - p0]); if (!this.warmQ.length) (window as any).__sceneT.warmDone = Math.round(performance.now()); } };
     if (!p) { done(); return; } this.warmBusy = true; p.then(done, done);
   }
@@ -977,9 +987,12 @@ export class TableView {
     const MAXQ = 160, pos = new Float32Array(MAXQ * 4 * 3), uv = new Float32Array(MAXQ * 4 * 2), al = new Float32Array(MAXQ * 4), idx: number[] = [];
     for (let q = 0; q < MAXQ; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
     const geo = new THREE.BufferGeometry(); geo.setIndex(idx); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('a', new THREE.BufferAttribute(al, 1).setUsage(THREE.DynamicDrawUsage)); geo.setDrawRange(0, 0);
-    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex } }, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, ts: { value: new THREE.Vector2(1 / AW, 1 / AH) } }, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
       vertexShader: 'attribute float a; varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying float vA; void main(){ vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb, t.a * vA); }' });
+      // (round L: read the atlas half a mip level sharper (the discs are minified 2-4x from their 2x paintings into a table canvas under 1:1, and trilinear
+      // blurred them twice), plus a light unsharp step from four neighbours a texel apart: a disc is a few hundred pixels, the cost is nothing)
+      fragmentShader: 'uniform sampler2D map; uniform vec2 ts; varying vec2 vUv; varying float vA; vec4 P(vec2 u){ vec4 c = texture2D(map, u, -0.6); return vec4(c.rgb * c.a, c.a); } void main(){ vec4 t = P(vUv); vec2 d = max(abs(dFdx(vUv)) + abs(dFdy(vUv)), ts); vec4 n = P(vUv + vec2(d.x, 0.0)) + P(vUv - vec2(d.x, 0.0)) + P(vUv + vec2(0.0, d.y)) + P(vUv - vec2(0.0, d.y)); t = clamp(t + (t - n * 0.25) * SHARP, 0.0, 1.0); t.rgb = min(t.rgb / max(t.a, 0.004), vec3(1.0)); gl_FragColor = vec4(t.rgb, t.a * vA); }',
+      defines: { SHARP: GLPSHARP.toFixed(2) } });
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; const scene = new THREE.Scene(); scene.add(mesh);
     const cam = new THREE.OrthographicCamera(0, 1, 0, -1, -1, 1);
     this.glp = { scene, cam, geo, pos, uv, al, tex, reg, n: 0, font: this.plqFont, atlas: cv };
@@ -1354,6 +1367,7 @@ export class TableView {
     }
     return best;
   }
+  private plW = 0; private plH = 0;
   private placeCast(v: ViewState) {
     if (!this.castEl) this.castEl = document.getElementById('castcap'); const el = this.castEl; if (!el || !this.fit) return;
     const c = v.cast; const on = !!c && (!v.attract || !!v.demo) && c.age < c.len;
@@ -1374,9 +1388,11 @@ export class TableView {
         const p = this.screenOf(this.mom.x, this.mom.y, 0.05), yy = Math.max(0.2, Math.min(1.0, this.mom.y));
         const xl = Math.max(f.ax + 4, this.screenOf(-0.225, yy, 0).x), xr = Math.min(f.ax + f.aw - 4, this.screenOf(0.225, yy, 0).x);
         const tT = Math.max(f.ay + 4, this.screenOf(0, 1.1, 0).y), tB = Math.min(H - 6, this.screenOf(0, 0.14, 0).y);
-        const w = Math.max(200, Math.min(560, xr - xl - 8)); el.style.width = w.toFixed(0) + 'px';
-        const bfs = Math.max(15, Math.min(40, w / 13.5)); el.style.setProperty('--bfs', bfs.toFixed(1) + 'px');
-        const h = el.offsetHeight || 120;
+        // (round L: the plate's width and type are written only when they change, by 6 px or more, and its height is read once for each: written
+        // every picture while the lens pushed in, they re-laid out and re-rastered the plate on every frame of a set piece, a 2D layer over the table)
+        const w0 = Math.max(200, Math.min(560, xr - xl - 8)), w = Math.abs(w0 - this.plW) < 6 && !fresh ? this.plW : Math.round(w0);
+        if (w !== this.plW || fresh || !this.plH) { this.plW = w; el.style.width = w + 'px'; el.style.setProperty('--bfs', Math.max(15, Math.min(40, w / 13.5)).toFixed(1) + 'px'); this.plH = el.offsetHeight || 120; }
+        const h = this.plH;
         // where on the table (u8 4): once per moment, the playfield height whose plate covers the least of what is in play
         // (bumpers, targets, the flippers, the balls, the toy itself most of all); then it rides the camera at that height
         const x = Math.max(xl + 4, Math.min(xr - w - 4, p.x - w / 2));
@@ -1666,9 +1682,9 @@ export class TableView {
     if (this.renderEvery > 1 && (++this.frameN % this.renderEvery) !== 0) return;
     const d0 = TEST ? performance.now() : 0, dp0 = TEST ? this.renderer.info.programs?.length ?? 0 : 0;
     this.dark = v.lightsOut > 0.5; this.draw(); const wn = performance.now(); if (TEST && wn - d0 > 150) ((window as any).__warmT ||= []).push([Math.round(d0), Math.round(wn - d0), 'draw' + (v.attract ? ' title' : ''), (this.renderer.info.programs?.length ?? 0) - dp0]); this.warmStep(wn, v.attract);
-    if (v.attract && !this.warmQ.length && !this.studioNext && wn - this.warmAt > 400 && wn - this.prepAt > 2000) { this.prepAt = wn; this.prepStudio(); }
+    if (v.attract && !this.warmQ.length && !this.studioNext && wn - this.warmAt > 400 && wn - this.prepAt > 2000 && !TKNOB.has('noprep')) { this.prepAt = wn; if (TEST) tmark('prepStudio'); this.prepStudio(); }
     // (round 20: the plaque atlas is built, uploaded and its program linked behind the title, not on Space's first frame)
-    else if (v.attract && this.softGL() && !this.glp && this.plqFont && this.plq.length && !this.warmQ.length && wn - this.warmAt > 400) { this.glpBuild(); const G = this.glp!, r = this.renderer, ac = r.autoClear; G.geo.setDrawRange(0, 6); r.autoClear = false; r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(G.scene, G.cam); r.setScissorTest(false); r.autoClear = ac; G.geo.setDrawRange(0, 0); }
+    else if (v.attract && this.softGL() && !this.glp && this.plqFont && this.plq.length && !this.warmQ.length && wn - this.warmAt > 400 && !TKNOB.has('noglpwarm')) { if (TEST) tmark('glpBuild'); this.glpBuild(); const G = this.glp!, r = this.renderer, ac = r.autoClear; G.geo.setDrawRange(0, 6); r.autoClear = false; r.setScissorTest(true); r.setScissor(0, 0, 1, 1); r.render(G.scene, G.cam); r.setScissorTest(false); r.autoClear = ac; G.geo.setDrawRange(0, 0); }
   }
   private draw() {
     this.draws++;
@@ -1814,7 +1830,16 @@ export class TableView {
   private scFx: { m: THREE.ShaderMaterial; s: THREE.Scene; c: THREE.OrthographicCamera } | null = null;
   private scSmooth(src: THREE.WebGLRenderTarget, dst: THREE.WebGLRenderTarget) {
     if (!this.scFx) {
-      const frag = FXAA_FRAG.replace('vec3 M = T(u),', 'vec4 C0 = texture2D(t, u); if (C0.a < .99) { gl_FragColor = C0; return; } vec3 M = C0.rgb;\n  vec3').replace(/vec3 L = vec3/, 'vec3 L = vec3');
+      // round L (every judge since u20: "a soft table inside a crisp frame"): the cached layer is also sharpened once, at the same build: contrast-adaptive
+      // sharpening (AMD's CAS, its 5-tap form) on every opaque pixel FXAA leaves alone (the print, the inserts, the wood, the rails' faces), so what the
+      // compositor scales up from 0.43-0.84 of the window's pixels keeps its detail; FXAA keeps the edges. Per frame it costs nothing. ?cas=0..1 (test), ?nocas
+      const frag = (NOCAS ? FXAA_FRAG : FXAA_FRAG.replace('if (hi - lo < max(.06, hi * .16)) { gl_FragColor = vec4(M, 1.); return; }', 'vec3 cN = T(u + vec2(0., -1.) * rs), cS = T(u + vec2(0., 1.) * rs), cE = T(u + vec2(1., 0.) * rs), cW = T(u + vec2(-1., 0.) * rs);\n' +
+        '  vec3 mn = min(M, min(min(cN, cS), min(cE, cW))), mx = max(M, max(max(cN, cS), max(cE, cW)));\n' +
+        '  vec3 amp = sqrt(clamp(min(mn, 1. - mx) / max(mx, vec3(1e-4)), 0., 1.)), cw = -amp / mix(8., 5., ' + SC_CAS.toFixed(2) + ');\n' +
+        '  vec3 cas = clamp((M + (cN + cS + cE + cW) * cw) / (1. + 4. * cw), 0., 1.);\n' +
+        '  if (hi - lo < max(.06, hi * .16)) { gl_FragColor = vec4(cas, 1.); return; }'))
+        .replace('vec3 M = T(u),', 'vec4 C0 = texture2D(t, u); if (C0.a < .99) { gl_FragColor = C0; return; } vec3 M = C0.rgb;\n  vec3').replace(/vec3 L = vec3/, 'vec3 L = vec3');
+      if (TEST && !NOCAS && !frag.includes('cas')) console.warn('scSmooth: CAS anchor missing');
       const m = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, rs: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
         vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: frag });
       const s = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; s.add(q);

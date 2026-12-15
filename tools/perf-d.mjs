@@ -14,7 +14,7 @@ const browserCpu = () => { let t = 0; for (const p of fs.readdirSync('/proc')) {
 const cpuOf = async (fn) => { const c0 = browserCpu(), w0 = Date.now(); const r = await fn(); r.cores = +((browserCpu() - c0) / ((Date.now() - w0) / 1000)).toFixed(2); return r; };
 fs.mkdirSync('test-out/perf-d', { recursive: true }); const all = [];
 for (const item of LIST.split(',')) {
-  const [sited, qs = ''] = item.split('?'); const SITE = path.resolve(sited); const tag = (path.basename(sited) + (qs ? '-' + qs : '')).replace(/[^a-z0-9-]+/gi, '_');
+  const [sited, qs = ''] = item.split('?'); const SITE = path.resolve(sited); const tag = ((sited === 'site' ? '' : path.basename(path.dirname(path.resolve(sited))) + '-') + path.basename(sited) + (qs ? '-' + qs : '')).replace(/[^a-z0-9-]+/gi, '_');   // (round L: the parent dir too: ab/v2-28-src/site and site wrote the same file)
   const srv = http.createServer((req, res) => { const u = decodeURIComponent(req.url.split('?')[0]); const f = path.join(SITE, u === '/' ? 'index.html' : u); if (!f.startsWith(SITE) || !fs.existsSync(f)) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res); });
   await new Promise(r => srv.listen(0, r)); const port = srv.address().port;
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
