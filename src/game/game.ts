@@ -408,7 +408,7 @@ const DARE_ZONE_LATE = 0.075;   // round J: 0.075 (was 0.06; sweep 12 first show
 /** round K: a first show's first dare hands over to the next red after DARE_SWAP s with no story on the air */
 const DARE_SWAP = 30;   // (sweep 16 first shows a bot/ep: 22 s judge storm 9/11 of 16; 30 s 15/10, flail shows with no story 0/1 (no swap: 4/2))
 const FREE_DARE_ZONE = 0.13, FREE_DARE_SECS = 4;   // round J2: the first show's free dare ring (any flipper shot, once); round K2 (u23: a random-flipping stranger still put nothing on the air): 0.09 m and 2.5 s were too tight
-const CRADLE_MAX = 3.5;   // round K2: on the air a ball is held at most this long before its flipper drops
+const CRADLE_MAX = 5;   // round K2: on the air a ball is held at most this long before its flipper drops (3.5 s cut the aim bot's catch-then-aim: shows with its own aimed story 11 -> 7 and 7 -> 4 of 16)
 const DARE_ZONE = 0.13;   // round 23: 0.13 (was 0.07): tools/dare-sweep.mjs, 24 first shows per bot and episode (judge 39/48 own in 90 s, was 36/48; flail 29/48, was 26/48)
 /** round 23: how far (m) the ring's centre sits in front of the dared red, toward the flippers (Game.ringPos) */
 const DARE_SHIFT = 0.03;
