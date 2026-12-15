@@ -68,7 +68,7 @@ function resize() {
   de.style.setProperty('--bgw', (portrait ? w : bw) + 'px'); de.style.setProperty('--bgh', bh + 'px');
   de.style.setProperty('--ts', (portrait ? Math.min(bh / 300, w / 420) : band ? Math.min(bhFull / 158, w / 1300) : Math.min(h / 900, bw / 330)).toFixed(3));
   // (round E: software GL's pixel ratio follows the window's area off the air, softArea)
-  if (soft && !q.has('pr') && !lite && state !== 'play') { const np = softPr(); if (Math.abs(np - pr) > 0.01) { pr = np; if (view) view.pr = pr; } }
+  if (soft && !q.has('pr') && !lite && state !== 'play') { const np = titlePrOn ? titlePr() : softPr(); if (Math.abs(np - pr) > 0.01) { pr = np; if (view) view.pr = pr; } }
   v.backglassW = bw; lastLay = { w, h, bgW: bw, bgH: bh, playBgH: band ? Math.round(bhFull * 0.6) : bh }; view?.resize(w, h, bw, bh, lastLay.playBgH);   // (look round 19: the play band's height, so Space resizes no canvas)
 }
 
@@ -242,7 +242,7 @@ addEventListener('keydown', e => {
     if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (paperSpace === 'other') playOther(); else startShow(undefined, lastNight); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(undefined, lastNight); else if (c === 'KeyN' && document.getElementById('pNight')) startShow(undefined, true); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
   if (c === 'KeyP' || c === 'Escape') { setPaused(!paused); return; }
   if (c === 'KeyS' && game.skipRehearsal()) { ui.banner('STRAIGHT TO AIR', 'info'); return; }
-  if (c === 'KeyN') { userMuted = !userMuted; audio.setMuted(userMuted); ui.banner(userMuted ? 'SOUND OFF' : 'SOUND ON', 'info'); return; }
+  if (c === 'KeyM') { userMuted = !userMuted; audio.setMuted(userMuted); ui.banner(userMuted ? 'SOUND OFF' : 'SOUND ON', 'info'); return; }
   if (paused) return;
   if (LEFT.has(c)) game.flipper(0, true);
   else if (RIGHT.has(c)) game.flipper(1, true);
@@ -422,6 +422,8 @@ const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
 // studio canvas leaves the page, and 4-vCPU hosts read 28-31 there: they stepped to SOFT_PR_LOW on a coin toss)
 const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_MID = 24, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0, prSteps = 0, probeDps = -1;
 /** software GL's pixel ratio: the probe's (softMin) until the title's probe decides, then the sharp one (prSteps 1), the old one (3) or the low one (2) */
+let titlePrOn = false; const NOTITLEPR = q.has('notitlepr');
+function titlePr() { return Math.max(softPr(), Math.min(1, devicePixelRatio || 1) * softArea()); }
 function softPr() { return prSteps === 0 || prSteps === 3 ? softMin() : prSteps === 1 ? softSharp() : Math.min(softMin(), SOFT_PR_LOW * softArea()); }
 /** round F: the title's pixel-ratio probe (adapt) has had its 3 s of samples, so the held title (frame) never changes what the show is drawn at */
 const probeDone = () => !soft || noAdapt || prStepped || titleSecs >= 3;
@@ -541,7 +543,7 @@ function placeBandExtras() {
 let apron: ApronCue | null = null; let apMode = false; let apLine: ApronLine | null = null; let apLineR: ApronRect | null = null;
 /** the apron card on screen, while the band is up in play and at least 30 px of it is in view (else null: the band keeps the cue) */
 function apronRect(): ApronRect | null {
-  apLineR = null;
+  apLineR = null; apLineTop = false;
   const cl = document.documentElement.classList;
   if (!view || !game || state !== 'play' || game.attractMode || game.over || !(cl.contains('band') || cl.contains('portrait'))) return null;
   const tl = view.screenOf(-0.215, 0.062, 0.018), br = view.screenOf(0.215, -0.052, 0.018);
@@ -562,9 +564,13 @@ function apronRect(): ApronRect | null {
   if (y < dr) { const push = dr - y; if (bot - top - push < 30) return r; y = dr; r.y += push; r.h = Math.min(bot - r.y, 110); }
   // between the table's left wall and the plunger lane's inner wall: never over the ball waiting in the lane
   const lx = view.screenOf(-0.232, 0.08, 0).x, rx = view.screenOf(0.229, 0.08, 0).x;
-  apLineR = { x: lx, y, w: rx - lx, h: hL, n: hL >= hL1 * 1.8 ? 2 : 1 };
+  apLineR = { x: lx, y, w: rx - lx, h: hL, n: hL >= hL1 * 1.8 ? 2 : 1 }; apLineTop = false;
+  // round K (u22: "the director's caption box covers the flippers and the plunger during the rehearsal lines"): in the rehearsal, where the ball
+  // waits at the flippers, the row stands at the top of the table, under the band
+  if (game.rehearsal && !game.live && !game.skipReh) { apLineR.y = Math.max((lastLay?.playBgH ?? 0) + 8, view.screenOf(0, 1.12, 0).y); apLineTop = true; }
   return r;
 }
+let apLineTop = false;
 let ballUp = false; let quietOn = false; let nagAnim: Animation | null = null; let launchEl: HTMLElement | null = null; let skipEl: HTMLElement | null = null; let launchKey = ''; let skipKey = ''; let skillKey = '-';
 const coarse = matchMedia('(hover: none) and (pointer: coarse)').matches;
 function placeLaunch() {
@@ -578,7 +584,7 @@ function placeLaunch() {
   if (wait && ar) {
     // round J2 (u21: at 1920 the caption row sat on a squashed HOLD SPACE strip): while the ball waits in the lane the caption row steps aside
     // (the band keeps the line) and the plate takes the row's height too, between the table's left wall and the lane's inner wall
-    const t0 = apLineR ? Math.min(apLineR.y, ar.y) : ar.y, ph = ar.y + ar.h - t0;
+    const t0 = apLineR && !apLineTop ? Math.min(apLineR.y, ar.y) : ar.y, ph = ar.y + ar.h - t0;
     k = 'ap' + [ar.x, t0, ar.w, ph].map(Math.round).join(',');
     if (k !== launchKey) {
       const s = launchEl.style; s.display = 'flex'; s.left = (ar.x + ar.w / 2) + 'px'; s.top = (t0 + ph / 2) + 'px'; s.width = Math.round(ar.w) + 'px'; s.height = Math.round(ph) + 'px';
@@ -641,7 +647,7 @@ function placeHold() {
   const L = state === 'play' && game && !paused ? game.holdLamp() : null;
   placeSkip();
   if (!L) { if (hlKey !== 'off') { hlKey = 'off'; holdEl.style.display = 'none'; } return; }
-  const reh = game.rehearsal && !game.live, a = view.screenOf(L.side ? 0.055 : -0.055, 0.215, 0.02), e0 = view.screenOf(-0.1, 0.2, 0.02), e1 = view.screenOf(0.1, 0.2, 0.02);
+  const reh = game.rehearsal && !game.live, a = view.screenOf(L.side ? 0.13 : -0.13, -0.035, 0.02), e0 = view.screenOf(-0.1, 0.2, 0.02), e1 = view.screenOf(0.1, 0.2, 0.02);
   const big = Math.max(26, Math.min(54, (e1.x - e0.x) / 4.3)), fs = reh ? big : Math.max(22, big * 0.8);   // (round I, u20: a size larger at 1366 on software GL; was 22-46 and 0.66 of it on the air)
   const k = [L.side, L.phase, reh ? 1 : 0, Math.round(a.x), Math.round(a.y), Math.round(fs)].join(',');
   if (k === hlKey) return; hlKey = k;
@@ -744,6 +750,9 @@ function frame(now: number) {
   const hold = soft && onTitle && !ovOpen && game.attractMode && !q.has('livetitle') && now - titleSince > HOLD_AFTER * 1000 && probeDone();
   if (hold) { const vv = v as unknown as { cow?: { on?: boolean }; horse?: { on?: boolean } }; const hk = [vv.cow?.on, vv.horse?.on, v.storm > 0.01, view.placeKey, innerWidth, innerHeight].join('|');   /* (a lens move too: the lamps follow the picture's placement) */ if (hk !== holdKey) { holdKey = hk; holdBurst = now + HOLD_BURST * 1000; if (TEST) ((window as unknown as { __hold: string[] }).__hold ||= []).push(Math.round(now) + ' ' + hk); } }
   if (TEST && hold !== view.titleHold) ((window as any).__marks ||= []).push([Math.round(performance.now()), hold ? 'hold' : 'unhold']);
+  // round K (u22, both judges: "the table crisp at least on the title"): a machine that passed the probe draws the held title at the window's own
+  // resolution (1366's number of pixels at most); the held title is a picture every 2 s, so the cost is those pictures; ?notitlepr: the old way
+  { const hp = soft && hold && prSteps === 1 && !noAdapt && !lite && !NOTITLEPR; if (hp !== titlePrOn) { titlePrOn = hp; pr = hp ? titlePr() : softPr(); view.setPixelRatio(pr); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'titlepr', +pr.toFixed(3)]); } }
   view.titleHold = hold; view.titleLamps(hold);
   const held = hold && now > holdBurst && now - holdPic < HOLD_TICK * 1000; if (hold && !held) holdPic = now;
   view.setRenderEvery(held ? 1e9 : ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)

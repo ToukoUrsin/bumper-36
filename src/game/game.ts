@@ -114,6 +114,8 @@ export interface ReplayView { dare: { id: string; text: string; short: string; n
 export interface FoleyView { steps: { n: number; goal: number }; rollovers: { id: string; x: number; y: number; lit: number }[]; spinner: { x: number; y: number; w: number; angle: number; speed: number } }
 export const QUICK_SECS = 3, B2B_SECS = 15, LOOP_SECS = 3;
 export interface UIHooks {
+  /** round K: the sign-off's joke as a card on the table ("...AND ONE COW.") with the announcer's tin figure */
+  signoff?(text: string): void;
   line(who: string, text: string, file: string, kind: 'line' | 'adlib' | 'director'): void;
   lineWords(file: string, t: number): void;
   lineEnd(): void;
@@ -405,7 +407,8 @@ const DARE_ZONE_LATE = 0.075;   // round J: 0.075 (was 0.06; sweep 12 first show
 /** round 22: the radius (m) of the dared red's target ring on a first show's first ball (the red's face is 0.03 m wide) */
 /** round K: a first show's first dare hands over to the next red after DARE_SWAP s with no story on the air */
 const DARE_SWAP = 30;   // (sweep 16 first shows a bot/ep: 22 s judge storm 9/11 of 16; 30 s 15/10, flail shows with no story 0/1 (no swap: 4/2))
-const FREE_DARE_ZONE = 0.09;   // round J2: the first show's free dare ring (any flipper shot, once)
+const FREE_DARE_ZONE = 0.13, FREE_DARE_SECS = 4;   // round J2: the first show's free dare ring (any flipper shot, once); round K2 (u23: a random-flipping stranger still put nothing on the air): 0.09 m and 2.5 s were too tight
+const CRADLE_MAX = 5;   // round K2: on the air a ball is held at most this long before its flipper drops (3.5 s cut the aim bot's catch-then-aim: shows with its own aimed story 11 -> 7 and 7 -> 4 of 16)
 const DARE_ZONE = 0.13;   // round 23: 0.13 (was 0.07): tools/dare-sweep.mjs, 24 first shows per bot and episode (judge 39/48 own in 90 s, was 36/48; flail 29/48, was 26/48)
 /** round 23: how far (m) the ring's centre sits in front of the dared red, toward the flippers (Game.ringPos) */
 const DARE_SHIFT = 0.03;
@@ -701,7 +704,8 @@ export class Game {
   plunger(down: boolean) {
     if (!this.started || this.paused || this.over) return;
     if (down) { this.plungerHeld = true; this.audio.pull(); }
-    else if (this.plungerHeld) { this.plungerHeld = false; this.release(this.plungerPull); this.plungerPull = 0; }
+    // round K (u22: "a stranger taps Space first; a 120 ms tap left the ball in the lane"): a tap (under 0.2 s of pull) launches at the auto launch's strength
+    else if (this.plungerHeld) { this.plungerHeld = false; this.release(this.plungerPull < 0.22 ? 0.66 : this.plungerPull); this.plungerPull = 0; }
   }
   release(p: number) {
     if (this.sim.launch(p)) {
@@ -1070,6 +1074,9 @@ export class Game {
       // a held ball: resting (under 0.3 m/s) on a raised flipper, a cradle; an aimed shot starts from one or within a second of letting one go (round 12)
       const h = this.sim.flippers.some((f, i) => f.pressed && this.nearFlipper(b, i)) && Math.hypot(b.vx, b.vy) < 0.3; const hk = this.heldT.get(b.id) ?? 0;
       if (h) this.heldT.set(b.id, hk + dt); else if (hk > 0) { this.heldT.set(b.id, 0); this.heldLast.set(b.id, [hk, this.gt]); this.relSimT = this.sim.t; }
+      // round K2 (u23: a cautious player cradled the ball ~90 s while the show clock ran and the show ended on BALL 1): on the air a ball held CRADLE_MAX s
+      // drops its flipper (the key has to be pressed again), so the ball rolls on as if let go
+      if (h && hk + dt >= CRADLE_MAX && this.live && !this.rehShot() && !this.closing) this.sim.flippers.forEach((f, i) => { if (f.pressed && this.nearFlipper(b, i)) { this.flipper(i, false, true); this.cradleDrops++; if (!this.cradleTold && !this.bot) { this.cradleTold = true; this.bn('THE BALL CAN\u2019T WAIT \u00b7 FLIP IT AT A LIT TARGET', 'info'); } } });
       if (still && k > 4 && this.rehHold?.id !== b.id) { b.vx += (b.x > 0 ? -0.5 : 0.5); b.vy += 0.6; this.stillT.set(b.id, 0); this.audio.knocker(); this.bn('BALL SEARCH', 'info'); }
     }
     // tilt bob
@@ -1609,9 +1616,15 @@ export class Game {
   }
   /** round J2 (u21: a flipper-masher's first show had nothing come true): in an episode's first show the first dared red, while nothing is on the air yet,
    *  comes true from any flipper shot that carries the ball into its ring (FREE_DARE_ZONE m, moving up-table, inside 2.5 s of a flip), once a show */
-  freeDare = true; private freeDareUsed = false; freeDareHits = 0;
+  freeDare = true; private freeDareUsed = false; freeDareHits = 0; cradleDrops = 0; private cradleTold = false;
+  /** round K2 (u23): the free dare also takes a stray hit on the dared red itself (any ball off a flip in the last FREE_DARE_SECS), once, while nothing is on the air */
+  private freeHit(prop: string): boolean {
+    if (!this.freeDare || this.freeDareUsed || !this.earned || !this.firstShow || !this.live || this.closing || this.airStories > 0 || this.night2 || this.everyLine || prop !== this.dareProp || this.gt - this.flipShotT > FREE_DARE_SECS) return false;
+    this.freeDareUsed = true; this.freeDareHits++; this.freeStray++; return true;
+  }
+  freeStray = 0;
   private freeDareTick() {
-    if (!this.freeDare || this.freeDareUsed || !this.earned || !this.firstShow || !this.live || this.closing || this.airStories > 0 || this.night2 || this.everyLine || this.gt - this.flipShotT > 2.5) return;
+    if (!this.freeDare || this.freeDareUsed || !this.earned || !this.firstShow || !this.live || this.closing || this.airStories > 0 || this.night2 || this.everyLine || this.gt - this.flipShotT > FREE_DARE_SECS) return;
     const c = this.active; if (!c || c.done || !this.dareProp || !c.armed.includes(this.dareProp)) return;
     const o = this.objOfProp(this.dareProp); const p = o && this.ringPos(o.id); if (!o || !p) return;
     if (!this.sim.balls.some(b => b.live && !b.inLane && b.vy > 0.2 && Math.hypot(b.x - p[0], b.y - p[1]) < FREE_DARE_ZONE)) return;
@@ -1673,6 +1686,7 @@ export class Game {
       if (c.armed.includes(info.prop)) this.redHits.push([+this.gt.toFixed(2), info.prop, this.cueN, +(this.gt - this.flipShotT).toFixed(2), this.shotClean ? 1 : 0, +this.flipSpd.toFixed(2), +this.flipHeld.toFixed(2)]);
       if (c.armed.includes(info.prop) && !this.shotClean && this.forgiveOn()) this.forgiven++;   // (round E: the first on-air minute's forgiving red, forgiveOn)
       else if (c.armed.includes(info.prop) && !this.shotClean && this.setForgiveOn(info.prop)) this.setForgiven++;   // (round F: the dared set piece keeps the forgiving rule)
+      else if (c.armed.includes(info.prop) && !this.shotClean && this.freeHit(info.prop)) { /* round K2: the first show's free dare, from a stray hit */ }
       else if (c.armed.includes(info.prop) && !this.shotClean && !(this.earned ? this.firstShow && info.prop === this.dareProp && this.flipLast && this.gt - this.flipShotT < SHOT_SECS && (this.airSendSimT === this.flipSimT || (this.flipSpd < AIM_SPD && this.flipHeld >= 0.2 && this.helpSimT !== this.flipSimT)) : this.firstHelp && info.prop === this.dareProp && ((this.flipLast && this.dareAimSimT === this.flipSimT) || (this.catchOn() && this.gt - this.demoSendT < DEMO_SEND)))) { this.rattle(info); return; }   // (round G: a dared red also takes a direct clean hit: the player's flip the last touch, nothing hit on the way)
       if (c.armed.includes(info.prop)) { this.redClean = this.cleanShot(info.prop, via); this.shotId = id; this.shotN++; this.flash.set('arrow:' + id, 2); this.flash.set(id, 1); this.announceShot(info); const fresh = !this.flags.has(info.toy || ''); this.redLog.push([this.gt - this.flipShotT < 2.2 && !this.bounced ? 1 : 0, +this.flipSpd.toFixed(2), fresh ? 1 : 0, this.shotClean ? 1 : 0, +(this.gt - (this.rung.get(info.prop) ?? -99)).toFixed(2)]); this.coverHitAt = this.audio.now; this.endCue('wrong', info.prop, this.direct ? 'direct' : this.bounced ? 'bounce' : 'flip'); return; }
       // any other prop: a stray noise the cast ignores
@@ -1949,6 +1963,7 @@ export class Game {
     v.balls = this.sim.balls.map(b => ({ id: b.id, x: b.x, y: b.y, vx: b.vx, vy: b.vy }));
     v.flip = this.sim.flippers.map(f => f.a); v.plunger = this.plungerPull;
     v.lamps = this.lamps; v.flash = this.flash;
+    v.beamOff = !this.firstShow;
     v.cueId = this.active && !this.active.done ? (this.dareGoal() ? this.objOfProp(this.dareProp)?.id ?? this.active.objId : this.active.objId) : this.second && this.gt < this.second.until ? this.second.id : this.finale?.lit ?? null;
     const f = this.finale; v.finale = f ? { t: this.gt - f.t0, len: f.len, phase: f.phase, lit: f.lit, step: f.i, steps: f.n, stepFrac: f.lit ? Math.min(1, (this.gt - f.litT) / f.litLen) : 0, hits: f.hits, toys: f.toys, swell: f.phase === 'bow' ? 1 : f.phase === 'out' ? Math.max(0, 1 - (this.gt - f.t0 - f.len) / 1.5) : 0.6 } : null;
     v.cow = this.cow; v.horse = this.horse; v.truck = this.truck; v.gateOpen = this.gateOpen;
@@ -2053,7 +2068,7 @@ export class Game {
   /** round H (u19: "a sound set loose should change the cast's later lines and the sign-off"): a story that comes true on the air brings its own branch line
    *  (the flagline recorded for it, in the version for every story on the air) to the next line of the script, and the sign-off is the version naming
    *  them all ("...And one cow.", altKey). The fire truck has no recording: its lines are captions only */
-  carryQ: string[] = []; carried = new Set<string>(); carryLog: [string, number][] = [];
+  carryQ: string[] = []; signTail = ''; carried = new Set<string>(); carryLog: [string, number][] = [];
   private carryStory(toy: string) { const s = this.ep.steps.find(x => x.k === 'flagline' && x.flag === toy && !x.cut); if (s && !this.carried.has(s.id) && !this.carryQ.includes(s.id)) this.carryQ.push(s.id); }
   private async sayCarry(tok: number) {
     while (this.carryQ.length && tok === this.runToken && !this.over && this.live && !this.closing) {
@@ -2459,7 +2474,7 @@ export class Game {
     if (!toys.length) this.later(0.4, () => { this.audio.jackpot(); this.shake = 0.5; });
     // the announcer signs off over the run
     let signDone = !lines.length;
-    this.later(SIGN_AT, () => { void (async () => { for (const s of lines) { if (tok !== this.runToken || this.over) break; this.stepId = s.id; const ak = this.altKey(s); const fid = s.file || s.id; await this.say(ak ? fid + '_' + ak : fid, s.who!, ak ? s.alt![ak] : s.text!, 'line'); await this.wait(0.15); } if (this.multiUsed && tok === this.runToken && !this.over) { this.carryLog.push(['#fire-signoff', +this.gt.toFixed(1)]); this.ui.line('ANNOUNCER', 'And one fire truck.', '', 'line'); await this.wait(1.6); } if (names.length >= 2 && tok === this.runToken && !this.over) { this.ui.line('ANNOUNCER', 'Back on the table for the bow tonight: ' + list + '. Good night, everybody.', '', 'line'); await this.wait(2.2); } signDone = true; })(); });
+    this.later(SIGN_AT, () => { void (async () => { for (const s of lines) { if (tok !== this.runToken || this.over) break; this.stepId = s.id; const ak = this.altKey(s); const fid = s.file || s.id; { const tx = ak ? s.alt![ak] : ''; if (tx && s.text && tx.startsWith(s.text)) { this.signTail = tx.slice(s.text.length).trim(); this.ui.signoff?.('\u2026' + this.signTail); } } await this.say(ak ? fid + '_' + ak : fid, s.who!, ak ? s.alt![ak] : s.text!, 'line'); await this.wait(0.15); } if (this.multiUsed && tok === this.runToken && !this.over) { this.carryLog.push(['#fire-signoff', +this.gt.toFixed(1)]); this.ui.line('ANNOUNCER', 'And one fire truck.', '', 'line'); this.signTail = (this.signTail ? this.signTail + ' ' : '') + 'And one fire truck.'; this.ui.signoff?.('\u2026' + this.signTail); await this.wait(1.6); } if (names.length >= 2 && tok === this.runToken && !this.over) { this.ui.line('ANNOUNCER', 'Back on the table for the bow tonight: ' + list + '. Good night, everybody.', '', 'line'); await this.wait(2.2); } signDone = true; })(); });
     await this.wait(2.6);
     // the run: gold targets one after another, each a little quicker
     const f = this.finale; f.phase = 'run';
@@ -2575,13 +2590,16 @@ export class Game {
     const markN = this.clean - this.both, payN = this.earned ? this.ownPay.length : this.cleanReds;
     const tier0 = endingTier(tin), tier = flail && tier0 !== 'flop' ? 'good' : tier0;
     const found = loadEndings(); const unlock = tier === 'flop' ? 'rough' : tier === 'good' ? (key && !flail && markN + payN > 0 ? key : null) : key; /* round D (u15: the paper printed a story's headline and its slot stayed ? ? ?): a good show keeps the ending its paper prints, unless it was flipped at random */ if (unlock !== null && !found.includes(unlock)) { found.push(unlock); try { localStorage.setItem(SHOW.lsKey, JSON.stringify(found)); } catch { /* private mode */ } }
-    const verdict: 'weak' | 'shaky' | 'good' | undefined = tier !== 'good' ? undefined : flail || markN + payN === 0 ? 'weak' : markN === 0 || markN + payN < 3 || (!key && weakShow(tin)) ? 'shaky' : 'good';
+    // round K2 (u22: "flail must not get A GOOD SHOW like aim"): a show with no ball caught and aimed (under two aimed flips, no direct hit, no clean red) is
+    // at best a shaky one, whatever its luck put on the air
+    const noAim = this.aimedFlips < 2 && this.directHits === 0 && this.cleanReds === 0;
+    const verdict: 'weak' | 'shaky' | 'good' | undefined = tier !== 'good' ? undefined : flail || markN + payN === 0 ? 'weak' : noAim || markN === 0 || markN + payN < 3 || (!key && weakShow(tin)) ? 'shaky' : 'good';
     const weak = flail || verdict === 'weak' || verdict === 'shaky';
     const txt = tier === 'wild' ? WILDS[key] : tier === 'great' ? ENDINGS[key] : tier === 'good' ? ((flail || verdict === 'weak') && this.firstShow ? FIRST_PAPER : flail ? FLAIL_PAPER : verdict === 'weak' ? GOODS.weak : key ? ENDINGS[key] : weak ? GOODS.weak : GOODS['']) : FLOPS[key];
     clearShow();
     this.lastResult = { key, tier }; this.airSecs = this.airT0 >= 0 ? this.gt - this.airT0 : 0;
     const tl = this.twistLog[0] || (this.twist ? { id: this.twist.id, pts: this.twist.pts } : null);
-    const res: Result = { dare: this.dare ? { text: this.dare.text, short: this.dare.short, made: this.dare.made } : undefined, twist: tl ? { name: TWISTS.find(x => x.id === tl.id)!.name, pts: tl.pts } : undefined, listeners: this.listeners, ending: key, head: txt?.head, sub: (tier === 'flop' && txt ? txt.sub + ' ' + flopLine(tin) : txt && !key && this.story > 0 ? txt.sub + ' Only the fire brigade got loose.' : txt?.sub) + (key ? this.fireLine() : ''), came: this.cameTrue(), tease: tier === 'good' ? lockedTease(tin) : undefined, weak: weak ? weakTip(tin) : undefined, name: (tier === 'flop' ? ENDINGS.rough : ENDINGS[key])?.name, date: SHOW.date, tier, flags: [...this.flags], clean: this.clean, wrong: this.wrongs, missed: this.missed, story: this.story, cleanReds: this.cleanReds, bestCombo: this.bestCombo, endedEarly: this.endedEarly, endingsFound: found, adlibs: this.adlibs, combos: Object.entries(this.comboCount).filter(([k]) => k !== 'SKILL SHOT').reduce((s, [, n]) => s + n, 0), skill: this.skillShots, drains: this.drains, standby: this.standby, why: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier ? 'catch the ball and aim it at a lit target' : lockedWhy(tin)) : undefined, how: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier ? undefined : lockedHow(tin)) : undefined, both: this.both, finale: this.finale ? { hits: this.finale.hits - (this.finalLog?.hit ? 1 : 0), steps: this.finale.n, secs: +(this.gt - this.finale.t0).toFixed(1), toys: this.finale.toys, final: this.finalLog ? this.finalLog.hit : undefined } : undefined, direct: this.directHits, flail, verdict, night2: this.night2 || undefined, first: this.firstShow || undefined, reh: this.firstShow && this.rehCow ? [this.rehWhat()] : undefined, own: this.earned && this.airT0 >= 0 ? [...this.ownPay] : undefined };   // (round C: a show flipped at random, no ball ever caught and aimed: the paper says it is weak)
+    const res: Result = { dare: this.dare ? { text: this.dare.text, short: this.dare.short, made: this.dare.made } : undefined, twist: tl ? { name: TWISTS.find(x => x.id === tl.id)!.name, pts: tl.pts } : undefined, listeners: this.listeners, ending: key, head: txt?.head, sub: (tier === 'flop' && txt ? txt.sub + ' ' + flopLine(tin) : txt && !key && this.story > 0 ? txt.sub + ' Only the fire brigade got loose.' : txt?.sub) + (key ? this.fireLine() : ''), came: this.cameTrue(), tease: tier === 'good' ? lockedTease(tin) : undefined, weak: weak ? (noAim && !flail ? 'no ball caught and aimed: next time hold a flipper up to catch it, then flip it at the lit target' : weakTip(tin)) : undefined, name: (tier === 'flop' ? ENDINGS.rough : ENDINGS[key])?.name, date: SHOW.date, tier, flags: [...this.flags], clean: this.clean, wrong: this.wrongs, missed: this.missed, story: this.story, cleanReds: this.cleanReds, bestCombo: this.bestCombo, endedEarly: this.endedEarly, endingsFound: found, adlibs: this.adlibs, combos: Object.entries(this.comboCount).filter(([k]) => k !== 'SKILL SHOT').reduce((s, [, n]) => s + n, 0), skill: this.skillShots, drains: this.drains, standby: this.standby, why: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier ? 'catch the ball and aim it at a lit target' : lockedWhy(tin)) : undefined, how: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier ? undefined : lockedHow(tin)) : undefined, both: this.both, finale: this.finale ? { hits: this.finale.hits - (this.finalLog?.hit ? 1 : 0), steps: this.finale.n, secs: +(this.gt - this.finale.t0).toFixed(1), toys: this.finale.toys, final: this.finalLog ? this.finalLog.hit : undefined } : undefined, direct: this.directHits, flail, verdict, night2: this.night2 || undefined, first: this.firstShow || undefined, reh: this.firstShow && this.rehCow ? [this.rehWhat()] : undefined, own: this.earned && this.airT0 >= 0 ? [...this.ownPay] : undefined };   // (round C: a show flipped at random, no ball ever caught and aimed: the paper says it is weak)
     // round C (u14: a 0.6-2.9 s hitch as the paper landed): the paper is built and painted (unseen) during the last second, then shown
     this.ui.prePaper?.(res);
     await this.wait(this.finale ? 1.0 : 2.2);

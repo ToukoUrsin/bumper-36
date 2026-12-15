@@ -385,7 +385,14 @@ export function drawIcon(g: CanvasRenderingContext2D, prop: string, cx: number, 
     case 'squeal': case 'gunshot':
       if (prop === 'gunshot') { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; const r = i % 2 ? 0.45 : 0.95; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); break; }
       g.lineWidth = 0.18; g.beginPath(); g.arc(0.25, 0, 0.55, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(0.25, 0, 0.16, 0, Math.PI * 2); g.fill(); g.lineWidth = 0.11; for (const y of [-0.35, 0, 0.35]) { g.beginPath(); g.moveTo(-0.95, y + 0.25); g.lineTo(-0.45, y + 0.25); g.stroke(); } break;
-    case 'cowbell': case 'bell': bell(0, -0.05, 1.2); if (prop === 'cowbell') { g.lineWidth = 0.12; g.beginPath(); g.arc(0, -0.92, 0.18, Math.PI, 0); g.stroke(); } break;
+    // round K (u22: PHONE's gold call and the red COWBELL both showed a bell): the phone's bell is the candlestick phone ringing, and the
+    // cowbell is a cowbell: a squared, flared box on its strap with the clapper under it
+    case 'bell': g.save(); g.translate(-0.18, 0.02); g.scale(0.82, 0.82);
+      g.fillRect(-0.12, -0.5, 0.24, 1.2); g.beginPath(); g.ellipse(0, 0.85, 0.55, 0.15, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.ellipse(0, -0.62, 0.3, 0.22, 0, 0, Math.PI * 2); g.fill();
+      g.restore(); g.lineWidth = 0.11; for (const k of [1, 2]) { g.beginPath(); g.arc(-0.18, -0.5, 0.3 + k * 0.24, -0.75, 0.15); g.stroke(); g.beginPath(); g.arc(-0.18, -0.5, 0.3 + k * 0.24, Math.PI - 0.15, Math.PI + 0.75); g.stroke(); } break;
+    case 'cowbell': g.beginPath(); g.moveTo(-0.34, -0.62); g.lineTo(0.34, -0.62); g.lineTo(0.62, 0.62); g.lineTo(-0.62, 0.62); g.closePath(); g.fill();
+      g.lineWidth = 0.13; g.beginPath(); g.moveTo(-0.22, -0.62); g.lineTo(-0.22, -0.92); g.lineTo(0.22, -0.92); g.lineTo(0.22, -0.62); g.stroke();
+      g.beginPath(); g.arc(0, 0.8, 0.16, 0, Math.PI * 2); g.fill(); break;
     case 'coconuts': g.lineWidth = 0.3; g.beginPath(); g.arc(0, -0.05, 0.62, Math.PI * 0.72, Math.PI * 2.28); g.stroke(); break;
     case 'bird': g.beginPath(); g.moveTo(-0.95, -0.3); g.quadraticCurveTo(-0.45, -0.75, 0, -0.05); g.quadraticCurveTo(0.45, -0.75, 0.95, -0.3); g.quadraticCurveTo(0.45, -0.35, 0, 0.35); g.quadraticCurveTo(-0.45, -0.35, -0.95, -0.3); g.fill(); break;
     case 'wind': g.lineWidth = 0.14; g.beginPath(); g.moveTo(-0.9, -0.35); g.lineTo(0.35, -0.35); g.arc(0.35, -0.6, 0.25, Math.PI / 2, -Math.PI * 0.9, true); g.stroke(); g.beginPath(); g.moveTo(-0.9, 0.05); g.lineTo(0.55, 0.05); g.stroke(); g.beginPath(); g.moveTo(-0.9, 0.45); g.lineTo(0.2, 0.45); g.arc(0.2, 0.7, 0.25, -Math.PI / 2, Math.PI * 0.9, false); g.stroke(); break;

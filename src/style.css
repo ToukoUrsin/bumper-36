@@ -928,3 +928,24 @@ html.quiet #redkey, html:has(#paper:not(.hidden), #pause:not(.hidden)) #redkey {
 #tSeason .sg b { color: #ff9a7c; letter-spacing: .06em; }
 html.band:not(.portrait) #tSeason { margin-top: 6px; font-size: 12px; }
 @media (max-height: 600px) { #tSeason { display: none !important; } }
+
+/* round K (u22: "each comes-true a held beat, the cast's line big in the centre"): the story moment's big cover plate shows while the ball is live
+   (the quiet and calm rules hid it: a judge never saw it) */
+html.quiet #castcap.big, html.calm #castcap.big, html.ballup.apcue #castcap.big { visibility: visible !important; }
+/* round K (u22): the sign-off card: the announcer's last words big over the table, with his tin figure; it lands with the sound off */
+#signcard { position: fixed; left: 50%; top: 24%; z-index: 7; display: none; align-items: flex-end; gap: calc(14px * var(--ts, 1)); max-width: min(78vw, 760px); padding: calc(12px * var(--ts, 1)) calc(22px * var(--ts, 1)) calc(14px * var(--ts, 1)); pointer-events: none;
+  transform: translateX(-50%); background: radial-gradient(120% 140% at 50% 0%, rgba(46,30,11,.96), rgba(14,9,4,.94) 70%); border: 2px solid rgba(226,189,107,.9); border-radius: 10px; box-shadow: 0 10px 26px rgba(0,0,0,.6), 0 0 0 1px rgba(255,200,120,.25); }
+#signcard.on { display: flex; animation: signin .6s cubic-bezier(.2,1.4,.4,1); }
+#signcard canvas { flex: none; width: calc(96px * var(--ts, 1)); height: calc(144px * var(--ts, 1)); }
+#signcard em { display: block; font-style: normal; font-family: 'Limelight', serif; letter-spacing: .16em; color: var(--gold, #e8c06a); font-size: calc(14px * var(--ts, 1)); margin-bottom: .3em; }
+#signcard b { display: block; font-family: 'Limelight', serif; font-weight: 400; color: #fff3d6; font-size: clamp(22px, calc(40px * var(--ts, 1)), 52px); line-height: 1.08; letter-spacing: .03em; text-wrap: balance; }
+@keyframes signin { from { opacity: 0; transform: translateX(-50%) scale(.85); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
+html:has(#paper:not(.hidden), #title:not(.hidden)) #signcard { display: none !important; }
+@media (prefers-reduced-motion: reduce) { #signcard.on { animation: none; } }
+/* round K: the sound man's grade on the paper (the skill ladder: only aim climbs it) */
+#paperCard .grade { margin: .25em auto .1em; text-align: center; font-family: 'Courier Prime', monospace; font-size: 13px; letter-spacing: .04em; color: #3a2414; }
+#paperCard .grade b { font-family: 'Limelight', serif; font-weight: 400; letter-spacing: .08em; color: #8a2a18; }
+#paperCard .grade .st { color: #b07a1a; letter-spacing: .1em; font-size: 15px; }
+/* round K: the big cover plate's type is its own (html.band.slim's smaller caption type won on specificity: 18 px at 1366) */
+html #castcap.big .said { font-size: var(--bfs, 40px) !important; line-height: 1.1 !important; }
+html #castcap.big .who { font-size: calc(var(--bfs, 40px) * .52) !important; }

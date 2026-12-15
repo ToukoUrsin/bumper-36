@@ -41,6 +41,8 @@ export interface ViewState {
   guide?: { x: number; y: number; tx: number; ty: number; on: number } | null;
   /** play round 22: the dared red's target circle (table metres; r = 0.07), drawn as a pulsing red ring while the dare is armed */
   dareRing?: { id: string; x: number; y: number; r: number } | null;
+  /** round K (u22: "no chevrons after the first show"): the gold lane to the called target only in a visit's first show */
+  beamOff?: boolean;
   upPost?: number;                       // 0..1 how far the centre up-post has risen
   // the cue, for drawing it on the playfield: called object id, the armed temptations (object id + what comes true), clock 1..0 and seconds left
   // the finale (THE CLOSING LINE): seconds in and length, phase (bow: the stories come back; run: gold targets one after another; out: clear),
@@ -99,7 +101,8 @@ export const shortName = (label: string) => SHORT_NAMES[label] ?? label.split(/\
 /** round D: the static-layer cache (TableView.scDraw); ?nocache turns it off in the test build, for the A/B */
 const NOCACHE = TEST && new URLSearchParams(location.search).has('nocache');
 const NOCOVER = TEST && new URLSearchParams(location.search).has('nocover');   // (round K: the studio canvas stays on the page in play, for the A/B)
-const NOSCFX = TEST && new URLSearchParams(location.search).has('noscfx');   // (round K: the cached layer without its edge smoothing, for the A/B)
+const NOSCFX = TEST && new URLSearchParams(location.search).has('noscfx');
+const GLPDISC = !new URLSearchParams(location.search).has('lbldisc');   // (round K: the discs in the GL atlas in play, for the A/B)   // (round K: the cached layer without its edge smoothing, for the A/B)
 const SOFTRAIN = TEST && new URLSearchParams(location.search).has('fullrain');
 const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
 const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
@@ -999,7 +1002,16 @@ export class TableView {
     const G = this.glp!; G.n = 0;
     // (round E: the layer is up while names and plates show (no ball live, the rehearsal, the title's hand-off); on the air with a ball in play only discs and
     // card prints are left, and the GL atlas draws them: perf-d at 1366, the extra full-size layer cost play about a sixth of its pictures)
-    const two = this.lblWant() && this.glpQ.some(q => q.k === 'pp');
+    // round K (u22, both judges: "labels jaggy and blurry on software GL"): the discs and card prints are drawn in the label layer at the window's
+    // resolution in play too, now that the studio's canvas leaves the page in play (the layer's cost was a sixth of play's pictures in round E,
+    // when the page composited the full-window studio under it); ?glpdisc: the old way, discs in the GL atlas at the table's pixel ratio
+    // (round K2: perf-sp on 4 vCPU SwiftShader, v2-27 -> the layer in play: storm 42.6/34.6 -> 31.2/29.6, fire 35.6/32.1 -> 26.6/27.2, all three on
+    // 57.2/39 -> 31.7/30.9 fps at 1366: a full-window 2D layer redrawn or moved on most frames of a set piece costs the page about a third. So the
+    // discs take the layer in play only while it would stay still (fewer than 6 changes in the last second, and calm for 2.5 s); while the lens moves
+    // or the lamps flash they go back to the GL atlas, and return once the table is calm)
+    // (round K2, perfK3 on 4 vCPU SwiftShader, v2-27 -> the calm gate: play table 43.8 -> 38.9 at 1366, 36.5 -> 28.9 at 1920: the layer's own compositing, about
+    // a sixth as in round E, even while it stays still. So in play the discs stay in the GL atlas again; ?lbldisc: the window-resolution layer while calm)
+    const two = this.lblWant() && (this.glpQ.some(q => q.k === 'pp') || (!GLPDISC && this.lblCalm(dim)));
     if (!two) this.lblHide();
     if (two) { if (!this.lblPrep(dim)) { G.geo.setDrawRange(0, 0); return; } this.lblG = this.lbl!.g; }
     for (const q of this.glpQ) {
@@ -1043,6 +1055,16 @@ export class TableView {
     const tf = 'translate(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px)' + (Math.abs(sn - 1) > 1e-4 ? ' scale(' + sn.toFixed(5) + ')' : '');
     if (tf !== L.tf) { L.tf = tf; L.cv.style.transform = tf; }
     return redraw;
+  }
+  /** round K2: is the label layer calm enough to carry the discs in play (it would change on fewer than 6 frames a second, for 2.5 s)? */
+  private lblSig = ''; private lblChg: number[] = []; private lblBusyT = -1e9; lblBusyN = 0;
+  private lblCalm(dim: boolean): boolean {
+    const now = performance.now(); const z = this.vz;
+    let sig = (dim ? 'd' : '') + z.toFixed(3) + ',' + this.vox.toFixed(1) + ',' + this.voy.toFixed(1); for (const q of this.glpQ) { sig += '|' + q.k + (q.st ?? '') + q.a; const r = q.r!; for (let i = 0; i < r.length; i++) sig += ',' + Math.round((i % 2 ? (r[i] - this.voy) : (r[i] - this.vox)) / z * 2); }
+    if (sig !== this.lblSig) { this.lblSig = sig; this.lblChg.push(now); }
+    while (this.lblChg.length && now - this.lblChg[0] > 1000) this.lblChg.shift();
+    if (this.lblChg.length >= 6) { if (now - this.lblBusyT > 2500) this.lblBusyN++; this.lblBusyT = now; }
+    return now - this.lblBusyT > 2500;
   }
   private lblHide() { const L = this.lbl; if (!L || !L.on) return; L.on = false; L.key = ''; L.wrap.style.display = 'none'; }
   private glpDraw() { const G = this.glp; if (!this.glpOn || !G || !G.n) return; const r = this.renderer, ac = r.autoClear; r.autoClear = false; r.render(G.scene, G.cam); r.autoClear = ac; }
@@ -1336,7 +1358,9 @@ export class TableView {
     if (!this.castEl) this.castEl = document.getElementById('castcap'); const el = this.castEl; if (!el || !this.fit) return;
     const c = v.cast; const on = !!c && (!v.attract || !!v.demo) && c.age < c.len;
     // under the band the plate stands in for the script line: the line's own speaker and words are hidden, never peeking out round it
-    const big = on && this.mom.t < 1.4 && !portraitNow();   // 1.4 s on the table, then the band (u7 review: 2.2 s hid the play)
+    // (round K, u22: "the cast's cover line big in the centre": 2.8 s on the table, was 1.4 (u7: 2.2 s hid the play; the plate stands where it
+    // covers least, plateSpot), and it shows while the ball is live, through html.quiet and calm (style.css))
+    const big = on && this.mom.t < 2.8 && !portraitNow();
     const lineEl = this.castLine ||= document.getElementById('line'); const hide = on && this.band && !big; if (lineEl && lineEl.classList.contains('castover') !== hide) lineEl.classList.toggle('castover', hide);
     if (!on) { if (this.castKey) { this.castKey = ''; el.className = ''; } return; }
     const key = c!.who + '|' + c!.text; const now = performance.now(); const fresh = key !== this.castKey;
@@ -1893,7 +1917,7 @@ export class TableView {
    *  gold chevrons running up it toward the target, for as long as the cue is open (drawn live over the cached table, additive) */
   private beam: { arm: THREE.Group; m: THREE.Mesh; u: { t: { value: number }; len: { value: number }; op: { value: number } }; k: number; id: string } | null = null;
   private updateBeam(v: ViewState, now: number, dt: number) {
-    const id = !v.attract && v.cueId ? v.cueId : '';
+    const id = !v.attract && v.cueId && !v.beamOff ? v.cueId : '';
     const T = this.table, t = id ? T.targets.find(q => q.id === id) : undefined, c = id && !t ? T.circles.find(q => q.id === id) : undefined;
     const want = t || c ? 1 : 0; if (!this.beam && !want) return;
     if (!this.beam) {
@@ -2005,7 +2029,8 @@ export class TableView {
     return t < 0.07 ? 1 : t < 0.16 ? 0.2 : t < 0.26 ? 0.85 : 0.85 * Math.exp(-(t - 0.26) * 4); }
   /** and the rain sheeting down the glass: full through the moment, then half of it for as long as the storm is on */
   private sheet(storm: number) { const m = this.mom; const k = m.storm ? (m.t < 2.4 ? 1 : Math.max(0, 1 - (m.t - 2.4) / 1.6)) : 0; return Math.max(k, 0.5 * storm); }
-  get timeScale() { const t = this.mom.t; if (t >= 1.15) return 1; if (t < 0.1) return 1 - 0.72 * (t / 0.1); if (t < 0.8) return 0.28; const u = (t - 0.8) / 0.35; return 0.28 + 0.72 * u * u * (3 - 2 * u); }
+  // (round K, u22: "each comes-true a held beat, 1-1.5 s of slow motion": the slow stretch is 1.0 s, back to speed by 1.45 s, was 0.7 and 1.15)
+  get timeScale() { const t = this.mom.t; if (t >= 1.45) return 1; if (t < 0.1) return 1 - 0.72 * (t / 0.1); if (t < 1.1) return 0.28; const u = (t - 1.1) / 0.35; return 0.28 + 0.72 * u * u * (3 - 2 * u); }
   /** round C: the director's final shot: the lens pushes in on the target the player hit (main.ts, Game.onFinalShot) */
   hero(x: number, y: number) { this.startMoment(x, y); }
   /** round C: the backbox acts a story out (main.ts on Game.onStoryLanded; the toy's arrival asks too, cast.ts plays it once) */
