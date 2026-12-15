@@ -91,7 +91,7 @@ export function buildDom(root: HTMLElement) {
 <style>${HUD_CSS}</style>
 <aside id="bg">
   <canvas id="bgArt" aria-hidden="true"></canvas>
-  <header class="marq"><div class="logo">BUMPER <span>'36</span></div><div class="onair" id="onair">ON AIR</div><div id="clockd" aria-hidden="true"></div></header>
+  <header class="marq"><div class="logo">BUMPER <span>'36</span></div><div class="onair" id="onair">ON AIR</div><div id="clockd" aria-hidden="true"></div><div id="clockt" aria-hidden="true"></div></header>
   <div class="scene" id="scene">Uncle Sam's Forest Rangers &middot; The Lost Mine</div>
   <div class="score"><div class="lbl">LISTENERS</div><div class="num" id="num">&mdash;</div><div class="delta" id="delta"></div></div>
   <section class="cue idle" id="cue">
