@@ -105,6 +105,9 @@ const NOSCFX = TEST && new URLSearchParams(location.search).has('noscfx');
 const GLPDISC = !new URLSearchParams(location.search).has('lbldisc');   // (round K: the discs in the GL atlas in play, for the A/B)   // (round K: the cached layer without its edge smoothing, for the A/B)
 /** round L: the plaque atlas's unsharp amount (?glpsharp=0: the plain trilinear read with the sharper mip bias only) */
 const GLPSHARP = (() => { const s = new URLSearchParams(location.search).get('glpsharp'); return TEST && s != null ? Number(s) : 0.6; })();
+/** round L: the cached layer's sharpening (scSmooth): ?nocas = FXAA only (the v2-28 way), ?cas=0..1 its amount */
+const NOCAS = TEST && new URLSearchParams(location.search).has('nocas');
+const SC_CAS = (() => { const s = new URLSearchParams(location.search).get('cas'); return TEST && s != null ? Math.max(0, Math.min(1, Number(s))) : 0.6; })();
 const SOFTRAIN = TEST && new URLSearchParams(location.search).has('fullrain');
 const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
 const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
@@ -1822,7 +1825,16 @@ export class TableView {
   private scFx: { m: THREE.ShaderMaterial; s: THREE.Scene; c: THREE.OrthographicCamera } | null = null;
   private scSmooth(src: THREE.WebGLRenderTarget, dst: THREE.WebGLRenderTarget) {
     if (!this.scFx) {
-      const frag = FXAA_FRAG.replace('vec3 M = T(u),', 'vec4 C0 = texture2D(t, u); if (C0.a < .99) { gl_FragColor = C0; return; } vec3 M = C0.rgb;\n  vec3').replace(/vec3 L = vec3/, 'vec3 L = vec3');
+      // round L (every judge since u20: "a soft table inside a crisp frame"): the cached layer is also sharpened once, at the same build: contrast-adaptive
+      // sharpening (AMD's CAS, its 5-tap form) on every opaque pixel FXAA leaves alone (the print, the inserts, the wood, the rails' faces), so what the
+      // compositor scales up from 0.43-0.84 of the window's pixels keeps its detail; FXAA keeps the edges. Per frame it costs nothing. ?cas=0..1 (test), ?nocas
+      const frag = (NOCAS ? FXAA_FRAG : FXAA_FRAG.replace('if (hi - lo < max(.06, hi * .16)) { gl_FragColor = vec4(M, 1.); return; }', 'vec3 cN = T(u + vec2(0., -1.) * rs), cS = T(u + vec2(0., 1.) * rs), cE = T(u + vec2(1., 0.) * rs), cW = T(u + vec2(-1., 0.) * rs);\n' +
+        '  vec3 mn = min(M, min(min(cN, cS), min(cE, cW))), mx = max(M, max(max(cN, cS), max(cE, cW)));\n' +
+        '  vec3 amp = sqrt(clamp(min(mn, 1. - mx) / max(mx, vec3(1e-4)), 0., 1.)), cw = -amp / mix(8., 5., ' + SC_CAS.toFixed(2) + ');\n' +
+        '  vec3 cas = clamp((M + (cN + cS + cE + cW) * cw) / (1. + 4. * cw), 0., 1.);\n' +
+        '  if (hi - lo < max(.06, hi * .16)) { gl_FragColor = vec4(cas, 1.); return; }'))
+        .replace('vec3 M = T(u),', 'vec4 C0 = texture2D(t, u); if (C0.a < .99) { gl_FragColor = C0; return; } vec3 M = C0.rgb;\n  vec3').replace(/vec3 L = vec3/, 'vec3 L = vec3');
+      if (TEST && !NOCAS && !frag.includes('cas')) console.warn('scSmooth: CAS anchor missing');
       const m = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, rs: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
         vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: frag });
       const s = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; s.add(q);
