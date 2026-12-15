@@ -71,6 +71,14 @@ const P = (x: number, y: number, h = 0) => new THREE.Vector3(x, h, -y);
  *  browser's high-quality resampling: a 128 px canvas squeezed to 18 px by a CSS transform reads jagged (u7: the labels on
  *  the software tier); the copy is redone when the shown size moves by more than a quarter (resizes, the story moment's push-in) */
 const BALL_TRAIL = 6;
+/** round L (u24 both judges: "the ball is small, smeared; a soft table"): the ball is drawn 1.3x its physical size on software GL (was 1.1, as on a GPU), its centre
+ *  raised to sit on the playfield, its rim glow brighter, and no speed streak behind it there (at the low frame rates of software GL the streak read as a smear). ?ball11: the old way */
+let BALL_SOFT = false, BALL_K = 1.1;   // (set in TableView's constructor, once software GL is known)
+const ballSize = () => { BALL_SOFT = softGLHint() && !(TEST && new URLSearchParams(location.search).has('ball11')); BALL_K = BALL_SOFT ? 1.3 : 1.1; };
+/** round L (u24 j1: "a depth-of-field blur on the near half of the playfield"; there is no depth of field: the low tier painted the playfield at 1280 px
+ *  for its 1.2 m, so the near half, magnified most by the lens, showed the texture's own pixels stretched): the low tier paints it at 2048 px like the
+ *  others (a boot-time cost only; per picture the cached layer reads it once a rebuild). ?pf1280: the old way */
+const PF_SHARP = !(TEST && new URLSearchParams(location.search).has('pf1280'));
 /** a cloud of soft additive points sized in table units (the off-axis lens sets the scale: projection[1][1]) */
 function ballPoints(n: number, tex: THREE.Texture) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('size', new THREE.Float32BufferAttribute(new Float32Array(n), 1)); geo.setAttribute('col', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
@@ -186,7 +194,7 @@ export class TableView {
     // same host: 8 vs 12-14 fps, p99 590 vs 400 ms); a one-pass edge smoother on the drawn frame does it for a few ms
     // (?aa=0 none, ?aa=1 MSAA, ?aa=fx the smoother, in the test build, for the A/B)
     const aaQ = TEST ? new URLSearchParams(location.search).get('aa') : null;
-    const soft = softGLHint();
+    const soft = softGLHint(); ballSize();
     const aa = aaQ !== null ? aaQ === '1' : soft ? false : tier !== 'low';
     this.msaa = aa ? 4 : 0;
     // (round E: the edge smoother no longer switches itself on: tools/var-e.mjs, same host, play 30.7 with it vs 37.9 without; the labels and plates are sharp in their own layer now)
@@ -250,7 +258,7 @@ export class TableView {
     const walnut = new THREE.MeshStandardMaterial({ map: wt, roughness: 0.32, metalness: 0 }); walnut.userData.kind = 'walnut';
     this.bootMark('playfield');
     // ---------- playfield ----------
-    const pfc = this.pfCanvas = paintPlayfield(T, this.props, this.tier === 'low' ? 1280 : 2048, true, this.props.some(p => p.label === 'FIGHT') ? 'PINE CONE STATION' : 'THE LOST MINE'); this.plq = pfc.plaques.map(p => ({ ...p, el: null as unknown as HTMLElement, key: '', fs: 0, cls: '-', w: 0.6 * p.label.length })); this.plqIc = pfc.icons.map(p => ({ ...p, el: null as unknown as HTMLCanvasElement, key: '', cls: '-', hid: false }));
+    const pfc = this.pfCanvas = paintPlayfield(T, this.props, this.tier === 'low' && !PF_SHARP ? 1280 : 2048, true, this.props.some(p => p.label === 'FIGHT') ? 'PINE CONE STATION' : 'THE LOST MINE'); this.plq = pfc.plaques.map(p => ({ ...p, el: null as unknown as HTMLElement, key: '', fs: 0, cls: '-', w: 0.6 * p.label.length })); this.plqIc = pfc.icons.map(p => ({ ...p, el: null as unknown as HTMLCanvasElement, key: '', cls: '-', hid: false }));
     this.bootMark('paint');
     const pft = this.pfTex = new THREE.CanvasTexture(pfc); pft.colorSpace = THREE.SRGBColorSpace; pft.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
     const pfMat = hi ? new THREE.MeshPhysicalMaterial({ map: pft, roughness: 0.6, metalness: 0, clearcoat: 0.3, clearcoatRoughness: 0.12, envMapIntensity: 0.45 })
@@ -413,7 +421,8 @@ export class TableView {
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform sampler2D tS; uniform sampler2D tD; uniform sampler2D tR; uniform float t, op, fl, sh; varying vec2 vUv;\n' +
         'void main(){ vec4 a = texture2D(tS, vUv * vec2(1.0, 1.6) + vec2(0.0, t * 0.35));\n#ifdef LOW\n vec4 b = vec4(0.0);\n#else\n vec4 b = texture2D(tS, vUv * vec2(1.9, 2.6) + vec2(0.37, t * 0.62));\n#endif\n' +
-        ' vec4 d = texture2D(tD, vUv * vec2(1.3, 2.4) + vec2(0.0, t * 0.012));\n' +
+        // (round L, u24: "storm rain dips to 41 fps on SwiftShader": software GL skips the drops sheet, a third of the rain's texture reads; ?fullrain keeps all)
+        '#ifdef SOFT\n vec4 d = vec4(0.0);\n#else\n vec4 d = texture2D(tD, vUv * vec2(1.3, 2.4) + vec2(0.0, t * 0.012));\n#endif\n' +
         '#ifdef LOW\n float s = a.a * 2.3;\n#else\n float s = a.a * 1.3 + b.a * 0.5;\n#endif\n' +
         ' vec3 c = vec3(0.80, 0.88, 1.0) * s * (0.42 + fl * 1.6) + d.rgb * d.a * (0.3 + fl * 2.0);\n' +
         // the wet playfield: a broad lamp highlight on the water film (upper left, under the key light) and slow ripples running down it
@@ -443,7 +452,7 @@ export class TableView {
     this.bootMark('balls');
     // ---------- balls ----------
     for (let i = 0; i < 3; i++) {
-      const bm = new THREE.Mesh(new THREE.SphereGeometry(T.ballR, softGLHint() ? 28 : 32, softGLHint() ? 20 : 20), ballSteel); bm.castShadow = hi; bm.visible = false; bm.scale.setScalar(1.1); g.add(bm); this.ballMeshes.push(bm); this.ballQuat.push(new THREE.Quaternion());   // (drawn a tenth over its true size: u9 judge found it small)
+      const bm = new THREE.Mesh(new THREE.SphereGeometry(T.ballR, softGLHint() ? 28 : 32, softGLHint() ? 20 : 20), ballSteel); bm.castShadow = hi; bm.visible = false; bm.scale.setScalar(BALL_K); g.add(bm); this.ballMeshes.push(bm); this.ballQuat.push(new THREE.Quaternion());   // (drawn a tenth over its true size: u9 judge found it small)
       const sm = new THREE.Mesh(new THREE.CircleGeometry(T.ballR * 1.5, 20), new THREE.MeshBasicMaterial({ map: (this as any)._haloTex, color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.NormalBlending }));
       sm.material = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false, alphaMap: blobTex() });
       sm.rotation.x = -Math.PI / 2; sm.visible = false; g.add(sm); this.shadows.push(sm);
@@ -1530,7 +1539,7 @@ export class TableView {
       const b = v.balls[i], m = this.ballMeshes[i], s = this.shadows[i];
       const rf = this.reflects[i]; if (!b) { m.visible = false; s.visible = false; rf.visible = false; continue; }
       m.visible = true; s.visible = this.tier !== 'high';
-      m.position.copy(P(b.x, b.y, T.ballR));
+      m.position.copy(P(b.x, b.y, T.ballR * BALL_K));
       const sp = Math.hypot(b.vx, b.vy);
       if (sp > 1e-4) { const ax = new THREE.Vector3(-b.vy, 0, -b.vx).normalize(); const q = new THREE.Quaternion().setFromAxisAngle(ax, sp * dt / T.ballR); this.ballQuat[i].premultiply(q); }
       m.quaternion.copy(this.ballQuat[i]);
@@ -2088,13 +2097,13 @@ export class TableView {
       if (!b || !m.visible) { for (let k = 0; k <= BALL_TRAIL; k++) gs.setX(o + k, 0); ts.setX(i, 0); continue; }
       const c = m.position; const sp = Math.hypot(b.vx, b.vy);
       // the rim glow: drawn at the ball's centre depth, so the ball itself hides its middle and only a halo shows round it
-      gp.setXYZ(o, c.x, c.y, c.z); gs.setX(o, R * 2 * 4.2); gc.setXYZ(o, 0.68 * dim, 0.56 * dim, 0.36 * dim);   // (round 23, u13: "a small white glint": wider and brighter again)   // (u9 judge: "a tiny white sparkle": a wider, warmer rim)
+      gp.setXYZ(o, c.x, c.y, c.z); gs.setX(o, R * BALL_K / 1.1 * 2 * 4.2); const gk = BALL_SOFT ? 1.3 : 1; gc.setXYZ(o, 0.68 * gk * dim, 0.56 * gk * dim, 0.36 * gk * dim);   // (round 23, u13: "a small white glint": wider and brighter again)   // (u9 judge: "a tiny white sparkle": a wider, warmer rim)
       // the streak: points back along the travel, overlapping, fading; only once it moves fast (1 m/s and up)
-      const ks = Math.max(0, Math.min(1, (sp - 0.3) / 1.5)), L = Math.min(0.15, 0.042 * sp) * ks, ux = sp > 1e-4 ? b.vx / sp : 0, uy = sp > 1e-4 ? b.vy / sp : 0;
+      const ks = BALL_SOFT ? 0 : Math.max(0, Math.min(1, (sp - 0.3) / 1.5)), L = Math.min(0.15, 0.042 * sp) * ks, ux = sp > 1e-4 ? b.vx / sp : 0, uy = sp > 1e-4 ? b.vy / sp : 0;
       for (let k = 1; k <= BALL_TRAIL; k++) { const u = k / BALL_TRAIL, q = P(b.x - ux * L * u, b.y - uy * L * u, R); gp.setXYZ(o + k, q.x, q.y, q.z); gs.setX(o + k, ks > 0 ? R * 2 * (1.9 - 0.9 * u) : 0); const a = ks * 0.7 * (1 - u) * dim; gc.setXYZ(o + k, a, a * 0.9, a * 0.72); }
       // the glint: a hot point on the lens side of the chrome, up-left toward the key light
       const dx = cam.x - c.x, dy = cam.y - c.y, dz = cam.z - c.z, dl = Math.hypot(dx, dy, dz) || 1;
-      tp.setXYZ(i, c.x + dx / dl * R * 1.15 - R * 0.28, c.y + dy / dl * R * 1.15 + R * 0.3, c.z + dz / dl * R * 1.15 - R * 0.2); ts.setX(i, R * 2 * 1.5); tc.setXYZ(i, 1.25 * dim, 1.18 * dim, 1.0 * dim);
+      const RK = R * BALL_K / 1.1; tp.setXYZ(i, c.x + dx / dl * RK * 1.15 - RK * 0.28, c.y + dy / dl * RK * 1.15 + RK * 0.3, c.z + dz / dl * RK * 1.15 - RK * 0.2); ts.setX(i, RK * 2 * 1.5); tc.setXYZ(i, 1.25 * dim, 1.18 * dim, 1.0 * dim);
     }
     for (const a of [gp, gs, gc, tp, ts, tc]) a.needsUpdate = true;
   }

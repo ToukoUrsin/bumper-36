@@ -365,7 +365,9 @@ const REH_CONE = 0.6, REH_SLOW_AT = 45, REH_SLOW = 0.5, REH_GAP = 3, REH_ROLL_SL
 const REH_LAMP = 0.05, MIN_SWING = 0.09, REH_SKIP_MISSES = 2;
 /** round J2 (u21: a tapping stranger sat 45 s with the ball parked under HOLD Z): a ball parked and never held for REH_PARK_SLOW s (all parks of the
  *  rehearsal shot added up) turns on the slow help (the lamp says FLIP, any flip of that flipper rings it); at REH_PARK_RING s the director rings it himself */
-const REH_PARK_SLOW = 4, REH_PARK_RING = 8, REH_RING_AT = 20;   // (REH_RING_AT: wall s of the rehearsal shot after which the director rings it whatever the ball does)
+// (round L, u24 both judges: "the director rings the rehearsal cow after a few seconds: the hook is handed, not earned"): the director rings it only
+// REH_RING_AT s into the rehearsal shot (was also after 8 s parked); the slow help (any flip of the parked ball rings it) still comes at 4 s, and says it is help
+const REH_PARK_SLOW = 4, REH_PARK_RING = 20, REH_RING_AT = 20;   // (REH_RING_AT: wall s of the rehearsal shot after which the director rings it whatever the ball does)
 /** round H (u19: "the ordinary player sees 0-1 set pieces"): on the air in an episode's first show, while a dared red (or the lit SIREN) waits, the
  *  rehearsal's catch-and-flip stays on: a ball coming down over the flippers slows to AIR_SLOW under the HOLD lamp, a raised flipper parks it in the cradle,
  *  held AIR_HELD s and let go it rolls in bullet time under the FLIP lamp, and a flip then is carried to the red. A flail never holds AIR_HELD s. One near
@@ -963,8 +965,17 @@ export class Game {
   }
 
   // ---------------- score ----------------
+  /** round L (u24 j2: "the LISTENERS reel fell 15,525 -> 11,260 on penalties while the ball was live, with no reason shown: it reads as broken scoring"):
+   *  a loss while a ball is in play is held (lossPend) and taken when no ball is in play (a drain, the plunger lane, the closing), in one step with its
+   *  reasons on the banner, which shows then ("-3,000 LISTENERS · MISSED CUE + DEAD AIR: BALL DRAINED"); the show's total is the same */
+  lossPend = 0; private lossWhy: string[] = [];
+  flushLoss() { if (!this.lossPend) return; const n = this.lossPend, w = this.lossWhy.join(' + '); this.lossPend = 0; this.lossWhy = [];
+    this.listeners = Math.max(0, Math.round(this.listeners + n)); this.ui.score(this.listeners, n, w); this.lastDelta = { n: Math.round(n), why: w, t: this.gt };
+    this.bn('\u2212' + Math.abs(Math.round(n)).toLocaleString('en-US') + ' LISTENERS \u00b7 ' + w, 'bad'); }
   addListeners(n: number, why: string) {
     if (!this.live || this.tilted) return;
+    if (n < 0 && !this.closing && !this.over && this.ballInPlay()) { this.lossPend += n; if (why && !this.lossWhy.includes(why)) this.lossWhy.push(why); return; }
+    if (n < 0 && this.lossPend) { this.lossPend += n; if (why && !this.lossWhy.includes(why)) this.lossWhy.push(why); this.flushLoss(); return; }
     // the closing pays at most a third of what the show earned before it (a quarter of the final count)
     if (this.wizard && n > 0) { n = Math.min(n, Math.max(0, this.wizCap - this.wizGain)); this.wizGain += n; if (!n) return; }
     this.listeners = Math.max(0, Math.round(this.listeners + n)); this.ui.score(this.listeners, n, why); if (n) this.lastDelta = { n: Math.round(n), why, t: this.gt };
@@ -1002,6 +1013,7 @@ export class Game {
     if (!this.started || this.paused) return;
     const dt = Math.min(0.05, dtReal);
     this.gt += dt; this.evFlush(); this.heldTick();
+    if (this.lossPend && (!this.ballInPlay() || this.closing || this.over)) this.flushLoss();
     if (this.plungerHeld) this.plungerPull = Math.min(1, this.plungerPull + dt * 1.1);
     this.sim.plungerPull = this.plungerPull;
     // a short slow-motion while a cradled ball rolls down the flipper toward the shot guide's ring
@@ -1312,7 +1324,10 @@ export class Game {
    *  for a first show's first story on the air only. After it the catch, the bullet time and the lamp stay, but the FLIP lamp lights only in the roll's
    *  sweet run (rollWin: when a flip from the cradle reaches the red, from the cradle-aim tables, FLIP_LEAD s of table time early for the reaction) and
    *  the flip is the player's own shot: a real one, never carried, and never a CLEAN SHOT (lampSimT: the lamp timed it) */
-  airCarry() { return this.airStories === 0 && this.airAssistOn(); }
+  // (round L, u24 both judges: "the FLIP-lamp carry delivers the first on-air story: handed, not earned"): no carry on the air at all (airCarryOn, for tools);
+  // the catch, the bullet time and the sweet-run FLIP lamp stay, and the first show's free dare (wide ring, a stray hit) is the player's own shot
+  airCarryOn = false;
+  airCarry() { return this.airCarryOn && this.airStories === 0 && this.airAssistOn(); }
   rollWin: [number, number] | null = null; private lampSimT = -99; flipLead = FLIP_LEAD; dareZoneLate = DARE_ZONE_LATE;
   private aimWin(side: number): [number, number] | null {
     const id = this.airTarget(); const r = id ? sweetRun(this.aimT, id, side) : null; if (!r) return null;
@@ -1442,7 +1457,7 @@ export class Game {
     if (d < this.nearBest) { this.nearBest = d; return; }
     if (!(this.nearBest < NEAR_MISS && d > this.nearBest + 0.01)) return;   // (counted once it has gone by: a ball on its way to a hit is not a near miss)
     this.nearSimT = this.flipSimT; this.nearUsed = true; this.nearMisses++; this.zoneId = o.id; this.zoneT = this.gt;
-    this.dareAimSimT = this.flipSimT; this.flipLast = true; this.shotClean = true; this.bn('SO CLOSE · IT COUNTS ONCE', 'good'); this.onObject(o.id, 'zone');
+    this.dareAimSimT = this.flipSimT; this.flipLast = true; this.shotClean = true; this.bn("DIRECTOR'S HELP \u00b7 SO CLOSE, IT COUNTS ONCE", 'good'); this.onObject(o.id, 'zone');
   }
   /** tools (round G): the judge bot follows the HOLD lamp: always in the rehearsal (it reads the lamp after judgeRead s), on the air on judgeFollow of the
    *  balls it lights for (it learned the catch in the rehearsal). It sees the ball judgeFps times a second, 150-250 ms late; held judgeHoldS s, it lets go
@@ -1483,10 +1498,10 @@ export class Game {
     else this.rehPulseT = 0;
     if (this.rehShotT0 < 0) this.rehShotT0 = this.gt; this.rehPlayT += dt;   // (round H: the slow help counts wall seconds of the rehearsal shot; the cue clock it read before stood still while a ball was parked or in bullet time)
     const rh = this.rehHold; if (rh && !rh.air && rh.phase === 'wait' && Math.hypot(rh.tx - rh.x, rh.ty - rh.y) <= 1e-4) this.parkWait += dt;
-    if (this.earned && !this.rehSlowOn && this.parkWait >= REH_PARK_SLOW) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn('FLIP ' + (rh ? (rh.side ? '/' : 'Z') : 'NOW') + ': ANY FLIP NOW RINGS IT', 'info'); }
-    if (this.earned && !this.rehDirected && (this.parkWait >= REH_PARK_RING || this.rehPlayT >= REH_RING_AT) && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); return; }
-    if (this.earned && !this.rehSlowOn && this.rehPlayT >= REH_SLOW_AT) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn('SLOW MOTION \u00b7 HOLD, LET GO, FLIP: ANY FLIP OF THE CAUGHT BALL RINGS IT', 'info'); }
-    if (!this.earned && this.startGt >= 0 && this.showClock() >= this.rehDirect && this.ballInPlay()) { this.rehDirected = true; this.bn('THE DIRECTOR RINGS IT HIMSELF', 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); }
+    if (this.earned && !this.rehSlowOn && this.parkWait >= REH_PARK_SLOW) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn("DIRECTOR'S HELP \u00b7 FLIP " + (rh ? (rh.side ? '/' : 'Z') : 'NOW') + ': ANY FLIP NOW RINGS IT', 'info'); }
+    if (this.earned && !this.rehDirected && (this.parkWait >= REH_PARK_RING || this.rehPlayT >= REH_RING_AT) && this.ballInPlay()) { this.rehDirected = true; this.bn("DIRECTOR'S HELP \u00b7 HE RINGS IT HIMSELF", 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); return; }
+    if (this.earned && !this.rehSlowOn && this.rehPlayT >= REH_SLOW_AT) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn("DIRECTOR'S HELP \u00b7 SLOW MOTION: ANY FLIP OF THE CAUGHT BALL RINGS IT", 'info'); }
+    if (!this.earned && this.startGt >= 0 && this.showClock() >= this.rehDirect && this.ballInPlay()) { this.rehDirected = true; this.bn("DIRECTOR'S HELP \u00b7 HE RINGS IT HIMSELF", 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); }
   }
   /** a flip that meets a ball: in the rehearsal cowbell cue past DEMO_AIM s, or a loose ball (a cradled ball is the player's own aim) during a dare past DARE_AIM s */
   private guideOnFlip(i: number, win = false) {
@@ -2580,6 +2595,7 @@ export class Game {
   private async finish() {
     if (this.over) return;
     if (!this.closing) { this.closing = true; }
+    this.flushLoss();
     // round C: the director's final shot, then the closing line over the final picture
     if (this.finale && !this.finalDone && !this.attractMode) { this.finalDone = true; await this.finalShot(); }
     // the closing line (the ending) if we have not played it yet
