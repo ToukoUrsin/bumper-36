@@ -1837,9 +1837,9 @@ export class Game {
   private holdOver(silent = false) {
     if (!this.held.length) return;
     for (const f of this.held) {
-      if (f === 'cow' && !this.cow.on) { this.spawnCow(); this.heldCow = true; }
+      if (f === 'cow' && (!this.cow.on || this.cowLeave)) { this.spawnCow(); this.heldCow = true; } else if (f === 'cow') this.heldCow = true;
       if (f === 'horse' && !this.horse.on) this.applyToy('horse');
-      if (f === 'fire' && !this.truck.on) { this.truck.on = true; this.truck.x = 0.12; this.truckLeave = false; }
+      if (f === 'fire' && (!this.truck.on || this.truckLeave)) { this.truck.on = true; this.truck.x = 0.12; this.truckLeave = false; }
       if (f === 'storm') this.drizzle = 0.45;
     }
     if (!silent) this.later(1.2, () => { for (const f of this.held) this.flash.set('toy:' + f, 1.5); });
