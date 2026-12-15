@@ -102,7 +102,7 @@ export const shortName = (label: string) => SHORT_NAMES[label] ?? label.split(/\
 const NOCACHE = TEST && new URLSearchParams(location.search).has('nocache');
 const NOCOVER = TEST && new URLSearchParams(location.search).has('nocover');   // (round K: the studio canvas stays on the page in play, for the A/B)
 const NOSCFX = TEST && new URLSearchParams(location.search).has('noscfx');
-const GLPDISC = new URLSearchParams(location.search).has('glpdisc');   // (round K: the discs in the GL atlas in play, for the A/B)   // (round K: the cached layer without its edge smoothing, for the A/B)
+const GLPDISC = !new URLSearchParams(location.search).has('lbldisc');   // (round K: the discs in the GL atlas in play, for the A/B)   // (round K: the cached layer without its edge smoothing, for the A/B)
 const SOFTRAIN = TEST && new URLSearchParams(location.search).has('fullrain');
 const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
 const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
@@ -1009,6 +1009,8 @@ export class TableView {
     // 57.2/39 -> 31.7/30.9 fps at 1366: a full-window 2D layer redrawn or moved on most frames of a set piece costs the page about a third. So the
     // discs take the layer in play only while it would stay still (fewer than 6 changes in the last second, and calm for 2.5 s); while the lens moves
     // or the lamps flash they go back to the GL atlas, and return once the table is calm)
+    // (round K2, perfK3 on 4 vCPU SwiftShader, v2-27 -> the calm gate: play table 43.8 -> 38.9 at 1366, 36.5 -> 28.9 at 1920: the layer's own compositing, about
+    // a sixth as in round E, even while it stays still. So in play the discs stay in the GL atlas again; ?lbldisc: the window-resolution layer while calm)
     const two = this.lblWant() && (this.glpQ.some(q => q.k === 'pp') || (!GLPDISC && this.lblCalm(dim)));
     if (!two) this.lblHide();
     if (two) { if (!this.lblPrep(dim)) { G.geo.setDrawRange(0, 0); return; } this.lblG = this.lbl!.g; }
