@@ -223,6 +223,8 @@ function twin(m: HTMLCanvasElement): [HTMLCanvasElement, HTMLCanvasElement] { co
 const CAST_PLAY_K = 1.3;
 /** round K: ?castsync paints a new cast size in one go (the old way, for the A/B) */
 const CAST_SYNC = new URLSearchParams(location.search).has('castsync');
+/** round M: a figure in five steps (body, the arms, the head and gesture, then the light) so no step passes ~40 ms on software GL; ?castcoarse = round K's two */
+const CAST_COARSE = new URLSearchParams(location.search).has('castcoarse');
 export class Cast {
   private root: HTMLElement; private L: HTMLElement; private R: HTMLElement; private booth: HTMLElement; private sign: HTMLElement; private signSz = 0; private signSet = 0;
   private dio: Diorama;
@@ -249,9 +251,10 @@ export class Cast {
       const L = LOOKS[id]; const el = document.createElement('div'); el.className = 'fig'; el.dataset.id = id;
       el.style.width = (FW * H).toFixed(1) + 'px'; el.style.height = H.toFixed(1) + 'px';
       const glow = document.createElement('i'); glow.className = 'glow';
-      const pB = twin(paintBody(L, H, d, side, light, half)), pA = twin(paintArms(L, H, d, side, light, 'script')), pU = twin(paintArms(L, H, d, side, light, 'up')), pH = twin(paintHead(L, H, d, side, light));
+      const fine = !CAST_COARSE;
+      const pB = twin(paintBody(L, H, d, side, light, half)); if (fine) yield; const pA = twin(paintArms(L, H, d, side, light, 'script')), pU = twin(paintArms(L, H, d, side, light, 'up')); if (fine) yield; const pH = twin(paintHead(L, H, d, side, light));
       const pG = twin(paintArms(L, H, d, side, light, 'gest')); yield;
-      for (const p of [pA, pU, pG]) castOn(p[1], pB[1], light, H, d); castOn(pH[1], pB[1], light, H, d, 0.42);
+      for (const p of [pA, pU, pG]) castOn(p[1], pB[1], light, H, d); if (fine) yield; castOn(pH[1], pB[1], light, H, d, 0.42);
       const body = pB[0]; body.className = 'body'; const arms = pA[0]; arms.className = 'arms'; const up = pU[0]; up.className = 'up'; const gest = pG[0]; gest.className = 'gest';
       const head = document.createElement('div'); head.className = 'head'; head.append(pH[0]); const cvs = [pB, pA, pU, pH, pG]; tone(cvs, false);
       // the mouth that talks: a dark oval over the painted lips (paintHead's mouth line, 0.34 H across and 0.2 H down the head)

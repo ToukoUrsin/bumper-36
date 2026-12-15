@@ -120,7 +120,12 @@ const SC_CAS = (() => { const s = new URLSearchParams(location.search).get('cas'
 const TKNOB = new Set(TEST ? [...new URLSearchParams(location.search).keys()] : []);
 const tmark = (k: string) => { ((window as any).__marks ||= []).push([Math.round(performance.now()), k]); };
 const SOFTRAIN = TEST && new URLSearchParams(location.search).has('fullrain');
+/** round M: software GL's rain as thin streaks plus a wet layer the static cache keeps (?quadrain = the round-L quad, for the A/B) */
+const QUADRAIN = TEST && new URLSearchParams(location.search).has('quadrain');
+const RAIN_N = 240;
 const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
+/** round M: software GL cuts the finale's lens moves (the curtain call's pull-back and the way in again) instead of gliding them (?finsmooth = the glide) */
+const FINSMOOTH = TEST && new URLSearchParams(location.search).has('finsmooth');
 const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
 const NOFLAT = TEST && new URLSearchParams(location.search).has('noflat');   // (round G: the toys drawn part by part on software GL, for the A/B)
 /** round G: test-build knobs for the set-piece profile (tools/perf-sp.mjs): ?off=rain,mom,act,burst switches that part off */
@@ -161,7 +166,7 @@ export class TableView {
   private armed = new Set<string>(); private armedHalos: THREE.Sprite[] = [];
   // the camera leans in on a comes-true arrival
   private nudge = { t: 9, x: 0, y: 0 }; private nudgeAmp = 0.08;
-  private glass!: THREE.Mesh; private rain!: THREE.Mesh; private rainTex!: THREE.CanvasTexture; private rainU!: { [k: string]: { value: any } };
+  private glass!: THREE.Mesh; private rain!: THREE.Mesh; private rainS!: THREE.Mesh; private wetQ!: THREE.Mesh; private rainSoft = false; private rainTex!: THREE.CanvasTexture; private rainU!: { [k: string]: { value: any } };
   private cow: Toy; private horse: Toy; private truck: Toy; private car: Toy; private alarm = 0; private hitFlash = 0;
   private camBase = new THREE.Vector3(); private lookBase = new THREE.Vector3(); private look = new THREE.Vector3();
   private shakeV = new THREE.Vector3(); private follow = new THREE.Vector2();
@@ -440,6 +445,23 @@ export class TableView {
     });
     this.rain = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.18), rainMat);
     this.rain.rotation.x = -Math.PI / 2; this.rain.position.set(0.018, 0.0585, -0.52); this.rain.renderOrder = 5; g.add(this.rain);
+    // round M (u24/L2: the storm still cost 11-14 page fps at 1366 on SwiftShader; ?off=rain all-on 44.9-48.7 -> 59.3): on software GL the rain quad
+    // was a whole-table pass every picture. There the rain is RAIN_N thin streaks (about 4% of the table's pixels, moved in the vertex shader) and the
+    // wet playfield's painted reflections a plain additive quad under them (renderOrder 4, no animation: the static-layer cache keeps it once it settles)
+    { const pos: number[] = [], seed: number[] = [], idx: number[] = []; let s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+      for (let i = 0; i < RAIN_N; i++) { const x0 = (rnd() - 0.5) * 0.54, y0 = rnd(), sp = 0.16 + rnd() * 0.2, len = 0.025 + rnd() * 0.05, w = 0.0017 + rnd() * 0.0013, b = 0.55 + rnd() * 0.45, o = i * 4;
+        for (const [cx, cy] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { pos.push(cx * w, cy * len, 0); seed.push(x0, y0, sp, b); }
+        idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('aS', new THREE.Float32BufferAttribute(seed, 4)); sg.setIndex(idx);
+      const su = { t: this.rainU.t, op: this.rainU.op, fl: this.rainU.fl, sh: this.rainU.sh };
+      const sm = new THREE.ShaderMaterial({ uniforms: su, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
+        vertexShader: 'attribute vec4 aS; uniform float t; varying float vA; void main(){ float h = 0.59 - fract(aS.y + t * aS.z / 1.18) * 1.18; vec3 p = vec3(aS.x + position.x, h + position.y, 0.0);\n' +
+          // (bright at the head, gone at the tail; faded in at the top edge and out at the bottom so the wrap never pops)
+          ' vA = aS.w * (1.0 - position.y / 0.075) * smoothstep(0.59, 0.53, h) * smoothstep(-0.59, -0.53, h); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+        fragmentShader: 'uniform float op, fl, sh; varying float vA; void main(){ gl_FragColor = vec4(vec3(0.80, 0.88, 1.0) * vA * op * (0.62 + fl * 1.6) * (1.0 + sh * 0.9), 1.0); }' });
+      this.rainS = new THREE.Mesh(sg, sm); this.rainS.frustumCulled = false; this.rainS.rotation.x = -Math.PI / 2; this.rainS.position.set(0.018, 0.0586, -0.52); this.rainS.renderOrder = 5; this.rainS.visible = false; this.rainS.name = 'rainS'; g.add(this.rainS);
+      this.wetQ = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.18), new THREE.MeshBasicMaterial({ map: reflTex, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, color: 0x000000 }));
+      this.wetQ.rotation.x = -Math.PI / 2; this.wetQ.position.set(0.018, 0.0584, -0.52); this.wetQ.renderOrder = 4; this.wetQ.visible = false; this.wetQ.name = 'wetQ'; g.add(this.wetQ); }
     this.bootMark('cue');
     // ---------- cue arrow + halo ----------
     const ag = new THREE.Shape(); ag.moveTo(0, 0.04); ag.lineTo(0.03, 0); ag.lineTo(0.012, 0); ag.lineTo(0.012, -0.04); ag.lineTo(-0.012, -0.04); ag.lineTo(-0.012, 0); ag.lineTo(-0.03, 0); ag.closePath();
@@ -553,7 +575,7 @@ export class TableView {
     if (tier === 'low') this.cheapMips();
     this.sheen.visible = tier !== 'low';
     // round G: on software GL the rain is the cheap one (one streak layer, no ripple, no sheeting fetch: tools/perf-sp.mjs, the storm's rain was a quarter of its picture)
-    const rm = this.rain.material as THREE.ShaderMaterial; const softR = this.softGL() && !SOFTRAIN, low = tier === 'low' || softR; if (!!rm.defines?.LOW !== low || !!rm.defines?.SOFT !== softR) { rm.defines = { ...(low ? { LOW: 1 } : {}), ...(softR ? { SOFT: 1 } : {}) }; rm.needsUpdate = true; }
+    const rm = this.rain.material as THREE.ShaderMaterial; const softR = this.softGL() && !SOFTRAIN; this.rainSoft = softR && !QUADRAIN; const low = tier === 'low' || softR; if (!!rm.defines?.LOW !== low || !!rm.defines?.SOFT !== softR) { rm.defines = { ...(low ? { LOW: 1 } : {}), ...(softR ? { SOFT: 1 } : {}) }; rm.needsUpdate = true; }
     this.resize(this.w || innerWidth, this.h || innerHeight, this.bgW, this.bgH, this.playBgH >= 0 ? this.playBgH : undefined);
     this.compileAll();
   }
@@ -880,7 +902,10 @@ export class TableView {
     }
     const zT = v.attract ? (this.band ? zA : 1) : finWide ? 1 : Math.min(f.zPlay, zNeed);
     const k = this.viewSnap ? 1 : 1 - Math.exp(-dt * (finWide ? 1.9 : zT < this.view.z ? 7 : 1.6));
-    this.view.z += (zT - this.view.z) * k; if (!v.attract) this.view.z = Math.min(this.view.z, Math.max(1, zNeed)); const Z = this.view.z;
+    // (round M: a glide crossed the static cache's zoom band (SC_ZOOM) every few pictures, so the curtain call drew the whole table directly for
+    // seconds on software GL: there the finale's lens cuts, one cache build a move)
+    if (fin && !v.attract && this.softGL() && !FINSMOOTH) { if (Math.abs(zT - this.view.z) > 0.04) this.view.z = zT; } else this.view.z += (zT - this.view.z) * k;
+    if (!v.attract) this.view.z = Math.min(this.view.z, Math.max(1, zNeed)); const Z = this.view.z;
     // (round D: on software GL the title's camera holds still: following the attract ball moved every plaque and the cached table each frame)
     const py = this.fitPx(0.02, v.attract && this.softGL() ? 0.45 : Math.max(0.16, low), 0, this.tmpP).y;   // never chase a ball below the flippers (drain, plunger lane)
     const apB = Math.min(f.sy1, this.fitPx(0, -0.062, 0, this.tmpV2).y); // lowest edge worth showing: the apron, not the cabinet front
@@ -1642,8 +1667,10 @@ export class TableView {
     // storm: rain on the glass, lightning on the key light
     // lightning: a short, cold flash (squared, so it falls off fast) that tints rather than whitens, so labels stay legible
     const Lf = Math.max(v.lightning * v.lightning, this.bolt());
-    const shv = this.sheet(v.storm); this.rainU.op.value = Math.min(1, Math.max(v.storm * 0.85, shv)); this.rainU.sh.value = shv; this.rainU.fl.value = Lf * 0.6; this.rain.visible = (v.storm > 0.01 || shv > 0.01) && !OFF.has('rain');
-    if (v.storm > 0 || shv > 0) this.rainU.t.value = (this.rainU.t.value + dt) % 1000;
+    const shv = this.sheet(v.storm), dz = (v as ViewState & { drizzle?: number }).drizzle || 0; this.rainU.op.value = Math.min(1, Math.max(v.storm * 0.85, shv, dz));   // (round M: dz, the held-over rain: a drizzle on the glass, no lightning, no dimming) this.rainU.sh.value = shv; this.rainU.fl.value = Lf * 0.6; const rOn = (v.storm > 0.01 || shv > 0.01 || dz > 0.01) && !OFF.has('rain');
+    if (this.rainSoft) { this.rain.visible = false; this.rainS.visible = rOn; const wk = rOn ? Math.round(this.rainU.op.value * 0.925 * 50) / 50 : 0; this.wetQ.visible = wk > 0; if (wk > 0 && Math.abs(this.wetQ.userData.k - wk) > 1e-6 || this.wetQ.userData.k == null) { this.wetQ.userData.k = wk; (this.wetQ.material as THREE.MeshBasicMaterial).color.setScalar(wk); } }
+    else { this.rain.visible = rOn; this.rainS.visible = this.wetQ.visible = false; }
+    if (v.storm > 0 || shv > 0 || dz > 0) this.rainU.t.value = (this.rainU.t.value + dt) % 1000;
     // (round E: with the static-layer cache on, the storm, the lightning and lights-out tint the cached picture too (scTintK) and leave the lights
     // alone: on the title's storm act each flash rebuilt the cache or drew the table directly)
     const scL = this.scWant(), LfL = scL ? 0 : Lf, stL = scL ? 0 : v.storm;
