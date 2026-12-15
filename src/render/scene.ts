@@ -1005,7 +1005,11 @@ export class TableView {
     // round K (u22, both judges: "labels jaggy and blurry on software GL"): the discs and card prints are drawn in the label layer at the window's
     // resolution in play too, now that the studio's canvas leaves the page in play (the layer's cost was a sixth of play's pictures in round E,
     // when the page composited the full-window studio under it); ?glpdisc: the old way, discs in the GL atlas at the table's pixel ratio
-    const two = this.lblWant() && (!GLPDISC || this.glpQ.some(q => q.k === 'pp'));
+    // (round K2: perf-sp on 4 vCPU SwiftShader, v2-27 -> the layer in play: storm 42.6/34.6 -> 31.2/29.6, fire 35.6/32.1 -> 26.6/27.2, all three on
+    // 57.2/39 -> 31.7/30.9 fps at 1366: a full-window 2D layer redrawn or moved on most frames of a set piece costs the page about a third. So the
+    // discs take the layer in play only while it would stay still (fewer than 6 changes in the last second, and calm for 2.5 s); while the lens moves
+    // or the lamps flash they go back to the GL atlas, and return once the table is calm)
+    const two = this.lblWant() && (this.glpQ.some(q => q.k === 'pp') || (!GLPDISC && this.lblCalm(dim)));
     if (!two) this.lblHide();
     if (two) { if (!this.lblPrep(dim)) { G.geo.setDrawRange(0, 0); return; } this.lblG = this.lbl!.g; }
     for (const q of this.glpQ) {
@@ -1049,6 +1053,16 @@ export class TableView {
     const tf = 'translate(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px)' + (Math.abs(sn - 1) > 1e-4 ? ' scale(' + sn.toFixed(5) + ')' : '');
     if (tf !== L.tf) { L.tf = tf; L.cv.style.transform = tf; }
     return redraw;
+  }
+  /** round K2: is the label layer calm enough to carry the discs in play (it would change on fewer than 6 frames a second, for 2.5 s)? */
+  private lblSig = ''; private lblChg: number[] = []; private lblBusyT = -1e9; lblBusyN = 0;
+  private lblCalm(dim: boolean): boolean {
+    const now = performance.now(); const z = this.vz;
+    let sig = (dim ? 'd' : '') + z.toFixed(3) + ',' + this.vox.toFixed(1) + ',' + this.voy.toFixed(1); for (const q of this.glpQ) { sig += '|' + q.k + (q.st ?? '') + q.a; const r = q.r!; for (let i = 0; i < r.length; i++) sig += ',' + Math.round((i % 2 ? (r[i] - this.voy) : (r[i] - this.vox)) / z * 2); }
+    if (sig !== this.lblSig) { this.lblSig = sig; this.lblChg.push(now); }
+    while (this.lblChg.length && now - this.lblChg[0] > 1000) this.lblChg.shift();
+    if (this.lblChg.length >= 6) { if (now - this.lblBusyT > 2500) this.lblBusyN++; this.lblBusyT = now; }
+    return now - this.lblBusyT > 2500;
   }
   private lblHide() { const L = this.lbl; if (!L || !L.on) return; L.on = false; L.key = ''; L.wrap.style.display = 'none'; }
   private glpDraw() { const G = this.glp; if (!this.glpOn || !G || !G.n) return; const r = this.renderer, ac = r.autoClear; r.autoClear = false; r.render(G.scene, G.cam); r.autoClear = ac; }
