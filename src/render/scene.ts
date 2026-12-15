@@ -103,6 +103,8 @@ const NOCACHE = TEST && new URLSearchParams(location.search).has('nocache');
 const NOCOVER = TEST && new URLSearchParams(location.search).has('nocover');   // (round K: the studio canvas stays on the page in play, for the A/B)
 const NOSCFX = TEST && new URLSearchParams(location.search).has('noscfx');
 const GLPDISC = !new URLSearchParams(location.search).has('lbldisc');   // (round K: the discs in the GL atlas in play, for the A/B)   // (round K: the cached layer without its edge smoothing, for the A/B)
+/** round L: the plaque atlas's unsharp amount (?glpsharp=0: the plain trilinear read with the sharper mip bias only) */
+const GLPSHARP = (() => { const s = new URLSearchParams(location.search).get('glpsharp'); return TEST && s != null ? Number(s) : 0.6; })();
 const SOFTRAIN = TEST && new URLSearchParams(location.search).has('fullrain');
 const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
 const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
@@ -977,9 +979,12 @@ export class TableView {
     const MAXQ = 160, pos = new Float32Array(MAXQ * 4 * 3), uv = new Float32Array(MAXQ * 4 * 2), al = new Float32Array(MAXQ * 4), idx: number[] = [];
     for (let q = 0; q < MAXQ; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3);
     const geo = new THREE.BufferGeometry(); geo.setIndex(idx); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('a', new THREE.BufferAttribute(al, 1).setUsage(THREE.DynamicDrawUsage)); geo.setDrawRange(0, 0);
-    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex } }, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+    const mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, ts: { value: new THREE.Vector2(1 / AW, 1 / AH) } }, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
       vertexShader: 'attribute float a; varying vec2 vUv; varying float vA; void main(){ vUv = uv; vA = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying float vA; void main(){ vec4 t = texture2D(map, vUv); gl_FragColor = vec4(t.rgb, t.a * vA); }' });
+      // (round L: read the atlas half a mip level sharper (the discs are minified 2-4x from their 2x paintings into a table canvas under 1:1, and trilinear
+      // blurred them twice), plus a light unsharp step from four neighbours a texel apart: a disc is a few hundred pixels, the cost is nothing)
+      fragmentShader: 'uniform sampler2D map; uniform vec2 ts; varying vec2 vUv; varying float vA; vec4 P(vec2 u){ vec4 c = texture2D(map, u, -0.6); return vec4(c.rgb * c.a, c.a); } void main(){ vec4 t = P(vUv); vec2 d = max(abs(dFdx(vUv)) + abs(dFdy(vUv)), ts); vec4 n = P(vUv + vec2(d.x, 0.0)) + P(vUv - vec2(d.x, 0.0)) + P(vUv + vec2(0.0, d.y)) + P(vUv - vec2(0.0, d.y)); t = clamp(t + (t - n * 0.25) * SHARP, 0.0, 1.0); t.rgb = min(t.rgb / max(t.a, 0.004), vec3(1.0)); gl_FragColor = vec4(t.rgb, t.a * vA); }',
+      defines: { SHARP: GLPSHARP.toFixed(2) } });
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; const scene = new THREE.Scene(); scene.add(mesh);
     const cam = new THREE.OrthographicCamera(0, 1, 0, -1, -1, 1);
     this.glp = { scene, cam, geo, pos, uv, al, tex, reg, n: 0, font: this.plqFont, atlas: cv };
