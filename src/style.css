@@ -829,6 +829,11 @@ html.quiet #bg > :not(#bgArt):not(#qband):not(.score), html.quiet #bg .score > :
 /* round E (u16): the first show's station clock, wordless: a round lamp beside ON AIR whose gold is the playing time left (red in its last fifth); it stays lit while the rest of the marquee is dark on the air */
 #clockd { display: none; position: relative; flex: none; width: calc(26px * var(--ts)); height: calc(26px * var(--ts)); border-radius: 50%; pointer-events: none; box-sizing: border-box; border: calc(2px * var(--ts)) solid #6a5232; background: #2a1a0c; }
 #clockd.on { display: block; }
+/* round K3: the station clock in words beside its dial (seconds to the sign-off; red in the last 30 s) */
+#clockt { display: none; flex: none; margin-left: calc(6px * var(--ts)); font-family: 'Courier Prime', monospace; font-weight: 700; font-size: calc(12px * var(--ts)); letter-spacing: .06em; color: #ffcf6a; white-space: nowrap; pointer-events: none; }
+#clockt.on { display: block; } #clockt.late { color: #ff7a5c; }
+html.quiet #clockt.on { visibility: visible !important; }
+html.portrait #clockt { font-size: calc(10px * var(--ts)); }
 #clockd::after { content: ''; position: absolute; inset: 30%; border-radius: 50%; background: #1a0f07; box-shadow: inset 0 0 0 1px rgba(226,189,107,.5); }
 html.quiet #clockd.on { visibility: visible !important; }
 html.portrait #clockd { width: calc(18px * var(--ts)); height: calc(18px * var(--ts)); }

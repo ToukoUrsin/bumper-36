@@ -640,6 +640,8 @@ export class Game {
     return Math.max(0, Math.min(1, this.showClock() / Math.max(1, this.clockEndAt)));
   }
   private clockEndAt = 0; private clockEndT = -9;
+  /** round K3: the station clock's seconds left before the closing (null with no clock) */
+  clockLeft(): number | null { const f = this.clockFrac(); if (f == null) return null; return f >= 1 ? 0 : Math.max(0, this.clockEndAt - this.showClock()); }
   /** round G: the station clock's length (from ON THE AIR when earned, from GO before) */
   showSecs() { return this.earned ? FIRST_AIR_SECS : FIRST_SHOW_SECS; }
   /** seconds since Space on the station clock */
