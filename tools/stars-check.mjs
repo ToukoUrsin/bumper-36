@@ -32,7 +32,7 @@ await page.waitForFunction(() => window.__b36.game.live, null, { timeout: 30000 
 await sleep(600);
 const s2 = await page.evaluate(() => { const g = window.__b36.game; const L = g.lamps; return { held: g.heldStars, first: g.firstShow, storm: L.get('toy:storm') ?? null, horse: L.get('toy:horse') ?? null, ev: (document.getElementById('evS')?.textContent || ''), bn: (document.getElementById('banner')?.textContent || '') }; });
 ok('second show lights the held stars', s2.held.includes('storm') && (s2.storm ?? 0) > 0.2 && !(s2.horse > 0) , s2);
-ok('ON THE AIR card names them', /season\u2019s stars stay lit/i.test(s2.ev) && /THE STORM/.test(s2.ev), s2.ev);
+ok('ON THE AIR banner counts them', /1 OF 4 STARS LIT/.test(s2.bn), s2.bn);
 await page.screenshot({ path: 'test-out/stars/second-air.png' }); await sleep(3000); await page.screenshot({ path: 'test-out/stars/second-play.png' });
 const s3 = await page.evaluate(() => ({ lamp: window.__b36.game.lamps.get('toy:storm') ?? null }));
 ok('held star steady after the flash', Math.abs((s3.lamp ?? 0) - 0.75) < 0.05 || (s3.lamp ?? 0) >= 1, s3);
