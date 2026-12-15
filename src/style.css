@@ -954,3 +954,23 @@ html:has(#paper:not(.hidden), #title:not(.hidden)) #signcard { display: none !im
 /* round K: the big cover plate's type is its own (html.band.slim's smaller caption type won on specificity: 18 px at 1366) */
 html #castcap.big .said { font-size: var(--bfs, 40px) !important; line-height: 1.1 !important; }
 html #castcap.big .who { font-size: calc(var(--bfs, 40px) * .52) !important; }
+
+/* round L (u24: "the morning paper at 1366x768: endings rows 7-9 hidden behind the button strip"): on a landscape window under 900 px high the
+   paper sets tighter (fact lines, rules, headline, the endings cells and the button strip), so the whole card, endings grid included, fits unscrolled
+   from 720 px up (tools/paper-fit.mjs galFit) */
+@media (max-height: 900px) and (min-aspect-ratio: 1/1) {
+  .paper .facts { line-height: 1.22; font-size: .92em; }
+  .paper .cols { margin: 5px 0; padding: 5px 0; gap: 14px; }
+  .paper .head { margin: .18em 0 .08em; font-size: min(28px, 2.7vw, 3.7vh); }
+  .paper .sub { font-size: .96em; line-height: 1.2; }
+  .paper .big .v { font-size: min(52px, 4.6vw, 7vh); }
+  .paper .gal { margin: 3px 0; gap: 3px; } .paper .gcell { padding: 1px 6px; line-height: 1.25; }
+  .paper .galh { margin-top: 3px; }
+  .paper .go { font-size: min(18px, 2.5vh); margin: 2px 0 0; padding-top: .3em; padding-bottom: .3em; }
+  .paper .pbtn { padding: 3px 0 2px; gap: 4px 8px; }
+  .paper .pbtn button:not(.go) { padding: .2em .8em; }
+  #paperCard .grade { margin: .1em auto 0; }
+}
+/* round L (u24 j2: "too much to read for a pinball table"): while a ball is in play the band's status keeps BALL and STORY; the CLEAN streak and the
+   three story flags (the table's own star inserts say the same) wait for the ball to be down */
+html.ballup #stat .cln, html.ballup #stat .flag { display: none; }
