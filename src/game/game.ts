@@ -397,7 +397,7 @@ const AIR_ROLL_SLOW = 0.5, AIR_ROLL_SECS = 1.0;
 /** round G: the first show's station clock runs from ON THE AIR (FIRST_AIR_SECS), not from GO, so a rehearsal that takes longer costs no air time */
 export const FIRST_AIR_SECS = 150;
 const REH_DIRECT = 20,   // round F: 20 (was 30): with the cow ending the rehearsal, a player who never lands the shot is on the air ~24 s after GO (was ~41)
-  REH_HELD = 0.25, REH_CATCH_SPD = 2.2, REH_DAMP = 0.985;
+  REH_HELD = 0.6, REH_CATCH_SPD = 2.2, REH_DAMP = 0.985;
 /** round 21c (coordinator: judge-eye at 0.4-0.5 frames a second never rang the cowbell itself): in the rehearsal any flip that touches the ball sends it to
  *  the red cowbell: the guide may turn it up to DEMO_CONE rad and speed it up to x1.6, and if no path is found the ball is sent straight at the cowbell and
  *  rings it if it arrives within DEMO_SEND s; the director's mark holds the ball from DEMO_GUIDE s */
