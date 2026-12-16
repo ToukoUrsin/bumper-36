@@ -255,12 +255,12 @@ export class UI implements UIHooks {
     if (!c && this.okT > 0) return; if (c) { this.okT = 0; this.lastProp = c.prop; if (!c.label.startsWith("THE DIRECTOR'S DARE")) this.goldProp = c.prop; }
     // round E: a new call flashes its icon at the table's centre (main.ts callFlash), once per call
     if (c && c.prop && c.prop !== 'all') { const fk = c.prop + '|' + c.label + '|' + (c.rehearsal ? 1 : 0); if (fk !== this.flashKey) { this.flashKey = fk; this.callFlash?.(c.prop); } } else if (!c) this.flashKey = '';
-    this.cueIcon(c ? c.prop : ''); this.qCall(c ? c.prop : '', !!c); this.callout(c ? c.prop : '', c ? c.objLabel : '', c ? (c.demo ? 'THE WRONG ONE \u00b7 SHOOT IT' : c.rehearsal ? 'PRACTICE \u00b7 SHOOT IT' : c.hurry ? 'HURRY-UP \u00b7 SHOOT IT' : 'SHOOT IT') : '', c ? 'live' + (c.rehearsal ? ' reh' : '') + (c.demo ? ' red' : '') : '');
+    this.cueIcon(c ? c.prop : ''); this.qCall(c ? c.prop : '', !!c); this.callout(c ? c.prop : '', c ? c.objLabel : '', c ? (c.or ? 'OR ' + c.or + ' \u00b7 SHOOT ONE' : c.demo ? 'THE WRONG ONE \u00b7 SHOOT IT' : c.rehearsal ? 'PRACTICE \u00b7 SHOOT IT' : c.hurry ? 'HURRY-UP \u00b7 SHOOT IT' : 'SHOOT IT') : '', c ? 'live' + (c.rehearsal ? ' reh' : '') + (c.demo ? ' red' : '') : '');
     if (!c) { el.className = 'cue idle'; $('#cueProp').textContent = 'STAND BY'; $('#cueLabel').textContent = "Wait for the director's call"; $('#cueSecs').textContent = ''; $('#cueHint').textContent = ''; $('#cueSub').textContent = ''; ($('#cueBar') as HTMLElement).style.transform = 'scaleX(0)'; return; }
     el.className = 'cue live' + (c.rehearsal ? ' reh' : '') + (c.hurry ? ' hurry' : '') + (c.pencil ? ' pencil' : '');
     $('#cueProp').textContent = c.objLabel;
     // the band prints the call in one breath: SOUND CUE  [icon] COWBELL — SHOOT IT
-    $('#cueSub').textContent = '\u2014 ' + (c.prop === 'all' ? 'EVERY TARGET' : c.demo ? 'THE WRONG ONE \u00b7 SHOOT IT' : c.rehearsal ? 'PRACTICE \u00b7 SHOOT IT' : c.hurry ? 'HURRY-UP \u00b7 SHOOT IT' : 'SHOOT IT');
+    $('#cueSub').textContent = '\u2014 ' + (c.prop === 'all' ? 'EVERY TARGET' : c.or ? 'OR ' + c.or + ' \u00b7 SHOOT ONE' : c.demo ? 'THE WRONG ONE \u00b7 SHOOT IT' : c.rehearsal ? 'PRACTICE \u00b7 SHOOT IT' : c.hurry ? 'HURRY-UP \u00b7 SHOOT IT' : 'SHOOT IT');
     $('#cueLabel').textContent = (c.rehearsal ? 'REHEARSAL \u00b7 ' : '') + c.label;
     $('#cueHint').textContent = c.prop === 'all' ? 'Every target, every bumper' : c.hurry ? 'HURRY-UP: the faster you hit it, the more it pays' : c.demo ? 'Red sounds come true. Try it: no score yet.' : c.rehearsal ? 'Shoot the flashing target. No score yet.' : c.toyHint?.length ? 'Gold: the cue, wins listeners \u00b7 Red: ' + c.toyHint.join(' \u00b7 ') : 'Shoot the flashing target \u00b7 wrong sounds come true';
   }

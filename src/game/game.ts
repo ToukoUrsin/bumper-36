@@ -42,7 +42,7 @@ export interface Step { sum?: string; k: string; id: string; who?: string; text?
   miss?: { who: string; text: string; skip?: number }; wrong?: Record<string, { who: string; text: string; flag?: string; skip?: number }>; alt?: Record<string, string>;
   ride?: { label: string; tap?: string; loop?: string; until: string; drop?: { who: string; text: string } } }
 export interface Episode { id: string; title: string; aired: string; steps: Step[] }
-export interface CueView { prop: string; label: string; objLabel: string; pencil: boolean; rehearsal: boolean; hurry: boolean; toyHint: string[]; demo?: boolean }
+export interface CueView { prop: string; label: string; objLabel: string; pencil: boolean; rehearsal: boolean; hurry: boolean; toyHint: string[]; demo?: boolean; /** round P: the dare's second red, named beside the first */ or?: string }
 export interface Result { verdict?: 'weak' | 'shaky' | 'good' | 'lucky'; grade?: number; season?: string; own?: string[]; tease?: string; weak?: string; cleanReds?: number; aimedFlips?: number; catchFlips?: number; directHits?: number; listeners: number; ending: string; name?: string; came?: string[]; head?: string; sub?: string; date?: string; tier?: Tier; flags: string[]; clean: number; wrong: number; missed: number; story: number; bestCombo: number; endedEarly: boolean; endingsFound: string[]; adlibs: number; combos?: number; skill?: number; dare?: { text: string; short?: string; made: boolean }; twist?: { name: string; pts: number }; drains?: number; standby?: number; why?: string; how?: string; both?: number; finale?: { hits: number; steps: number; secs: number; toys: string[]; final?: boolean }; direct?: number; flail?: boolean; night2?: boolean; byEar?: [number, number]; first?: boolean; reh?: string[]; lucky?: string[]; encores?: number; dirFire?: boolean; nextHeld?: string[]; nextBack?: boolean }
 /** the backglass across the top of the screen (look builder draws it; fields agreed in look-notes.md, round 8): what the story needs where the eyes are */
 export interface BoardView {
@@ -605,11 +605,12 @@ export class Game {
    *  this cue, the red is the one call: the card, the table's called target and the director's words are the red's; the gold cue stays hittable but is
    *  not called, and running out on it costs nothing */
   dareGoal() { const c = this.active; return !!c && !c.done && !c.st.pre && !c.st.demo && this.firstShow && this.live && !this.closing && this.airStories === 0 && !!this.dareProp && c.armed.includes(this.dareProp); }
-  private cardFor = -1; private goldCard: CueView | null = null; private goalCues = new Set<number>();
+  private cardFor = -1; private cardOr = ''; private goldCard: CueView | null = null; private goalCues = new Set<number>();
   private dareCardTick() {
     const g = this.dareGoal();
     if (g && this.cardFor !== this.cueN) { const o = this.objOfProp(this.dareProp)!; this.cardFor = this.cueN; this.goalCues.add(this.cueN);
-      this.ui.cue({ prop: this.dareProp, label: "THE DIRECTOR'S DARE" + (this.dare2 ? ' \u00b7 OR ' + (this.objOfProp(this.dare2)?.label || '') : ''), objLabel: o.label, pencil: false, rehearsal: false, hurry: false, toyHint: [], demo: false }); }
+      this.ui.cue({ prop: this.dareProp, label: "THE DIRECTOR'S DARE" + (this.dare2 ? ' \u00b7 OR ' + (this.objOfProp(this.dare2)?.label || '') : ''), objLabel: o.label, pencil: false, rehearsal: false, hurry: false, toyHint: [], demo: false, or: this.dare2 ? this.objOfProp(this.dare2)?.label : undefined }); this.cardOr = this.dare2; }
+    else if (g && this.cardFor === this.cueN && this.cardOr !== this.dare2) { this.cardFor = -1; }   // (round P: the card follows the second red coming and going)
     else if (!g && this.cardFor === this.cueN && this.active && !this.active.done && this.goldCard) { this.cardFor = -1; this.ui.cue(this.goldCard); }
   }
   /** round 24: the director's catch is on (CATCH_AT) */
