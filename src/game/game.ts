@@ -128,7 +128,7 @@ export interface UIHooks {
   event(title: string, sub: string, kind: 'good' | 'bad' | 'chaos' | 'info'): void;
   banner(text: string, kind?: 'good' | 'bad' | 'chaos' | 'info'): void;
   score(listeners: number, delta: number, why: string): void;
-  status(s: { ball: number; balls: number; combo: number; story: number; flags: string[]; mode: string; tiltWarn: number; save: boolean; plunger: boolean }): void;
+  status(s: { ball: number; balls: number; combo: number; story: number; flags: string[]; mode: string; tiltWarn: number; save: boolean; plunger: boolean; clock?: boolean }): void;
   onAir(on: boolean): void;
   scene(title: string): void;
   ended(r: Result): void;
@@ -397,7 +397,7 @@ const AIR_ROLL_SLOW = 0.5, AIR_ROLL_SECS = 1.0;
 /** round G: the first show's station clock runs from ON THE AIR (FIRST_AIR_SECS), not from GO, so a rehearsal that takes longer costs no air time */
 export const FIRST_AIR_SECS = 150;
 const REH_DIRECT = 20,   // round F: 20 (was 30): with the cow ending the rehearsal, a player who never lands the shot is on the air ~24 s after GO (was ~41)
-  REH_HELD = 0.25, REH_CATCH_SPD = 2.2, REH_DAMP = 0.985;
+  REH_HELD = 0.6, REH_CATCH_SPD = 2.2, REH_DAMP = 0.985;
 /** round 21c (coordinator: judge-eye at 0.4-0.5 frames a second never rang the cowbell itself): in the rehearsal any flip that touches the ball sends it to
  *  the red cowbell: the guide may turn it up to DEMO_CONE rad and speed it up to x1.6, and if no path is found the ball is sent straight at the cowbell and
  *  rings it if it arrives within DEMO_SEND s; the director's mark holds the ball from DEMO_GUIDE s */
@@ -1015,8 +1015,11 @@ export class Game {
     return need + ' CLEAN CUE' + (need === 1 ? '' : 'S') + ' LIGHT MULTIBALL';
   }
   status() {
-    this.ui.status({ ball: this.ball, balls: this.ballsTotal, combo: this.combo, story: this.story, flags: [...this.flags], mode: this.nextGoal(), tiltWarn: this.warnings, save: this.gt < this.saveUntil && !this.wizard, plunger: !!this.sim.ballOnPlunger() });
+    this.ui.status({ ball: this.ball, balls: this.ballsTotal, combo: this.combo, story: this.story, flags: [...this.flags], mode: this.nextGoal(), tiltWarn: this.warnings, save: this.gt < this.saveUntil && !this.wizard, plunger: !!this.sim.ballOnPlunger(), clock: this.clockShow() });
   }
+  /** round N (u26 j1: "the show ended on its timer at BALL 2/5"): a first show runs on the station clock (m:ss TO SIGN-OFF), so its band shows no
+   *  BALL n/5 count and no ball lamps; balls still drain (DEAD AIR) and a stand-by ball still says so on its banner */
+  clockShow() { return this.firstShow && this.earned && !this.everyLine && !this.attractMode; }
 
   /** stop everything this show still has playing (before a new show starts) */
   dispose() { this.runToken++; this.stopRide(); if (this.musicSrc) this.audio.fadeOut(this.musicSrc, 0.6); this.timers = []; this.over = true; }
@@ -1028,7 +1031,9 @@ export class Game {
     if (!this.started || this.paused) return;
     const dt = Math.min(0.05, dtReal);
     this.gt += dt; this.evFlush(); this.heldTick();
-    if (this.lossPend && (!this.ballInPlay() || this.closing || this.over)) this.flushLoss();
+    // (round N, u26 j1: "34,510 -> 33,710 at 0:08 to sign-off, no cause shown": a loss flushed as the closing began, with the ball still live, so its
+    // banner was hidden by the quiet table: held until the ball is down or the show is over)
+    if (this.lossPend && (!this.ballInPlay() || this.over)) this.flushLoss();
     if (this.plungerHeld) this.plungerPull = Math.min(1, this.plungerPull + dt * 1.1);
     this.sim.plungerPull = this.plungerPull;
     // a short slow-motion while a cradled ball rolls down the flipper toward the shot guide's ring
@@ -1531,9 +1536,12 @@ export class Game {
     else this.rehPulseT = 0;
     if (this.rehShotT0 < 0) this.rehShotT0 = this.gt; this.rehPlayT += dt;   // (round H: the slow help counts wall seconds of the rehearsal shot; the cue clock it read before stood still while a ball was parked or in bullet time)
     const rh = this.rehHold; if (rh && !rh.air && rh.phase === 'wait' && Math.hypot(rh.tx - rh.x, rh.ty - rh.y) <= 1e-4) this.parkWait += dt;
-    if (this.earned && !this.rehSlowOn && this.parkWait >= REH_PARK_SLOW) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn("DIRECTOR'S HELP \u00b7 FLIP " + (rh ? (rh.side ? '/' : 'Z') : 'NOW') + ': ANY FLIP NOW RINGS IT', 'info'); }
+    // (round N, u26 j1: the rehearsal cow came true ~12 s in for a bot that only launched and flailed: the slow help, where any flip rings it,
+    // comes only after the player has once held the ball on a raised flipper; the director's own ring at REH_RING_AT s stays, labelled as help)
+    const heldOnce = this.rehCatches > 0;   // (a real hold: the ball rested on the raised flipper REH_HELD s; a tap while it waits is not one)
+    if (this.earned && !this.rehSlowOn && heldOnce && this.parkWait >= REH_PARK_SLOW) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn("DIRECTOR'S HELP \u00b7 FLIP " + (rh ? (rh.side ? '/' : 'Z') : 'NOW') + ': ANY FLIP NOW RINGS IT', 'info'); }
     if (this.earned && !this.rehDirected && (this.parkWait >= REH_PARK_RING || this.rehPlayT >= REH_RING_AT) && this.ballInPlay()) { this.rehDirected = true; this.bn("DIRECTOR'S HELP \u00b7 HE RINGS IT HIMSELF", 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); return; }
-    if (this.earned && !this.rehSlowOn && this.rehPlayT >= REH_SLOW_AT) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn("DIRECTOR'S HELP \u00b7 SLOW MOTION: ANY FLIP OF THE CAUGHT BALL RINGS IT", 'info'); }
+    if (this.earned && !this.rehSlowOn && heldOnce && this.rehPlayT >= REH_SLOW_AT) { this.rehSlowOn = true; this.rehSlowAt = this.gt; this.bn("DIRECTOR'S HELP \u00b7 SLOW MOTION: ANY FLIP OF THE CAUGHT BALL RINGS IT", 'info'); }
     if (!this.earned && this.startGt >= 0 && this.showClock() >= this.rehDirect && this.ballInPlay()) { this.rehDirected = true; this.bn("DIRECTOR'S HELP \u00b7 HE RINGS IT HIMSELF", 'info'); this.coverHitAt = this.audio.now; this.endCue('wrong', c.st.prop); }
   }
   /** a flip that meets a ball: in the rehearsal cowbell cue past DEMO_AIM s, or a loose ball (a cradled ball is the player's own aim) during a dare past DARE_AIM s */

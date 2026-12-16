@@ -364,13 +364,13 @@ export class UI implements UIHooks {
     // a named delta (ON CUE, a story) shows at once; the run of small ones from bumpers waits for the next half second
     if (why || performance.now() - this.numT >= (this.lite ? 1000 : 500)) this.putNum(p); else this.numNext = p;
   }
-  status(s: { ball: number; balls: number; combo: number; story: number; flags: string[]; mode: string; tiltWarn: number; save: boolean; plunger: boolean }) {
+  status(s: { ball: number; balls: number; combo: number; story: number; flags: string[]; mode: string; tiltWarn: number; save: boolean; plunger: boolean; clock?: boolean }) {
     if (!this.enabled) return;
     const f = (k: string, n: string) => '<span class="flag' + (s.flags.includes(k) ? ' on' : '') + '">' + n + '</span>';
     const [mode, ...hints] = s.mode.split(' \u00b7 ');   // the mode on its own line; a hint after a dot is its own unbroken item
-    const html = '<span class="mode">' + esc(mode) + '</span>' + hints.map(h => '<span class="mhint">' + esc(h) + '</span>').join('') + '<span class="cnt"><span>BALL <b>' + s.ball + '</b>/' + s.balls + '</span><span class="cln">CLEAN \u00d7<b>' + s.combo + '</b></span><span>STORY <b>' + s.story + '</b></span>' + f('cow', 'COW') + f('storm', 'STORM') + f('horse', 'HORSE') + (s.save ? '<span class="save">BALL SAVE</span>' : '') + (s.tiltWarn ? '<span class="tilt">TILT ' + '\u25cf'.repeat(s.tiltWarn) + '</span>' : '') + '</span>' + (s.plunger ? '<span class="plg">' + (COARSE ? 'HOLD BOTTOM RIGHT, LET GO' : 'HOLD SPACE, LET GO') + '</span>' : '');
+    const html = '<span class="mode">' + esc(mode) + '</span>' + hints.map(h => '<span class="mhint">' + esc(h) + '</span>').join('') + '<span class="cnt">' + (s.clock ? '' : '<span>BALL <b>' + s.ball + '</b>/' + s.balls + '</span>') + '<span class="cln">CLEAN \u00d7<b>' + s.combo + '</b></span><span>STORY <b>' + s.story + '</b></span>' + f('cow', 'COW') + f('storm', 'STORM') + f('horse', 'HORSE') + (s.save ? '<span class="save">BALL SAVE</span>' : '') + (s.tiltWarn ? '<span class="tilt">TILT ' + '\u25cf'.repeat(s.tiltWarn) + '</span>' : '') + '</span>' + (s.plunger ? '<span class="plg">' + (COARSE ? 'HOLD BOTTOM RIGHT, LET GO' : 'HOLD SPACE, LET GO') + '</span>' : '');
     if (html !== this.lastStat) { this.lastStat = html; $('#stat').innerHTML = html; }
-    this.qStatus(s.combo, s.balls - s.ball + 1);
+    this.qStatus(s.combo, s.clock ? 0 : s.balls - s.ball + 1);
   }
   onAir(on: boolean) { $('#onair').classList.toggle('lit', on); $('#lamp').classList.toggle('lit', on); }
   scene(title: string) { if (this.enabled) { $('#scene').textContent = title; this.renderHist(); } }
