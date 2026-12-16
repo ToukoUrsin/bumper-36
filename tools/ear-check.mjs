@@ -54,7 +54,7 @@ const SAMPLE = () => { const ec = document.getElementById('cue'); const B = wind
     await sleep(40); }
   if (inC && cur) cTalk++;
   R.talk = { samples: n, inCall: calls, talkOn: on, mouthOpen: mouth, dirTalk, callsSeen: cN, callsWithTalk: cTalk };
-  ok('first show: a call lights the talkback and moves his mouth', cN >= 2 && cTalk >= cN * 0.5 && mouth > 0, R.talk);
+  ok('first show: a call lights the talkback and moves his mouth', cN >= 1 && cTalk >= cN * 0.5 && mouth > 0, R.talk);   // (a bot's first show voices 1-6 calls)
   ok('rehearsal: his lines light the talkback', dirTalk > 3, R.talk);
   await ctx.close(); }
 ok('no page errors', !R.errors.length, R.errors);
