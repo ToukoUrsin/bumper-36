@@ -559,5 +559,79 @@
    ],
    "build": "round M test build (soft-GL streak rain, held-over table, u25 asks; the GPU runs mid)"
   }
+ },
+ "v2-33": {
+  "1366x768": {
+   "tier": "mid",
+   "pixelRatio": 1,
+   "canvas": [
+    1366,
+    674
+   ],
+   "fps": {
+    "titleBoot4s": 53.8,
+    "title": 58.9,
+    "play": 58.9,
+    "cow": 59.5,
+    "storm": 58.2,
+    "fireMultiball": 59.7,
+    "allThreeOn": 59.7,
+    "curtainCall": 59,
+    "paperPage": 60
+   },
+   "p90ms": {
+    "title": 16.7,
+    "play": 16.7,
+    "curtainCall": 16.7
+   },
+   "maxMs": {
+    "titleBoot": 150,
+    "title": 33,
+    "play": 50
+   },
+   "curtainCallToys": [
+    "cow",
+    "horse",
+    "storm",
+    "truck"
+   ],
+   "build": "round N test build (second night by ear, talkback meter, title cast at play size; the GPU runs mid)"
+  },
+  "1920x1080": {
+   "tier": "mid",
+   "pixelRatio": 0.85,
+   "canvas": [
+    1632,
+    804
+   ],
+   "fps": {
+    "titleBoot4s": 32.9,
+    "title": 52.1,
+    "play": 57.9,
+    "cow": 53.7,
+    "storm": 49.9,
+    "fireMultiball": 50.6,
+    "allThreeOn": 55.8,
+    "curtainCall": 43.7,
+    "paperPage": 60
+   },
+   "p90ms": {
+    "title": 33.3,
+    "play": 16.7,
+    "curtainCall": 33.4
+   },
+   "maxMs": {
+    "titleBoot": 217,
+    "title": 100,
+    "play": 50
+   },
+   "curtainCallToys": [
+    "cow",
+    "horse",
+    "storm",
+    "truck"
+   ],
+   "build": "round N test build (second night by ear, talkback meter, title cast at play size; the GPU runs mid)"
+  }
  }
 }
