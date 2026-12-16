@@ -68,7 +68,7 @@
   {
    "k": "scene",
    "id": "K1",
-   "title": "Scene 1 · The ranger station"
+   "title": "Scene 1 · The ranger station", "sum": "Jim and Jerry set out for the sheep range when a stranger, Kyger, drives up asking the way to Bonanza Basin."
   },
   {
    "k": "music",
@@ -414,7 +414,7 @@
   {
    "k": "scene",
    "id": "K2",
-   "title": "Scene 2 · Tom's Lunch Room"
+   "title": "Scene 2 · Tom's Lunch Room", "sum": "Old Tom warns them off the Lost Mine: in forty-one years no man came out of that shaft alive."
   },
   {
    "k": "line",
@@ -588,7 +588,7 @@
   {
    "k": "scene",
    "id": "K3",
-   "title": "Scene 3 · The road to Bonanza Basin"
+   "title": "Scene 3 · The road to Bonanza Basin", "sum": "Kyger's car rolls toward the edge. Jerry grabs the brake, and Jim dresses Kyger's cut wrist."
   },
   {
    "k": "cue",

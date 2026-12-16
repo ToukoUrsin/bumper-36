@@ -373,7 +373,15 @@ export class UI implements UIHooks {
     this.qStatus(s.combo, s.clock ? 0 : s.balls - s.ball + 1);
   }
   onAir(on: boolean) { $('#onair').classList.toggle('lit', on); $('#lamp').classList.toggle('lit', on); }
-  scene(title: string) { if (this.enabled) { $('#scene').textContent = title; this.renderHist(); } }
+  scene(title: string, sum?: string) { if (this.enabled) { $('#scene').textContent = title; this.renderHist(); } if (sum) this.sceneCard(title, sum); }
+  /** round O (u27 j2: "I could not tell you the plot after two shows"): when a scene starts on the air, a card in the left panel above the cast (never
+   *  over the table) gives its title and one line of what happens in the 1936 script, for SCENE_CARD s */
+  private scTimer = 0;
+  sceneCard(title: string, sum: string) {
+    let el = document.getElementById('scenecard'); if (!el) { el = document.createElement('div'); el.id = 'scenecard'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = '<b></b><span></span>'; document.body.append(el); }
+    const [a, b] = title.split(' \u00b7 '); (el.firstElementChild as HTMLElement).textContent = (b ? a.toUpperCase() + ' \u00b7 ' + b : title).toUpperCase(); (el.lastElementChild as HTMLElement).textContent = sum;
+    el.classList.add('on'); clearTimeout(this.scTimer); this.scTimer = window.setTimeout(() => el!.classList.remove('on'), 7000);
+  }
   /** the script page above the current line: the last lines on the air, or before the first one the evening's billing */
   private renderHist() {
     $('#hist').innerHTML = this.hist.length ? this.hist.map(h => '<p class="' + h.kind + '"><b>' + esc(h.who) + '</b> ' + esc(tailSent(h.text)) + '</p>').join('')

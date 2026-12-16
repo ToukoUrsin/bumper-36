@@ -1433,7 +1433,7 @@ export class TableView {
     }
     return best;
   }
-  private plW = 0; private plH = 0; sideL = 0;
+  private plW = 0; private plH = 0; sideL = 0; private sideCss = -1;
   private placeCast(v: ViewState) {
     if (!this.castEl) this.castEl = document.getElementById('castcap'); const el = this.castEl; if (!el || !this.fit) return;
     const c = v.cast; const on = !!c && (!v.attract || !!v.demo) && c.age < c.len;
@@ -1442,6 +1442,7 @@ export class TableView {
     // covers least, plateSpot), and it shows while the ball is live, through html.quiet and calm (style.css))
     // round M (u25, both judges: "a big caption box covers the centre of the table while the ball is live"): in play the plate stands in the left
     // panel above the cast when that panel is wide enough (sideL), else on the table only while no ball is in play
+    if (this.sideL !== this.sideCss) { this.sideCss = this.sideL; document.documentElement.style.setProperty('--sideL', Math.round(this.sideL) + 'px'); document.documentElement.classList.toggle('noside', this.sideL < 200); }
     const side = !v.attract && this.band && this.sideL >= 200 && !CENTERPLATE, ballIn = v.balls.some(b => !!b && b.y > 0.02);
     const big = on && this.mom.t < 2.8 && !portraitNow() && (side || v.attract || !ballIn);
     const lineEl = this.castLine ||= document.getElementById('line'); const hide = on && this.band && !big; if (lineEl && lineEl.classList.contains('castover') !== hide) lineEl.classList.toggle('castover', hide);

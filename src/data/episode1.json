@@ -68,7 +68,7 @@
   {
    "k": "scene",
    "id": "S1",
-   "title": "Scene 1 · The ranger station"
+   "title": "Scene 1 · The ranger station", "sum": "Ranger Jim asks the Supervisor for a new fire truck while Bess bakes and answers the phone."
   },
   {
    "k": "music",
@@ -594,7 +594,7 @@
   {
    "k": "scene",
    "id": "S2",
-   "title": "Scene 2 · The old fire truck"
+   "title": "Scene 2 · The old fire truck", "sum": "A car thief tears down the road, and Jim and Jerry chase him in the old fire truck, siren wide open."
   },
   {
    "k": "cue",
@@ -872,7 +872,7 @@
   {
    "k": "scene",
    "id": "S3",
-   "title": "Scene 3 · The little bridge"
+   "title": "Scene 3 · The little bridge", "sum": "They block the bridge. The thief pulls a gun, and Jim knocks him cold."
   },
   {
    "k": "line",
@@ -989,7 +989,7 @@
   {
    "k": "scene",
    "id": "S4",
-   "title": "Scene 4 · Back at the station"
+   "title": "Scene 4 · Back at the station", "sum": "Jim's hand is hurt, Mary hugs Jerry, and the old truck is good for ten more years."
   },
   {
    "k": "cue",

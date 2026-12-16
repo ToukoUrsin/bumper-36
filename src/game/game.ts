@@ -38,7 +38,7 @@ function sweetRun(A: AimTable, id: string, side: number): [number, number, numbe
   return best.length ? [best[0][1] / 1000, best[best.length - 1][1] / 1000, best[Math.floor(best.length / 2)][1] / 1000] : null;
 }
 
-export interface Step { k: string; id: string; who?: string; text?: string; file?: string; trim?: number[][]; mute?: boolean; demo?: { file: string; who: string; text: string }; prop?: string; label?: string; pre?: boolean; first?: boolean; pencil?: boolean; toy?: string; toys?: string[]; cut?: boolean; dc?: boolean; fc?: boolean; keep?: number[][]; flag?: string; track?: string; under?: number; stopBeds?: boolean; title?: string;
+export interface Step { sum?: string; k: string; id: string; who?: string; text?: string; file?: string; trim?: number[][]; mute?: boolean; demo?: { file: string; who: string; text: string }; prop?: string; label?: string; pre?: boolean; first?: boolean; pencil?: boolean; toy?: string; toys?: string[]; cut?: boolean; dc?: boolean; fc?: boolean; keep?: number[][]; flag?: string; track?: string; under?: number; stopBeds?: boolean; title?: string;
   miss?: { who: string; text: string; skip?: number }; wrong?: Record<string, { who: string; text: string; flag?: string; skip?: number }>; alt?: Record<string, string>;
   ride?: { label: string; tap?: string; loop?: string; until: string; drop?: { who: string; text: string } } }
 export interface Episode { id: string; title: string; aired: string; steps: Step[] }
@@ -132,7 +132,7 @@ export interface UIHooks {
   score(listeners: number, delta: number, why: string): void;
   status(s: { ball: number; balls: number; combo: number; story: number; flags: string[]; mode: string; tiltWarn: number; save: boolean; plunger: boolean; clock?: boolean }): void;
   onAir(on: boolean): void;
-  scene(title: string): void;
+  scene(title: string, sum?: string): void;
   ended(r: Result): void;
   /** round C: the result a second before the paper lands (the page builds and paints it unseen) */
   prePaper?(r: Result): void;
@@ -2396,7 +2396,7 @@ export class Game {
       if (this.pendingDrop) { const d = this.pendingDrop; this.pendingDrop = null; await this.say(d.file, d.who, d.text, 'adlib'); }
       if (st.k === 'tour') { await this.tour(st); continue; }
       if (st.k === 'scene') {
-        this.sceneTitle = st.title || ''; if (!st.pre) this.ui.scene(st.title || '');
+        this.sceneTitle = st.title || ''; if (!st.pre) this.ui.scene(st.title || '', this.live && !this.closing && st.sum ? st.sum + (st.id === this.firstSceneId && this.held.length ? '\n' + (this.heldWhy === 'back' ? 'On the table: the cow from your last show, back for an encore.' : 'On the table from your last show: ' + this.heldNames() + '.') : '') : undefined);   // (round O, u27 j2: a scene card with what happens, from the real script)
         if (!st.pre && this.live && this.firstShow && this.helpBall && this.sceneSave > 0 && !this.multiball && this.airStories < 2) { this.saveUntil = Math.max(this.saveUntil, this.gt + this.sceneSave / (1 + this.airStories)); this.status(); }
         // a new scene is a sponsor break: the orbit lights an extra ball (twice a show at most)
         if (!st.pre && this.live && st.id !== this.firstSceneId && this.sceneXball < 2 && !this.extraLit) { this.sceneXball++; this.extraLit = true; this.status(); this.ev('SPONSOR BREAK', 'Extra ball is lit at the sponsor orbit', 'good'); }
