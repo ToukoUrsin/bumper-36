@@ -1511,7 +1511,13 @@ export class TableView {
     // with the apron card up the called target still carries its name (u9 judge: "most cues went by" with only an arrow there):
     // a compact lit tag, icon and name, its pointer on the target, placed by the same side solver as the full pill
     const tag = document.documentElement.classList.contains('apcue');
-    if (tag !== el.classList.contains('tag') || el.classList.contains('mini')) { el.classList.toggle('tag', tag); el.classList.remove('mini'); this.coMid = ''; this.coKey = ''; this.coSide = ''; this.coPick = ''; }
+    // round P (u28: on a 390 px phone the rehearsal's 'COWBELL \u00b7 THE WRONG ONE \u00b7 SHOOT IT' pill covered the middle of the playfield): on a narrow window
+    // the call's words stay in the top panel (portrait's cue row prints them) and the table keeps only the pointer on the target (mini); the live
+    // ball's call lamp (html.quiet) is unchanged
+    const mini = !tag && (portraitNow() || innerWidth < 600) && !document.documentElement.classList.contains('quiet');
+    if (tag !== el.classList.contains('tag') || mini !== el.classList.contains('mini')) { el.classList.toggle('tag', tag); el.classList.toggle('mini', mini); this.coMid = ''; this.coKey = ''; this.coSide = ''; this.coPick = ''; }
+    if (mini) { const q0 = this.objXY(this.coId, 0.01); if (!q0) return; const tp0 = this.screenOf(q0.x, q0.y, 0.02); const f0 = this.fit!; const mx = Math.max(f0.ax + 12, Math.min(f0.ax + f0.aw - 12, tp0.x)), my = Math.max(f0.ay + 16, tp0.y - 16);
+      const key = 'm' + mx.toFixed(0) + ',' + my.toFixed(0); if (key === this.coKey) return; this.coKey = key; this.coSide = 'm'; this.coUpX = NaN; el.classList.remove('sl', 'sr', 'up'); el.style.setProperty('--po', '0px'); el.style.transform = 'translate(' + mx.toFixed(0) + 'px,' + my.toFixed(0) + 'px)'; return; }
     // round H (judges: the call readable while watching the ball): with the ball live (html.quiet) the callout is the call lamp, a big lit roundel with the
     // prop's icon and its one word beside it (style.css); gold for a cue, red for a red temptation (a toy's target, or the rehearsal's wrong one)
     const quiet = document.documentElement.classList.contains('quiet'), red = !!this.props.find(p => p.id === this.coId)?.toy;
