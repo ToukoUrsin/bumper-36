@@ -100,7 +100,7 @@ The cast is 308 recorded lines (ElevenLabs voices; the game plays the files and 
 
 The credits carry the same numbers as a short card.
 
-**Loading** (`tools/load-test.mjs`, Chromium, cold cache, network throttled with CDP to 10 Mbit/s and 40 ms): play-ready (first frames drawn, title live) in 3.4 s and 2.1 s in two runs; the page `load` event at 0.63-0.91 s; 490 kB fetched before play-ready. Audio streams in the background in show order (6.5 MB in the first 45 s) and never blocks anything: a line not loaded within 0.7 s plays as caption only. In the first 45 s of a show no line was late, and the first line started 172-242 ms after Space.
+**Loading** (`tools/load-test.mjs`, Chromium, cold cache, network throttled with CDP to 10 Mbit/s and 40 ms): play-ready (first frames drawn, title live) in 2.5 s and 1.9 s in two runs; the page `load` event at 0.62-1.33 s; 490 kB fetched before play-ready. Audio streams in the background in show order (6.5 MB in the first 45 s) and never blocks anything: a line not loaded within 0.7 s plays as caption only. In the first 45 s of a show no line was late, and the first line started 130-183 ms after Space.
 
 **Build:** 1,321 kB of JavaScript (401 kB gzipped), 11.8 MB of audio, 13.6 MB in all.
 

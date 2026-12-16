@@ -1,11 +1,11 @@
 {
- "generated": "2026-12-16T13:29:48.406Z",
+ "generated": "2026-12-16T13:57:29.714Z",
  "tool": "tools/make-numbers.mjs",
  "build": {
   "jsKB": 1321,
   "jsGzipKB": 401,
   "audioKB": 11814,
-  "siteKB": 13563,
+  "siteKB": 13564,
   "files": 351,
   "testHooksInPublicBuild": [],
   "note": "npm run build (the public build); test tools run on npm run build:test (VITE_TEST=1), which adds the window.__ hooks"
@@ -18,7 +18,7 @@
   "stepHz": 960,
   "tunnels": 0,
   "first": [],
-  "secs": 131.756
+  "secs": 93.026
  },
  "aimTable": {
   "reachable": 20,
@@ -14502,35 +14502,35 @@
   "rttMs": 40,
   "runs": [
    {
-    "readyMs": 3373,
-    "navLoadEventMs": 912,
-    "domContentLoadedMs": 810,
-    "firstFrameMs": 3360,
+    "readyMs": 2450,
+    "navLoadEventMs": 1325,
+    "domContentLoadedMs": 1153,
+    "firstFrameMs": 2432,
     "kBBeforeReady": 490,
     "firstLine": "RL1.mp3",
-    "spaceToFirstLineMs": 242,
+    "spaceToFirstLineMs": 183,
     "afterShowSecs": 45,
     "gt": 43.5,
     "step": "L002",
     "late": [],
-    "played": 17,
+    "played": 16,
     "loadedKB": 6463,
     "kBTotal": 6985,
     "errors": []
    },
    {
-    "readyMs": 2146,
-    "navLoadEventMs": 628,
-    "domContentLoadedMs": 527,
-    "firstFrameMs": 2133,
+    "readyMs": 1864,
+    "navLoadEventMs": 622,
+    "domContentLoadedMs": 517,
+    "firstFrameMs": 1854,
     "kBBeforeReady": 490,
     "firstLine": "RL1.mp3",
-    "spaceToFirstLineMs": 172,
+    "spaceToFirstLineMs": 130,
     "afterShowSecs": 45,
     "gt": 43.5,
-    "step": "L002",
+    "step": "L003",
     "late": [],
-    "played": 19,
+    "played": 16,
     "loadedKB": 6463,
     "kBTotal": 6985,
     "errors": []
