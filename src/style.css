@@ -974,3 +974,12 @@ html #castcap.big .who { font-size: calc(var(--bfs, 40px) * .52) !important; }
 /* round L (u24 j2: "too much to read for a pinball table"): while a ball is in play the band's status keeps BALL and STORY; the CLEAN streak and the
    three story flags (the table's own star inserts say the same) wait for the ball to be down */
 html.ballup #stat .cln, html.ballup #stat .flag { display: none; }
+
+/* round M (u25): the apron's call bar steps aside while the HOLD lamp speaks (it covered the lamp's instruction line) */
+html.holdon #apcue { visibility: hidden !important; }
+/* round M (u25: "the four-button title row wraps to 4 lines per button at 1366"): the row wraps whole buttons, two to a line, each label on one line */
+#tShowRow { flex-wrap: wrap; row-gap: 6px; }
+#tShowRow button { white-space: nowrap; flex: 0 1 auto; }
+html.band:not(.portrait) #tShowRow button { font-size: 12px; letter-spacing: .05em; padding: .3em .6em; }
+/* round M: the story plate in the left panel is opaque (the APPLAUSE sign behind it showed through) */
+html #castcap.big.side { background: linear-gradient(180deg, #2e1e0b, #120b05); }

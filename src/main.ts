@@ -97,6 +97,11 @@ let nightMode = false, lastNight = false;
 /** round L: the season's stars, stories put on the air in earlier shows (bumper36.stars), in the inserts' order */
 const STAR_ORDER = ['cow', 'storm', 'horse', 'fire'];
 const seasonStars = () => lsJ<string[]>('bumper36.stars', []).filter(f => STAR_ORDER.includes(f));
+/** round M: what the next show holds over on its table: the season's stars with this show's stories added (r), or the cow back when there are none */
+function nextHeld(r?: Result): { held: string[]; back: boolean } {
+  const st = new Set(seasonStars()); if (r) { for (const f of r.flags) if (STAR_ORDER.includes(f)) st.add(f); if (!r.dirFire && r.finale?.toys?.some(t => t === 'truck' || t === 'fire')) st.add('fire'); }   /* (the director's fire drill is his, not a star) */
+  const held = STAR_ORDER.filter(f => st.has(f)); return held.length ? { held, back: false } : { held: ['cow'], back: true };
+}
 const firstVisit = () => showsPlayed === 0 && !loadEndings().length;
 /** round K (depth a judge sees inside 10 minutes): the season's one next goal across both episodes: an episode whose first show is not played yet,
  *  then a second night not won yet; null once both are (the endings' own NEXT takes over). wonNow: a second night just won (the paper is painted
@@ -109,6 +114,8 @@ function seasonGoal(wonNow = ''): string | null {
 }
 function startShow(resume?: SavedShow, night = false) {
   if (state === 'play') return;
+  playT0 = performance.now();
+  if (PR_EARLY && titlePrOn) { titlePrOn = false; pr = softPr(); view.setPixelRatio(pr); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'titlepr-early', +pr.toFixed(3)]); }
   settleBeforePlay();   // (look round 23: the picture is settled before the first ball)
   audio.stopAll();   // round D: nothing the title queued plays on into the show
   audio.resume(); audio.tableOn(true);
@@ -130,6 +137,7 @@ function startShow(resume?: SavedShow, night = false) {
   // round 20: a resumed show is the show it was (a first show keeps its first-show help and words)
   const n2 = resume ? !!resume.n2 : night && n2Open(); game.night2 = n2; lastNight = n2;
   game.heldStars = seasonStars();
+  { const nh = nextHeld(); if (!nh.back || showsPlayed > 0) { game.held = nh.held; game.heldWhy = nh.back ? 'back' : 'stars'; } }
   game.firstShow = n2 ? false : resume ? !!resume.first : !epPlayed.has(showId); if (showsPlayed > 0 || n2) game.skipReh = true; showsPlayed++; epPlayed.add(showId);
   document.body.classList.toggle('night2', n2);
   // round 13 (one rule on the first play): the first show of a visit hides the skill-shot words under the launch prompt; body.first-show lets the stylesheet hide the rest
@@ -145,6 +153,9 @@ function startShow(resume?: SavedShow, night = false) {
 let cflash: { el: HTMLElement; cv: HTMLCanvasElement; anim: Animation | null } | null = null;
 ui.callFlash = (prop: string) => {
   if (state !== 'play' || !view || !game || game.attractMode) return;
+  // round M (u25: "a 240 px MOTOR icon covers the middle of the playfield while the ball is live"): with a ball in play the call lamp beside its
+  // target and the backglass icon carry the call; the big centre flash only while no ball is up
+  if (game.sim.balls.some(b => b.live && !b.inLane)) return;
   if (!cflash) { const el = document.createElement('div'); el.id = 'cflash'; el.setAttribute('aria-hidden', 'true'); const cv = document.createElement('canvas'); cv.width = cv.height = 256; cv.style.width = cv.style.height = '100%'; cv.style.display = 'block'; el.append(cv); document.body.append(el); cflash = { el, cv, anim: null }; }
   const { el, cv } = cflash, g = cv.getContext('2d')!, S0 = cv.width, r = S0 / 2;
   g.clearRect(0, 0, S0, S0); const rg = g.createRadialGradient(r * 0.8, r * 0.7, r * 0.1, r, r, r); rg.addColorStop(0, '#fffaf0'); rg.addColorStop(0.7, '#f6ead0'); rg.addColorStop(1, '#c99a4a');
@@ -165,7 +176,7 @@ let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5
 // round G (u18: a plunger press right after the show skipped the paper): a key still held down from play never acts on the paper; it must be let go and pressed again
 const keysDown = new Set<string>(); let paperHeld = new Set<string>();
 let prePapered = false;
-ui.prePaperCb = (r: Result) => { if (r.first) { const f = lsJ<string[]>('bumper36.firsts', []); if (!f.includes(showId)) lsSet('bumper36.firsts', [...f, showId]); } r.season = seasonGoal(r.night2 && (r.tier === 'great' || r.tier === 'wild') ? showId : '') ?? undefined; const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); paperButtons(); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true;
+ui.prePaperCb = (r: Result) => { { const nh = nextHeld(r); r.nextHeld = nh.held; r.nextBack = nh.back; } if (r.first) { const f = lsJ<string[]>('bumper36.firsts', []); if (!f.includes(showId)) lsSet('bumper36.firsts', [...f, showId]); } r.season = seasonGoal(r.night2 && (r.tier === 'great' || r.tier === 'wild') ? showId : '') ?? undefined; const pe = document.getElementById('paper')!; ui.paper(r, Promise.resolve(null)); paperButtons(); pe.style.opacity = '0.01'; pe.style.pointerEvents = 'none'; pe.classList.remove('hidden'); prePapered = true;
   // round D (tools/paper-trace.mjs: the whole card rasterised in one 0.3 s task on software GL): the unseen card is painted a block a frame
   if (soft) { const card = document.getElementById('paperCard'); const kids = card ? Array.from(card.children) as HTMLElement[] : []; for (const k of kids) k.style.visibility = 'hidden'; let i = 0;
     const step = () => { if (i < kids.length && state !== 'title') { kids[i++].style.visibility = ''; requestAnimationFrame(step); } }; paperReveal = () => { for (const k of kids) k.style.visibility = ''; i = kids.length; }; requestAnimationFrame(step); } };
@@ -177,9 +188,9 @@ ui.endedCb = (r: Result) => {
   ui.boardLabel = 'EPISODE ' + SHOWS[showId].no + (r.night2 ? ' \u00b7 SECOND NIGHT' : ''); const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId + (r.night2 ? '-n2' : '') });
   if (r.first) { const f = lsJ<string[]>('bumper36.firsts', []); if (!f.includes(showId)) lsSet('bumper36.firsts', [...f, showId]); }
   // round L: the season's stars (every story put on the air in any show; game.heldStars lights them in later shows)
-  { const st = new Set(seasonStars()); for (const f of r.flags) if (STAR_ORDER.includes(f)) st.add(f); if (r.finale?.toys?.some(t => t === 'truck' || t === 'fire')) st.add('fire'); lsSet('bumper36.stars', STAR_ORDER.filter(f => st.has(f))); }
+  { const st = new Set(seasonStars()); for (const f of r.flags) if (STAR_ORDER.includes(f)) st.add(f); if (!r.dirFire && r.finale?.toys?.some(t => t === 'truck' || t === 'fire')) st.add('fire'); lsSet('bumper36.stars', STAR_ORDER.filter(f => st.has(f))); }
   if (r.night2) { const p = n2Rec(); lsSet('bumper36.n2.' + showId, { best: Math.max(p?.best || 0, r.listeners), won: !!p?.won || r.tier === 'great' || r.tier === 'wild', plays: (p?.plays || 0) + 1 }); }
-  r.season = seasonGoal() ?? undefined;
+  r.season = seasonGoal() ?? undefined; { const nh = nextHeld(); r.nextHeld = nh.held; r.nextBack = nh.back; }
   if (prePapered) { ui.paperBoard(board); const pc = document.getElementById('paperCard'); if (pc && !soft) { pc.classList.remove('slam'); void pc.offsetWidth; pc.classList.add('slam'); } } else ui.paper(r, board);
   paperReveal?.(); paperReveal = null; prePapered = false; { const pe = document.getElementById('paper')!; pe.style.opacity = ''; pe.style.pointerEvents = ''; pe.classList.remove('hidden'); }
   platform.track('show_end', { listeners: r.listeners, ending: r.ending || 'clean', show: showId });
@@ -311,14 +322,14 @@ function showTitle() {
     let nt = document.getElementById('tNight') as HTMLButtonElement | null; const anyFirst = lsJ<string[]>('bumper36.firsts', []).length > 0;
     if (!nt && (n2Open() || anyFirst)) { nt = document.createElement('button'); nt.id = 'tNight'; row.append(' ', nt); nt.addEventListener('click', () => { if (!n2Open()) return; nightMode = !nightMode; showTitle(); }); }
     if (nt) { const rec = n2Rec(); nt.classList.toggle('on', nightMode); nt.disabled = !n2Open();
-      nt.textContent = !n2Open() ? '\u263e SECOND NIGHT: PLAY ' + s.no + '\u2019S FIRST SHOW' : (nightMode ? '\u263e SECOND NIGHT ON (N)' : '\u263e SECOND NIGHT (N)') + (rec ? (rec.won ? ' \u00b7 WON' : '') + ' \u00b7 BEST ' + rec.best.toLocaleString('en-US') : '');
+      nt.textContent = !n2Open() ? '\u263e SECOND NIGHT (AFTER ' + s.no + '\u2019S FIRST SHOW)' : (nightMode ? '\u263e SECOND NIGHT ON (N)' : '\u263e SECOND NIGHT (N)') + (rec ? (rec.won ? ' \u00b7 WON' : '') + ' \u00b7 BEST ' + rec.best.toLocaleString('en-US') : '');
       nt.title = 'The same episode on a wet, faster table: the storm stays all show and the director gives no help'; }   // round 22 (u12): an episode's first show plays the short cut
     cut.title = 'Switch between the tight cut and every line of the 1936 script';
     const sv = loadSaved(); let rb = document.getElementById('tResume') as HTMLButtonElement | null;
     if (sv && SHOWS[sv.show]) {
       if (!rb) { rb = document.createElement('button'); rb.id = 'tResume'; row.prepend(rb, ' '); rb.addEventListener('click', () => resumeShow()); }
-      rb.textContent = '\u25b6 RESUME ' + SHOWS[sv.show].no + (sv.scene ? ' \u00b7 ' + sv.scene.replace(/^Scene (\d+).*/, 'SCENE $1') : '') + ' (R)';
-      rb.title = 'Back on the air after the last cue: ' + sv.listeners.toLocaleString('en-US') + ' listeners';
+      rb.textContent = '\u25b6 RESUME ' + SHOWS[sv.show].no + ' (R)';   // (round M, u25: the title row was cramped; the scene is in the button's title)
+      rb.title = (sv.scene ? sv.scene + ' \u00b7 ' : '') + 'Back on the air after the last cue: ' + sv.listeners.toLocaleString('en-US') + ' listeners';
     } else rb?.remove();
     let rt = document.getElementById('tRoutes');
     if (!rt) { rt = document.createElement('div'); rt.id = 'tRoutes'; row.after(rt); }
@@ -342,7 +353,7 @@ function showTitle() {
   if (ts) { ts.style.display = anySeason ? '' : 'none';
     ts.innerHTML = '<span class="sl">THE SEASON</span>' + SHOW_ORDER.map(id => { const f = endingsOf(id).filter(k => ENDING_ORDER.includes(k)).length, w = !!n2Rec(id)?.won, p = firsts.includes(id);
       return '<span class="se' + (id === showId ? ' cur' : '') + '"><b>' + SHOWS[id].no + '</b> ' + (p ? '\u2713' : '\u25cb') + ' \u00b7 ' + f + '/' + ENDING_ORDER.length + (w ? ' \u00b7 \u263e WON' : '') + '</span>'; }).join('') +
-      '<span class="se st"><b>\u2605</b> ' + seasonStars().length + '/4 STARS</span>' + (sg ? '<span class="sg"><b>NEXT:</b> ' + sg + '</span>' : ''); }
+      '<span class="se st"><b>\u2605</b> ' + seasonStars().length + '/4 STARS' + (seasonStars().length ? ' \u00b7 HELD OVER ON THE TABLE' : '') + '</span>' + (sg ? '<span class="sg"><b>NEXT:</b> ' + sg + '</span>' : ''); }
   const nxe = tc?.querySelector(':scope > span.nx') as HTMLElement | null; if (nxe) nxe.style.display = anySeason && sg ? 'none' : '';
   const sc = document.getElementById('scene'); if (sc) sc.textContent = 'Uncle Sam\u2019s Forest Rangers \u00b7 ' + s.ep.title;
 }
@@ -431,6 +442,9 @@ const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
 const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_MID = 24, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0, prSteps = 0, probeDps = -1;
 /** software GL's pixel ratio: the probe's (softMin) until the title's probe decides, then the sharp one (prSteps 1), the old one (3) or the low one (2) */
 let titlePrOn = false; const NOTITLEPR = q.has('notitlepr');
+/** round M (spike probe: Space's worst frame was the held title's pixel ratio going back to play's, a canvas resize, 188 ms at 1366): test knobs for the A/B:
+ *  ?prearly = the switch in startShow, before the title's DOM goes; ?prlate=MS = the title's ratio kept MS ms into play */
+const PR_EARLY = q.has('prearly'), PR_LATE = Number(q.get('prlate')) || 0; let playT0 = -1e9;
 function titlePr() { return Math.max(softPr(), Math.min(1, devicePixelRatio || 1) * softArea()); }
 function softPr() { return prSteps === 0 || prSteps === 3 ? softMin() : prSteps === 1 ? softSharp() : Math.min(softMin(), SOFT_PR_LOW * softArea()); }
 /** round F: the title's pixel-ratio probe (adapt) has had its 3 s of samples, so the held title (frame) never changes what the show is drawn at */
@@ -452,6 +466,8 @@ function adapt(dt: number) {
   // round C: the quality is fixed before play (the title's own frame rate, settleBeforePlay): in a show nothing steps the picture down or up, sharper
   // or softer, LITE included; only the half-rate trial (it draws every other frame, the picture is the same) may still run
   const locked = state === 'play'; void liteFor; void liteWant;
+  // (round M, spike probe m4: the held title's slow refresh read as slow frames and stepped the pixel ratio, a canvas resize of 120-170 ms on the title)
+  if (titlePrOn || (soft && view.titleHold)) { slowFor = 0; fastFor = 0; return; }
   // half rate is a trial: kept only if it draws at least as many frames a second as full rate did (when the GL draw is
   // the smaller part of a frame, skipping it every other frame lowers the drawn rate)
   // (measured over the whole trial in frames actually drawn: when the page's compositing, not the GL draw, sets the pace, half rate only halves the drawn frames)
@@ -459,6 +475,7 @@ function adapt(dt: number) {
   // (round 16: kept unless it costs more than 8% of the drawn frames. Whole shows at 1366 on p8: with half rate the page ran at
   // 41-44 frames a second against 23-26 at full, the same ~22 GL draws, and a third of the frames over 250 ms (7-10 vs 21-36): the
   // skipped draws leave the GPU thread room to raster the page's layers, which is what held the long frames)
+  if (locked && soft && view.momBusy()) { slowFor = 0; fastFor = 0; return; }   // (round M: nor does the half-rate trial start on a story moment's first seconds)
   const slowWin = soft ? avg > 0.0195 : slowShare >= GPU_SLOW_SHARE;
   if (slowWin) { slowFor += 0.5; fastFor = 0; } else { slowFor = 0; if (avg < 0.0135) fastFor += 0.5; else fastFor = 0; }
   if (slowFor >= 1.5 && locked) { slowFor = 0; if (soft && SOFT_HZ >= 59 && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } }
@@ -654,7 +671,8 @@ function placeHold() {
   holdEl ||= document.getElementById('holdlamp'); if (!holdEl || !view) return;
   const L = state === 'play' && game && !paused ? game.holdLamp() : null;
   placeSkip();
-  if (!L) { if (hlKey !== 'off') { hlKey = 'off'; holdEl.style.display = 'none'; } return; }
+  if (!L) { if (hlKey !== 'off') { hlKey = 'off'; holdEl.style.display = 'none'; document.documentElement.classList.remove('holdon'); } return; }
+  document.documentElement.classList.add('holdon');   // (round M, u25: the apron's call bar steps aside while the HOLD lamp speaks: it covered the lamp's instruction line)
   const reh = game.rehearsal && !game.live, a = view.screenOf(L.side ? 0.13 : -0.13, -0.035, 0.02), e0 = view.screenOf(-0.1, 0.2, 0.02), e1 = view.screenOf(0.1, 0.2, 0.02);
   const big = Math.max(26, Math.min(54, (e1.x - e0.x) / 4.3)), fs = reh ? big : Math.max(22, big * 0.8);   // (round I, u20: a size larger at 1366 on software GL; was 22-46 and 0.66 of it on the air)
   // round K3 (u23 j2: "cut the HOLD / LET GO / FLIP text burden"): on the air the lamp is full size for a visit's first two catches, then a small tag (word and key)
@@ -678,7 +696,8 @@ function placeSkip() {
     const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); if (game?.skipRehearsal()) ui.banner('STRAIGHT TO AIR', 'info'); };
     skip2.addEventListener('click', go); skip2.addEventListener('touchstart', go, { passive: false }); document.body.appendChild(skip2); }
   if (!on) { skip2.style.display = 'none'; return; }
-  const fs = Math.max(20, Math.min(40, innerHeight / 20));
+  // (round M, u25: "the S · SKIP card shouldn't sit on the table's left edge": sized to the left panel when there is one)
+  const fs = Math.max(16, Math.min(40, innerHeight / 20, view?.sideL ? (view.sideL - 28) / 7.6 : 99));
   skip2.innerHTML = (coarse ? 'TAP · SKIP' : 'S \u00b7 SKIP') + '<div style="font-family:\'Courier Prime\',monospace;font-weight:700;font-size:.42em;letter-spacing:.06em;color:#fff3d0;margin-top:.3em">STRAIGHT TO THE SHOW</div>';
   Object.assign(skip2.style, { display: 'block', top: Math.round(innerHeight * 0.42) + 'px', fontSize: fs.toFixed(0) + 'px', pointerEvents: 'auto' });
   skip2.style.setProperty('visibility', 'visible', 'important');
@@ -731,6 +750,7 @@ function softHzAdapt(now: number) {
   if (state !== 'play' || paused || document.hidden || dt > 250) { hzA.iv.length = 0; hzA.t0 = now; return; }
   if (!hzA.retry) hzA.retry = now + 3000;
   if (SOFT_HZ < 59) { if (now >= hzA.retry) { hzA.trial = true; softHzSet(60, now, 'try'); } return; }
+  if (view.momBusy()) { hzA.iv.length = 0; hzA.t0 = now; return; }   // (round M: a story moment's first 2.2 s are not judged)
   hzA.iv.push(dt); if (now - hzA.t0 < 2000 || hzA.iv.length < 20) return;
   const s = hzA.iv.slice().sort((a, b) => a - b), p90 = s[Math.floor(s.length * 0.9)], long = s.filter(x => x > 40).length / s.length;
   // (60 that held under 10 s counts as a failed try: the next one waits twice as long; 60 that held longer starts the waits over at 15 s)
@@ -765,7 +785,7 @@ function frame(now: number) {
   if (TEST && hold !== view.titleHold) ((window as any).__marks ||= []).push([Math.round(performance.now()), hold ? 'hold' : 'unhold']);
   // round K (u22, both judges: "the table crisp at least on the title"): a machine that passed the probe draws the held title at the window's own
   // resolution (1366's number of pixels at most); the held title is a picture every 2 s, so the cost is those pictures; ?notitlepr: the old way
-  { const hp = soft && hold && prSteps === 1 && !noAdapt && !lite && !NOTITLEPR; if (hp !== titlePrOn) { titlePrOn = hp; pr = hp ? titlePr() : softPr(); view.setPixelRatio(pr); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'titlepr', +pr.toFixed(3)]); } }
+  { const hp = soft && (hold || (titlePrOn && PR_LATE > 0 && state === 'play' && now - playT0 < PR_LATE)) && prSteps === 1 && !noAdapt && !lite && !NOTITLEPR; if (hp !== titlePrOn) { titlePrOn = hp; pr = hp ? titlePr() : softPr(); view.setPixelRatio(pr, true); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'titlepr', +pr.toFixed(3)]); } }
   view.titleHold = hold; view.titleLamps(hold);
   const held = hold && now > holdBurst && now - holdPic < HOLD_TICK * 1000; if (hold && !held) holdPic = now;
   view.setRenderEvery(held ? 1e9 : ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)

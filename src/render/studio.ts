@@ -153,6 +153,10 @@ export function paintStudio(cv: HTMLCanvasElement, cam: StudioCam, W: number, H:
     const k = 0.5 + 0.36 * Math.min(1, Math.max(0, (W / H - 1.6) / 0.8)), cx = tableCenter[0], r0 = tableHalf * 1.02, r1 = Math.max(r0 + 60, tableHalf * 2.1);
     for (const sd of [-1, 1]) { const x0 = cx + sd * r0, x1 = cx + sd * r1; const lg = g.createLinearGradient(x0, 0, x1, 0); lg.addColorStop(0, 'rgba(7,4,2,0)'); lg.addColorStop(0.5, 'rgba(7,4,2,' + (k * 0.62).toFixed(3) + ')'); lg.addColorStop(1, 'rgba(7,4,2,' + k.toFixed(3) + ')'); g.fillStyle = lg; if (sd < 0) g.fillRect(0, 0, Math.max(0, x0), H); else g.fillRect(x0, 0, Math.max(0, W - x0), H); }
   }
+  // round M (u25: "stretched-texture streaks along the left edge and the bottom" of the title): the curtain's folds and the floorboards nearest the lens
+  // run as thin stripes into the window's edges; the edges fall off into shadow, as the room's own light would
+  { const eb = Math.max(40, H * 0.13), bg = g.createLinearGradient(0, H - eb, 0, H); bg.addColorStop(0, 'rgba(10,6,5,0)'); bg.addColorStop(1, 'rgba(10,6,5,0.88)'); g.fillStyle = bg; g.fillRect(0, H - eb, W, eb);
+    const ew = Math.max(30, W * 0.06); for (const sd of [0, 1]) { const x0 = sd ? W : 0, x1 = sd ? W - ew : ew; const lg = g.createLinearGradient(x0, 0, x1, 0); lg.addColorStop(0, 'rgba(10,6,5,0.9)'); lg.addColorStop(1, 'rgba(10,6,5,0)'); g.fillStyle = lg; g.fillRect(sd ? W - ew : 0, 0, ew, H); } }
   return { onAir: oa ? { x: oa.x, y: oa.y, s: oaS } : null, lamps };
 }
 

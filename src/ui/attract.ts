@@ -33,7 +33,7 @@ export interface DemoOut { board: unknown; cast: { who: string; text: string; ag
 interface ViewBits { balls: { id: number; x: number; y: number; vx: number; vy: number }[]; flip: number[] }
 export class AttractDirector {
   private g: DemoGame | null = null; t = 0; private el: HTMLElement; private elKey = '';
-  phase: Phase = 'off'; beat = 0; private pt = 0; private hits: number[] = []; private planned = false;
+  phase: Phase = 'off'; beat = 0; private B: Beat[] = BEATS; private pt = 0; private hits: number[] = []; private planned = false;
   /** what each call did (read by tools/r7b.mjs): its target, when it lit, was shot and came true, and how */
   log: { k: string; arm: number; shot?: number; hit?: number; how?: string; d?: number }[] = [];
   private side = 0; private cr: Cradle | null = null; private crKey = ''; private shot: Shot | null = null; private tries: number[] = []; private tried = 0;
@@ -46,14 +46,14 @@ export class AttractDirector {
    *  (already built from the sim), patched with the played-back ball and flipper so the picture is the shot's own frame */
   tick(game: DemoGame | null, dt: number, onTitle: boolean, tableX: number, top: number, vb?: ViewBits, quiet = false): DemoOut | null {
     if (!onTitle || !game || !game.attractMode) { this.show('', 0, 0); if (!onTitle) { this.g = null; this.clearText(); } return null; }
-    if (game !== this.g) { this.g = game; this.t = 0; this.hits = []; this.log = []; this.beat = 0; this.planned = false; this.go('arm'); this.pt = -FIRST; this.cradleNow(game); }
+    if (game !== this.g) { this.g = game; this.t = 0; this.hits = []; this.log = []; { const i0 = Math.max(0, BEATS.findIndex(b => b.key === (game as DemoGame & { rehProp?: string }).rehProp)); this.B = BEATS.slice(i0).concat(BEATS.slice(0, i0)); this.beat = 0; } /* (round M, u25: "the attract demo always shows 201's cow": it opens on the shown episode's own rehearsal red, 202's hooves) */ this.planned = false; this.go('arm'); this.pt = -FIRST; this.cradleNow(game); }
     const h = Math.min(0.1, dt); this.t += h; this.pt += h;
     this.direct(game, vb);
     const t = this.t; let board: Record<string, unknown> | null = null, cast: DemoOut['cast'] = null, bn = '', sub = '';
-    const B = BEATS[this.beat], P = game.props.find(q => q.toy === B.toy);
+    const B = this.B[this.beat], P = game.props.find(q => q.toy === B.toy);
     const hi = P && (this.phase === 'arm' || this.phase === 'glide' || this.phase === 'hold' || this.phase === 'shot') && this.pt >= 0 ? P.id : null;
-    for (let i = 0; i < BEATS.length; i++) {
-      const b = BEATS[i], at = this.hits[i]; if (at == null) continue; const p = game.props.find(q => q.toy === b.toy); if (!p) continue;
+    for (let i = 0; i < this.B.length; i++) {
+      const b = this.B[i], at = this.hits[i]; if (at == null) continue; const p = game.props.find(q => q.toy === b.toy); if (!p) continue;
       const u = t - at; if (u < 0 || u > 7) continue;
       // (round C, u14: Episode 202's title showed Episode 201's Bess: The Lost Mine's demo is Jim's, who is in both)
       const who = game.props.some(q => q.label === 'FIGHT') ? b.who : 'JIM';
@@ -71,7 +71,7 @@ export class AttractDirector {
   }
   private go(p: Phase) { this.phase = p; this.pt = 0; }
   private ball(game: DemoGame): Ball | null { return game.sim.balls.find(b => b.live) ?? null; }
-  private target(game: DemoGame) { const p = game.props.find(q => q.toy === BEATS[this.beat].toy); return p ? p.id : ''; }
+  private target(game: DemoGame) { const p = game.props.find(q => q.toy === this.B[this.beat].toy); return p ? p.id : ''; }
   /** the call's flipper (the aim table's side for its target, wet after the storm) and the shots worth trying, best first */
   private plan(game: DemoGame) {
     const A = (game.storm > 0 ? AIM_WET : AIM_DRY) as unknown as AimTable; const rows = A[this.target(game)] || [];
@@ -85,7 +85,7 @@ export class AttractDirector {
   /** the title's first frame: the served ball is already cradled on the first call's flipper */
   private cradleNow(game: DemoGame) {
     const b = this.ball(game); if (!b) return; this.plan(game); const c = this.cradle(game); if (!c) return;
-    this.planned = true; this.log.push({ k: BEATS[0].key, arm: 0 }); b.inLane = false; this.place(b, c.x, c.y, 0, 0); this.ballId = b.id; game.bot = false; this.flips(game, this.side, c.a); this.go('hold'); this.pt = -FIRST;
+    this.planned = true; this.log.push({ k: this.B[0].key, arm: 0 }); b.inLane = false; this.place(b, c.x, c.y, 0, 0); this.ballId = b.id; game.bot = false; this.flips(game, this.side, c.a); this.go('hold'); this.pt = -FIRST;
   }
   /** the settled cradle on this flipper, from a private copy of the sim (the live table's present rubber and roll) */
   private cradle(game: DemoGame): Cradle | null {
@@ -132,7 +132,7 @@ export class AttractDirector {
   private place(b: Ball, x: number, y: number, vx: number, vy: number) { b.x = b.px = x; b.y = b.py = y; b.vx = vx; b.vy = vy; }
   private flips(game: DemoGame, up: number, a?: number) { game.sim.flippers.forEach((f, i) => { f.pressed = i === up; if (i === up && a != null) { f.a = a; f.w = 0; } }); }
   private direct(game: DemoGame, vb?: ViewBits) {
-    const ph = this.phase, B = BEATS[this.beat];
+    const ph = this.phase, B = this.B[this.beat];
     const patch = (b: Ball | null) => { if (!vb) return; if (b) { const q = vb.balls.find(o => o.id === b.id); if (q) { q.x = b.x; q.y = b.y; q.vx = b.vx; q.vy = b.vy; } } game.sim.flippers.forEach((f, i) => { vb.flip[i] = f.a; }); };
     if (ph === 'arm') {
       if (this.pt < 0) return; if (!this.planned) { this.planned = true; this.plan(game); this.log.push({ k: B.key, arm: +this.t.toFixed(2) }); }
@@ -174,20 +174,20 @@ export class AttractDirector {
       this.place(b, S.tr[k * 4], S.tr[k * 4 + 1], S.tr[k * 4 + 2], S.tr[k * 4 + 3]); f.a = S.fa[k]; f.w = 0; f.pressed = k * DT >= S.d / 1000 && k * DT < S.d / 1000 + 0.4;
       game.sim.flippers.forEach((o, i) => { if (i !== S.side) o.pressed = false; }); patch(b); return;
     }
-    if (ph === 'after' && this.pt >= (this.beat === BEATS.length - 1 ? TIDY : NEXT)) {
-      if (this.beat === BEATS.length - 1) { game.attractReset(); this.go('tidy'); return; }
+    if (ph === 'after' && this.pt >= (this.beat === this.B.length - 1 ? TIDY : NEXT)) {
+      if (this.beat === this.B.length - 1) { game.attractReset(); this.go('tidy'); return; }
       this.beat++; this.planned = false; this.go('arm'); return;
     }
     if (ph === 'tidy' && this.pt >= AGAIN) { this.beat = 0; this.hits = []; this.planned = false; this.go('arm'); }
   }
   /** the story comes true: the target flashes as the ball strikes it, the toy arrives, play goes back to the house bot */
   private hit(game: DemoGame, how: string) {
-    const B = BEATS[this.beat], P = game.props.find(q => q.toy === B.toy);
+    const B = this.B[this.beat], P = game.props.find(q => q.toy === B.toy);
     if (P) { game.flash.set(P.id, 1); game.comeTrue(B.toy, P.label); }
     this.hits[this.beat] = this.t; const L = this.log[this.log.length - 1]; if (L) { L.hit = +this.t.toFixed(2); L.how = how; }
     game.bot = true; game.sim.flippers.forEach(f => { f.pressed = false; }); this.go('after');
   }
-  private fallback(game: DemoGame, why: string) { if (!this.log.length || this.log[this.log.length - 1].hit != null) this.log.push({ k: BEATS[this.beat].key, arm: +this.t.toFixed(2) }); this.hit(game, why); }
+  private fallback(game: DemoGame, why: string) { if (!this.log.length || this.log[this.log.length - 1].hit != null) this.log.push({ k: this.B[this.beat].key, arm: +this.t.toFixed(2) }); this.hit(game, why); }
   /** round 21: off the title the hidden demo banner keeps no text (a resumed show's page still carried 'DEMO · WRONG SOUND · COWBELL') */
   private clearText() { const e = this.el; if (e.className || !(e.firstElementChild as HTMLElement).textContent) return; (e.firstElementChild as HTMLElement).textContent = ''; (e.lastElementChild as HTMLElement).textContent = ''; this.elKey = ''; }
   private show(text: string, x: number, y: number, sub = '') {

@@ -120,7 +120,14 @@ const SC_CAS = (() => { const s = new URLSearchParams(location.search).get('cas'
 const TKNOB = new Set(TEST ? [...new URLSearchParams(location.search).keys()] : []);
 const tmark = (k: string) => { ((window as any).__marks ||= []).push([Math.round(performance.now()), k]); };
 const SOFTRAIN = TEST && new URLSearchParams(location.search).has('fullrain');
+/** round M: software GL's rain as thin streaks plus a wet layer the static cache keeps (?quadrain = the round-L quad, for the A/B) */
+const QUADRAIN = TEST && new URLSearchParams(location.search).has('quadrain');
+const RAIN_N = 240;
 const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
+/** round M: software GL cuts the finale's lens moves (the curtain call's pull-back and the way in again) instead of gliding them (?finsmooth = the glide) */
+const FINSMOOTH = TEST && new URLSearchParams(location.search).has('finsmooth');
+/** round M: ?centerplate = the story plate on the table as in round L (for the A/B of the side plate) */
+const CENTERPLATE = TEST && new URLSearchParams(location.search).has('centerplate');
 const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
 const NOFLAT = TEST && new URLSearchParams(location.search).has('noflat');   // (round G: the toys drawn part by part on software GL, for the A/B)
 /** round G: test-build knobs for the set-piece profile (tools/perf-sp.mjs): ?off=rain,mom,act,burst switches that part off */
@@ -161,7 +168,7 @@ export class TableView {
   private armed = new Set<string>(); private armedHalos: THREE.Sprite[] = [];
   // the camera leans in on a comes-true arrival
   private nudge = { t: 9, x: 0, y: 0 }; private nudgeAmp = 0.08;
-  private glass!: THREE.Mesh; private rain!: THREE.Mesh; private rainTex!: THREE.CanvasTexture; private rainU!: { [k: string]: { value: any } };
+  private glass!: THREE.Mesh; private rain!: THREE.Mesh; private rainS!: THREE.Mesh; private wetQ!: THREE.Mesh; private rainSoft = false; private finWideWas = false; private rainTex!: THREE.CanvasTexture; private rainU!: { [k: string]: { value: any } };
   private cow: Toy; private horse: Toy; private truck: Toy; private car: Toy; private alarm = 0; private hitFlash = 0;
   private camBase = new THREE.Vector3(); private lookBase = new THREE.Vector3(); private look = new THREE.Vector3();
   private shakeV = new THREE.Vector3(); private follow = new THREE.Vector2();
@@ -440,6 +447,23 @@ export class TableView {
     });
     this.rain = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.18), rainMat);
     this.rain.rotation.x = -Math.PI / 2; this.rain.position.set(0.018, 0.0585, -0.52); this.rain.renderOrder = 5; g.add(this.rain);
+    // round M (u24/L2: the storm still cost 11-14 page fps at 1366 on SwiftShader; ?off=rain all-on 44.9-48.7 -> 59.3): on software GL the rain quad
+    // was a whole-table pass every picture. There the rain is RAIN_N thin streaks (about 4% of the table's pixels, moved in the vertex shader) and the
+    // wet playfield's painted reflections a plain additive quad under them (renderOrder 4, no animation: the static-layer cache keeps it once it settles)
+    { const pos: number[] = [], seed: number[] = [], idx: number[] = []; let s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+      for (let i = 0; i < RAIN_N; i++) { const x0 = (rnd() - 0.5) * 0.54, y0 = rnd(), sp = 0.16 + rnd() * 0.2, len = 0.025 + rnd() * 0.05, w = 0.0017 + rnd() * 0.0013, b = 0.55 + rnd() * 0.45, o = i * 4;
+        for (const [cx, cy] of [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]]) { pos.push(cx * w, cy * len, 0); seed.push(x0, y0, sp, b); }
+        idx.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+      const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('aS', new THREE.Float32BufferAttribute(seed, 4)); sg.setIndex(idx);
+      const su = { t: this.rainU.t, op: this.rainU.op, fl: this.rainU.fl, sh: this.rainU.sh };
+      const sm = new THREE.ShaderMaterial({ uniforms: su, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
+        vertexShader: 'attribute vec4 aS; uniform float t; varying float vA; void main(){ float h = 0.59 - fract(aS.y + t * aS.z / 1.18) * 1.18; vec3 p = vec3(aS.x + position.x, h + position.y, 0.0);\n' +
+          // (bright at the head, gone at the tail; faded in at the top edge and out at the bottom so the wrap never pops)
+          ' vA = aS.w * (1.0 - position.y / 0.075) * smoothstep(0.59, 0.53, h) * smoothstep(-0.59, -0.53, h); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+        fragmentShader: 'uniform float op, fl, sh; varying float vA; void main(){ gl_FragColor = vec4(vec3(0.80, 0.88, 1.0) * vA * op * (0.62 + fl * 1.6) * (1.0 + sh * 0.9), 1.0); }' });
+      this.rainS = new THREE.Mesh(sg, sm); this.rainS.frustumCulled = false; this.rainS.rotation.x = -Math.PI / 2; this.rainS.position.set(0.018, 0.0586, -0.52); this.rainS.renderOrder = 5; this.rainS.visible = false; this.rainS.name = 'rainS'; g.add(this.rainS);
+      this.wetQ = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 1.18), new THREE.MeshBasicMaterial({ map: reflTex, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, color: 0x000000 }));
+      this.wetQ.rotation.x = -Math.PI / 2; this.wetQ.position.set(0.018, 0.0584, -0.52); this.wetQ.renderOrder = 4; this.wetQ.visible = false; this.wetQ.name = 'wetQ'; g.add(this.wetQ); }
     this.bootMark('cue');
     // ---------- cue arrow + halo ----------
     const ag = new THREE.Shape(); ag.moveTo(0, 0.04); ag.lineTo(0.03, 0); ag.lineTo(0.012, 0); ag.lineTo(0.012, -0.04); ag.lineTo(-0.012, -0.04); ag.lineTo(-0.012, 0); ag.lineTo(-0.03, 0); ag.closePath();
@@ -553,7 +577,7 @@ export class TableView {
     if (tier === 'low') this.cheapMips();
     this.sheen.visible = tier !== 'low';
     // round G: on software GL the rain is the cheap one (one streak layer, no ripple, no sheeting fetch: tools/perf-sp.mjs, the storm's rain was a quarter of its picture)
-    const rm = this.rain.material as THREE.ShaderMaterial; const softR = this.softGL() && !SOFTRAIN, low = tier === 'low' || softR; if (!!rm.defines?.LOW !== low || !!rm.defines?.SOFT !== softR) { rm.defines = { ...(low ? { LOW: 1 } : {}), ...(softR ? { SOFT: 1 } : {}) }; rm.needsUpdate = true; }
+    const rm = this.rain.material as THREE.ShaderMaterial; const softR = this.softGL() && !SOFTRAIN; this.rainSoft = softR && !QUADRAIN; const low = tier === 'low' || softR; if (!!rm.defines?.LOW !== low || !!rm.defines?.SOFT !== softR) { rm.defines = { ...(low ? { LOW: 1 } : {}), ...(softR ? { SOFT: 1 } : {}) }; rm.needsUpdate = true; }
     this.resize(this.w || innerWidth, this.h || innerHeight, this.bgW, this.bgH, this.playBgH >= 0 ? this.playBgH : undefined);
     this.compileAll();
   }
@@ -665,7 +689,9 @@ export class TableView {
     this.hemiBase = 1.25;
   }
   private hemiBase = 0.55;
-  setPixelRatio(pr: number) { this.pr = pr; this.resize(this.w, this.h, this.bgW, this.bgH); }
+  setPixelRatio(pr: number, deferDraw = false) { this.pr = pr; this.deferDraw = deferDraw; this.resize(this.w, this.h, this.bgW, this.bgH); this.deferDraw = false; }
+  /** round M: a resize from the frame loop leaves its picture to that frame's render (mustDraw), not a second one of the old framing */
+  private deferDraw = false; private mustDraw = false;
   /** mark wrong-sound targets (or bumpers) that are armed during a cue: they glow red on an off-beat pulse, the called
    *  target stays gold. Pass [] to clear. kind is reserved for later looks ('tempt' today). */
   setArmed(ids: string[], kind: 'tempt' = 'tempt') { void kind; this.armed = new Set(ids); }
@@ -770,7 +796,7 @@ export class TableView {
     if (this.glRoom) (this.glRoom.material as THREE.ShaderMaterial).uniforms.rect.value.set(this.cx0, this.cy0, this.cw, this.ch);
     this.viewSnap = true; this.roomShown(); this.applyView(0, 0);
     // setSize cleared the canvas: draw it again now, or this frame (and a skipped half-rate one) goes out blank
-    if (this.ready && !this.dead && sized) this.draw();
+    if (this.ready && !this.dead && sized) { if (this.deferDraw) this.mustDraw = true; else this.draw(); }
     // paint the studio in this camera's perspective (at the play zoom's resolution: the room layer is scaled with the view)
     // the studio depends on the layout, not on the canvas's pixel ratio: a quality step (setPixelRatio) must not repaint it
     // (a repaint at play zoom is a long frame on software GL, which made the ladder itself look slow)
@@ -880,7 +906,11 @@ export class TableView {
     }
     const zT = v.attract ? (this.band ? zA : 1) : finWide ? 1 : Math.min(f.zPlay, zNeed);
     const k = this.viewSnap ? 1 : 1 - Math.exp(-dt * (finWide ? 1.9 : zT < this.view.z ? 7 : 1.6));
-    this.view.z += (zT - this.view.z) * k; if (!v.attract) this.view.z = Math.min(this.view.z, Math.max(1, zNeed)); const Z = this.view.z;
+    // (round M: a glide crossed the static cache's zoom band (SC_ZOOM) every few pictures, so the curtain call drew the whole table directly for
+    // seconds on software GL: there the finale's lens cuts, one cache build a move)
+    // (only the finale's two framings cut: the ball's own follow glides as before, or every small move would rebuild the cache)
+    if (fin && !v.attract && this.softGL() && !FINSMOOTH && finWide !== this.finWideWas) this.view.z = zT; else this.view.z += (zT - this.view.z) * k; this.finWideWas = finWide;
+    if (!v.attract) this.view.z = Math.min(this.view.z, Math.max(1, zNeed)); const Z = this.view.z;
     // (round D: on software GL the title's camera holds still: following the attract ball moved every plaque and the cached table each frame)
     const py = this.fitPx(0.02, v.attract && this.softGL() ? 0.45 : Math.max(0.16, low), 0, this.tmpP).y;   // never chase a ball below the flippers (drain, plunger lane)
     const apB = Math.min(f.sy1, this.fitPx(0, -0.062, 0, this.tmpV2).y); // lowest edge worth showing: the apron, not the cabinet front
@@ -1354,6 +1384,7 @@ export class TableView {
       x0 = Math.max(x0, cross(-0.262) - 6); x1 = Math.min(x1, cross(0.3) + 6);
     }
     // (round 23: through the story moment the cast keep their places: the push-in would squeeze their columns to nothing)
+    this.sideL = !v.attract && this.band ? x0 : 0;   // (round M: the story plate stands in the left panel when it is wide enough)
     if (v.attract || this.momEnv() <= 0) c.layout(this.w, this.h, f.ay, x0, wr - x1, x1, !!v.attract); c.update((v as unknown as { board?: unknown }).board, now); c.toys(v); c.drift(this.view.oy, dt); if (TEST) (window as any).__acts = c.acts;
   }
   private castEl: HTMLElement | null = null; private castKey = ''; private castOp = 0; private castBox = { t: 0, x: 0, y: 0, w: 0 };
@@ -1376,14 +1407,17 @@ export class TableView {
     }
     return best;
   }
-  private plW = 0; private plH = 0;
+  private plW = 0; private plH = 0; sideL = 0;
   private placeCast(v: ViewState) {
     if (!this.castEl) this.castEl = document.getElementById('castcap'); const el = this.castEl; if (!el || !this.fit) return;
     const c = v.cast; const on = !!c && (!v.attract || !!v.demo) && c.age < c.len;
     // under the band the plate stands in for the script line: the line's own speaker and words are hidden, never peeking out round it
     // (round K, u22: "the cast's cover line big in the centre": 2.8 s on the table, was 1.4 (u7: 2.2 s hid the play; the plate stands where it
     // covers least, plateSpot), and it shows while the ball is live, through html.quiet and calm (style.css))
-    const big = on && this.mom.t < 2.8 && !portraitNow();
+    // round M (u25, both judges: "a big caption box covers the centre of the table while the ball is live"): in play the plate stands in the left
+    // panel above the cast when that panel is wide enough (sideL), else on the table only while no ball is in play
+    const side = !v.attract && this.band && this.sideL >= 200 && !CENTERPLATE, ballIn = v.balls.some(b => !!b && b.y > 0.02);
+    const big = on && this.mom.t < 2.8 && !portraitNow() && (side || v.attract || !ballIn);
     const lineEl = this.castLine ||= document.getElementById('line'); const hide = on && this.band && !big; if (lineEl && lineEl.classList.contains('castover') !== hide) lineEl.classList.toggle('castover', hide);
     if (!on) { if (this.castKey) { this.castKey = ''; el.className = ''; } return; }
     const key = c!.who + '|' + c!.text; const now = performance.now(); const fresh = key !== this.castKey;
@@ -1394,6 +1428,12 @@ export class TableView {
         const f = this.fit!, H = this.h; if (this.momKey !== 'big') { this.momKey = 'big'; el.className = 'show big'; this.castOp = 1; }
         // beside the toy and inside the playfield's own edges at its height: never wider than the table (the 1280 title's
         // table is 380 px), the type scaled to the plate
+        if (side) { const sw0 = Math.round(Math.min(460, this.sideL - 24)), sw = Math.abs(sw0 - this.plW) < 6 && !fresh ? this.plW : sw0;
+          if (!el.classList.contains('side')) el.classList.add('side');
+          if (sw !== this.plW || fresh || !this.plH) { this.plW = sw; el.style.width = sw + 'px'; el.style.setProperty('--bfs', Math.max(15, Math.min(34, sw / 11)).toFixed(1) + 'px'); this.plH = el.offsetHeight || 120; }
+          const sx = Math.max(8, Math.round((this.sideL - sw) / 2)), sy = Math.round(f.ay + Math.max(12, (this.h - f.ay) * 0.04));
+          el.style.transform = 'translate(' + sx + 'px,' + sy + 'px)'; el.style.opacity = '1'; return; }
+        if (el.classList.contains('side')) { el.classList.remove('side'); this.plH = 0; }
         const p = this.screenOf(this.mom.x, this.mom.y, 0.05), yy = Math.max(0.2, Math.min(1.0, this.mom.y));
         const xl = Math.max(f.ax + 4, this.screenOf(-0.225, yy, 0).x), xr = Math.min(f.ax + f.aw - 4, this.screenOf(0.225, yy, 0).x);
         const tT = Math.max(f.ay + 4, this.screenOf(0, 1.1, 0).y), tB = Math.min(H - 6, this.screenOf(0, 0.14, 0).y);
@@ -1642,8 +1682,10 @@ export class TableView {
     // storm: rain on the glass, lightning on the key light
     // lightning: a short, cold flash (squared, so it falls off fast) that tints rather than whitens, so labels stay legible
     const Lf = Math.max(v.lightning * v.lightning, this.bolt());
-    const shv = this.sheet(v.storm); this.rainU.op.value = Math.min(1, Math.max(v.storm * 0.85, shv)); this.rainU.sh.value = shv; this.rainU.fl.value = Lf * 0.6; this.rain.visible = (v.storm > 0.01 || shv > 0.01) && !OFF.has('rain');
-    if (v.storm > 0 || shv > 0) this.rainU.t.value = (this.rainU.t.value + dt) % 1000;
+    const shv = this.sheet(v.storm), dz = (v as ViewState & { drizzle?: number }).drizzle || 0; this.rainU.op.value = Math.min(1, Math.max(v.storm * 0.85, shv, dz)); /* (round M: dz, the held-over rain: a drizzle on the glass, no lightning, no dimming) */ this.rainU.sh.value = shv; this.rainU.fl.value = Lf * 0.6; const rOn = (v.storm > 0.01 || shv > 0.01 || dz > 0.01) && !OFF.has('rain');
+    if (this.rainSoft) { this.rain.visible = false; this.rainS.visible = rOn; const wk = !rOn ? 0 : v.storm > 0.01 || shv > 0.01 ? 0.8 : Math.round(dz * 0.925 * 20) / 20; /* (one level while the storm is on: a ramp kept the layer out of the cache for its first seconds) */ this.wetQ.visible = wk > 0; if (wk > 0 && Math.abs(this.wetQ.userData.k - wk) > 1e-6 || this.wetQ.userData.k == null) { this.wetQ.userData.k = wk; (this.wetQ.material as THREE.MeshBasicMaterial).color.setScalar(wk); } }
+    else { this.rain.visible = rOn; this.rainS.visible = this.wetQ.visible = false; }
+    if (v.storm > 0 || shv > 0 || dz > 0) this.rainU.t.value = (this.rainU.t.value + dt) % 1000;
     // (round E: with the static-layer cache on, the storm, the lightning and lights-out tint the cached picture too (scTintK) and leave the lights
     // alone: on the title's storm act each flash rebuilt the cache or drew the table directly)
     const scL = this.scWant(), LfL = scL ? 0 : Lf, stL = scL ? 0 : v.storm;
@@ -1688,7 +1730,7 @@ export class TableView {
       if (this.glRoom) { const fx = scR ? this.roomFxV : (this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4; if (scR) ((this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4).set(0, 0, 0, 0); if (fl > 0.02) fx.set(120 / 255, 160 / 255, 1, fl * 0.34); else if (al > 0.01) { if (spot > 0.05) fx.set(70 / 255, 10 / 255, 5 / 255, Math.max(al * 0.22, spot)); else fx.set(1, 46 / 255, 20 / 255, al * 0.22); } else if (hl > 0.02) fx.set(1, 190 / 255, 110 / 255, hl * 0.07); else fx.set(0, 0, 0, dk); } } }
     this.updateGuide(v, now); this.updateBeam(v, now, dt); this.updateDare(v, now); this.updateUpPost(v); this.updateSpot(me);
     // the last rung of the quality ladder on software GL: draw every other frame (the game still steps and reads input on every one)
-    if (this.renderEvery > 1 && (++this.frameN % this.renderEvery) !== 0) return;
+    if (this.renderEvery > 1 && !this.mustDraw && (++this.frameN % this.renderEvery) !== 0) return; this.mustDraw = false;
     const d0 = TEST ? performance.now() : 0, dp0 = TEST ? this.renderer.info.programs?.length ?? 0 : 0;
     this.dark = v.lightsOut > 0.5; this.draw(); const wn = performance.now(); if (TEST && wn - d0 > 150) ((window as any).__warmT ||= []).push([Math.round(d0), Math.round(wn - d0), 'draw' + (v.attract ? ' title' : ''), (this.renderer.info.programs?.length ?? 0) - dp0]); this.warmStep(wn, v.attract);
     if (v.attract && !this.warmQ.length && !this.studioNext && wn - this.warmAt > 400 && wn - this.prepAt > 2000 && !TKNOB.has('noprep')) { this.prepAt = wn; if (TEST) tmark('prepStudio'); this.prepStudio(); }
@@ -1773,8 +1815,8 @@ export class TableView {
     // the finale's swell, the picture is drawn directly, and the cache waits for things to stand still)
     if (why) { const B = this.scBuildsAt; while (B.length && F - B[0] > SC_THRASH) B.shift();
       if (TEST) this.scStats.whys[why] = (this.scStats.whys[why] || 0) + 1;
-      if (why !== 'size' && B.length >= 2) { if (this.sc) this.sc.quad.visible = false; r.render(this.scene, this.camera); this.scStats.pics++; this.scStats.direct++; return; }
-      B.push(F); this.scBuild(cw, ch, key, glob, stat, why); }
+      if (why !== 'size' && B.length >= 2) { if (TEST && TKNOB.has('scmarks')) tmark('scdirect:' + why); if (this.sc) this.sc.quad.visible = false; r.render(this.scene, this.camera); this.scStats.pics++; this.scStats.direct++; return; }
+      if (why !== 'size') B.push(F); this.scBuild(cw, ch, key, glob, stat, why); }   // (round M: a size build never counts toward the thrash guard: Space's pixel-ratio switch made the camera's next build a run of 11 direct draws, spike probe m4)
     const sc = this.sc!;
     // the picture: the cached layer as one quad (colour and depth), then everything live
     const [l, rr, t, b] = this.win, c = sc.win;
@@ -1831,7 +1873,7 @@ export class TableView {
     cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pm).invert(); if (gu && gr) gu.copy(gr);
     for (const o of hid) o.visible = true;
     sc.win = win; sc.w0 = ww; sc.h0 = wh; sc.members = members; sc.frame = this.scFrame; sc.glob = glob; sc.key = key;
-    this.scStats.builds++; this.scStats.why = why; if (TEST) { const w = (window as any).__scWhy ||= {}; w[why] = (w[why] || 0) + 1; }
+    this.scStats.builds++; this.scStats.why = why; if (TEST) { const w = (window as any).__scWhy ||= {}; w[why] = (w[why] || 0) + 1; if (TKNOB.has('scmarks')) tmark('sc:' + why); }
   }
   /** round K (u21 judges, every round: "stair-stepped rails, blurry inserts" on software GL): the cached layer is smoothed once, when it is built
    *  (FXAA, the 9-tap form with its early out on low contrast), never per frame: the rails, the posts and the inserts' rims are all in it, and
@@ -2085,6 +2127,8 @@ export class TableView {
     const o = this.spotObj; o.m.visible = true; o.m.position.set(this.mom.x, 0.003, -this.mom.y); o.m.scale.setScalar(0.34); o.mat.opacity = 0.5 * me;
   }
   /** the story moment's envelope: 0.22 s in, held to 1.0 s, out by 1.75 s (the push-in, the dark room, the ON AIR lamp) */
+  /** round M: the story moment's first seconds (its lens cut and cache builds): main's 60 Hz trial does not judge these frames (m9: at ?hz=60 the storm draws 52-55 a second, yet one moment's spike dropped the pacer to 40 Hz for 15 s) */
+  momBusy() { return this.mom.t < 2.2; }
   private momEnv() { const mt = this.mom.t; return mt >= 1.75 ? 0 : mt < 0.22 ? Math.sin(mt / 0.22 * Math.PI / 2) : mt < 1.0 ? 1 : 0.5 + 0.5 * Math.cos((mt - 1.0) / 0.75 * Math.PI); }
   private placeBallFx(v: ViewState) {
     const fx = this.ballFx; if (!fx) return; const R = this.table.ballR;
