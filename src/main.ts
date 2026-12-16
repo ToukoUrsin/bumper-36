@@ -689,13 +689,22 @@ function placeHold() {
   const big = Math.max(26, Math.min(54, (e1.x - e0.x) / 4.3)), fs = reh ? big : Math.max(22, big * 0.8);   // (round I, u20: a size larger at 1366 on software GL; was 22-46 and 0.66 of it on the air)
   // round K3 (u23 j2: "cut the HOLD / LET GO / FLIP text burden"): on the air the lamp is full size for a visit's first two catches, then a small tag (word and key)
   const small = !reh && game.airParks > 2;
-  const k = [L.side, L.phase, reh ? 1 : 0, small ? 1 : 0, Math.round(a.x), Math.round(a.y), Math.round(fs)].join(',');
+  const k = [L.side, L.phase, reh ? 1 : 0, small ? 1 : 0, Math.round(a.x), Math.round(a.y), Math.round(fs), innerHeight].join(',');
   if (k === hlKey) return; hlKey = k;
   const key = coarse ? (L.side ? 'RIGHT' : 'LEFT') : (L.side ? '/' : 'Z');
   const word = L.phase === 'hold' ? 'HOLD' : L.phase === 'held' ? 'LET GO' : L.phase === 'flip' ? 'FLIP' : 'GET READY';
   const sub = L.phase === 'hold' ? 'HOLD THE FLIPPER UP: THE BALL STAYS' : L.phase === 'held' ? 'THEN FLIP WHEN THIS LAMP SAYS FLIP' : L.phase === 'flip' ? (game.rehHold ? 'ANY FLIP NOW RINGS THE BELL' : 'NOW: IT GOES TO THE RED') : 'FLIP WHEN THIS LAMP SAYS FLIP';
-  holdEl.innerHTML = '<b>' + word + '</b><kbd>' + key + '</kbd>' + (reh ? '<i>' + sub + '</i>' : ''); holdEl.className = L.phase + (small ? ' small' : '');
-  const s = holdEl.style; s.display = 'block'; s.left = a.x.toFixed(0) + 'px'; s.top = a.y.toFixed(0) + 'px'; s.fontSize = fs.toFixed(0) + 'px';
+  // round P (u28: in the rehearsal the 500x130 HOLD Z card, hung from the apron below the window's edge, covered the left flipper and the ball): in the
+  // rehearsal the card hangs from just under the flipper tips and grows down, sized to the room left to the window's bottom (its sub line goes when
+  // there is no room for it); on the air as before
+  let top = a.y, fs2 = fs, sub2 = reh, tf = '';
+  if (reh) { const T = view.table; let tipY = 0; for (const f of T.flippers) { tipY = Math.max(tipY, view.screenOf(f.px, f.py, 0.02).y, view.screenOf(f.px + f.len * Math.cos(f.rest), f.py + f.len * Math.sin(f.rest), 0.02).y); }
+    const fl = T.flippers.find(f => (f.px > 0) === !!L.side) || T.flippers[0], cx = view.screenOf(fl.px + fl.len * Math.cos(fl.rest) * 0.5, fl.py, 0.02).x;
+    top = tipY + 12; const room = innerHeight - 6 - top;
+    fs2 = Math.min(fs, (room - 10) / 1.9); if (fs2 < 20) { sub2 = false; fs2 = Math.min(fs, (room - 10) / 1.35); }
+    if (fs2 >= 15) { a.x = cx; tf = 'translate(-50%, 0)'; } else { top = a.y; fs2 = Math.min(fs, 26); sub2 = false; } }
+  holdEl.innerHTML = '<b>' + word + '</b><kbd>' + key + '</kbd>' + (sub2 ? '<i>' + sub + '</i>' : ''); holdEl.className = L.phase + (small ? ' small' : '');
+  const s = holdEl.style; s.display = 'block'; s.left = a.x.toFixed(0) + 'px'; s.top = top.toFixed(0) + 'px'; s.fontSize = fs2.toFixed(0) + 'px'; s.transform = tf;
 }
 /** round H (u19: "the S skip is never shown": #rehskip hid whenever the ball was up): after REH_SKIP_MISSES failed tries in the rehearsal a gold
  *  S · SKIP lamp stays lit at the screen's left edge, ball up or not; on a touch screen it is a button */

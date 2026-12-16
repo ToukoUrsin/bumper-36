@@ -119,7 +119,7 @@ export interface FoleyView { steps: { n: number; goal: number }; rollovers: { id
 export const QUICK_SECS = 3, B2B_SECS = 15, LOOP_SECS = 3;
 export interface UIHooks {
   /** round K: the sign-off's joke as a card on the table ("...AND ONE COW.") with the announcer's tin figure */
-  signoff?(text: string): void;
+  signoff?(text: string, came?: string[]): void;
   line(who: string, text: string, file: string, kind: 'line' | 'adlib' | 'director'): void;
   lineWords(file: string, t: number): void;
   lineEnd(): void;
@@ -2692,8 +2692,8 @@ export class Game {
     if (!toys.length) this.later(0.4, () => { this.audio.jackpot(); this.shake = 0.5; });
     // the announcer signs off over the run
     let signDone = !lines.length;
-    this.later(SIGN_AT, () => { void (async () => { for (const s of lines) { if (tok !== this.runToken || this.over) break; this.stepId = s.id; const ak = this.altKey(s); const fid = s.file || s.id; { const tx = ak ? s.alt![ak] : ''; const base = (s.text || '').replace(/[.,]$/, ''); if (tx && base && tx.startsWith(base)) { const tl = tx.slice(base.length).replace(/^[.,]\s*/, '').trim(); this.signTail = tl.charAt(0).toUpperCase() + tl.slice(1); this.ui.signoff?.('\u2026' + this.signTail); } }   // (round L: a tail after a comma counts too: "..., one wet cow, one wet horse, and the weather." was dropped, the card said only the fire truck)
-      await this.say(ak ? fid + '_' + ak : fid, s.who!, ak ? s.alt![ak] : s.text!, 'line'); await this.wait(0.15); } if (this.multiUsed && tok === this.runToken && !this.over) { this.carryLog.push(['#fire-signoff', +this.gt.toFixed(1)]); this.ui.line('ANNOUNCER', 'And one fire truck.', '', 'line'); this.signTail = (this.signTail ? this.signTail + ' ' : '') + 'And one fire truck.'; this.ui.signoff?.('\u2026' + this.signTail); await this.wait(1.6); } if (names.length >= 2 && tok === this.runToken && !this.over) { this.ui.line('ANNOUNCER', 'Back on the table for the bow tonight: ' + list + '. Good night, everybody.', '', 'line'); await this.wait(2.2); } signDone = true; })(); });
+    this.later(SIGN_AT, () => { void (async () => { for (const s of lines) { if (tok !== this.runToken || this.over) break; this.stepId = s.id; const ak = this.altKey(s); const fid = s.file || s.id; { const tx = ak ? s.alt![ak] : ''; const base = (s.text || '').replace(/[.,]$/, ''); if (tx && base && tx.startsWith(base)) { const tl = tx.slice(base.length).replace(/^[.,]\s*/, '').trim(); this.signTail = tl.charAt(0).toUpperCase() + tl.slice(1); this.ui.signoff?.('\u2026' + this.signTail, this.cameTrue()); } }   // (round L: a tail after a comma counts too: "..., one wet cow, one wet horse, and the weather." was dropped, the card said only the fire truck)
+      await this.say(ak ? fid + '_' + ak : fid, s.who!, ak ? s.alt![ak] : s.text!, 'line'); await this.wait(0.15); } if (this.multiUsed && tok === this.runToken && !this.over) { this.carryLog.push(['#fire-signoff', +this.gt.toFixed(1)]); this.ui.line('ANNOUNCER', 'And one fire truck.', '', 'line'); this.signTail = (this.signTail ? this.signTail + ' ' : '') + 'And one fire truck.'; this.ui.signoff?.('\u2026' + this.signTail, this.cameTrue()); await this.wait(1.6); } if (names.length >= 2 && tok === this.runToken && !this.over) { this.ui.line('ANNOUNCER', 'Back on the table for the bow tonight: ' + list + '. Good night, everybody.', '', 'line'); await this.wait(2.2); } signDone = true; })(); });
     await this.wait(2.6);
     // the run: gold targets one after another, each a little quicker
     const f = this.finale; f.phase = 'run';
