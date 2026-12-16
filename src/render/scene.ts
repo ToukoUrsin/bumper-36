@@ -142,9 +142,9 @@ const SC_THRASH = 12, SC_STABLE = 12, SC_ZOOM = 0.06, SC_MX = 0.05, SC_MY = 0.22
  *  a direct draw): the title-to-play lens glide crossed the cache's zoom band (SC_ZOOM) every few pictures and the thrash guard drew the table directly.
  *  For GLIDE_HOLD ms after the show starts the cached picture is resampled through the glide (no 'zoom' rebuild while the window stays inside the
  *  cache); one 'sharpen' build follows once the lens settles. ?glidedraw = the old way */
-/** round O (dip-probe: 17-25 'part' rebuilds a show at 1920, the multiball's lamps thrashing the cache into direct draws): a cached part that changed
- *  recently must stand still SC_STABLE x 2^n pictures (n its recent changes, up to 4; reset after SC_CALM quiet pictures) before it rejoins. ?nobackoff */
-const SC_CALM = 600, NOBACKOFF = TEST && new URLSearchParams(location.search).has('nobackoff');
+/** round O (dip-probe: 17-25 'part' rebuilds a show at 1920): a cached part that changed recently stands still SC_STABLE x 2^n pictures before it rejoins
+ *  (n its recent changes, up to 4; reset after SC_CALM quiet pictures). Tried and left off: fewer rebuilds (7-11 vs 28-33) but more live parts each picture */
+const SC_CALM = 600, NOBACKOFF = !(TEST && new URLSearchParams(location.search).has('backoff'));   // (off: o22 perf at 1920, 3 alternated perf-d runs and one perf-sp: with it play page 47.7 vs 52.6 and 13-20 more live parts a picture in the set pieces, cow 30.7 vs 48; ?backoff = on)
 const GLIDE_HOLD = 2600, GLIDEDRAW = TEST && new URLSearchParams(location.search).has('glidedraw');
 /** round O (lead: "the toys look blocky, pixelated on software GL next to the crisp HUD"): on software GL the moving toys are drawn apart from the
  *  picture, each at TOY_SS x the canvas's pixels into a small target over its own screen box, then laid over the picture box-filtered down: the
