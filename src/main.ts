@@ -99,7 +99,7 @@ const STAR_ORDER = ['cow', 'storm', 'horse', 'fire'];
 const seasonStars = () => lsJ<string[]>('bumper36.stars', []).filter(f => STAR_ORDER.includes(f));
 /** round M: what the next show holds over on its table: the season's stars with this show's stories added (r), or the cow back when there are none */
 function nextHeld(r?: Result): { held: string[]; back: boolean } {
-  const st = new Set(seasonStars()); if (r) { for (const f of r.flags) if (STAR_ORDER.includes(f)) st.add(f); if (r.finale?.toys?.some(t => t === 'truck' || t === 'fire')) st.add('fire'); }
+  const st = new Set(seasonStars()); if (r) { for (const f of r.flags) if (STAR_ORDER.includes(f)) st.add(f); if (!r.dirFire && r.finale?.toys?.some(t => t === 'truck' || t === 'fire')) st.add('fire'); }   /* (the director's fire drill is his, not a star) */
   const held = STAR_ORDER.filter(f => st.has(f)); return held.length ? { held, back: false } : { held: ['cow'], back: true };
 }
 const firstVisit = () => showsPlayed === 0 && !loadEndings().length;
@@ -188,7 +188,7 @@ ui.endedCb = (r: Result) => {
   ui.boardLabel = 'EPISODE ' + SHOWS[showId].no + (r.night2 ? ' \u00b7 SECOND NIGHT' : ''); const board = platform.submitListeners(r.listeners, { ending: r.ending, clean: r.clean, level: showId + (r.night2 ? '-n2' : '') });
   if (r.first) { const f = lsJ<string[]>('bumper36.firsts', []); if (!f.includes(showId)) lsSet('bumper36.firsts', [...f, showId]); }
   // round L: the season's stars (every story put on the air in any show; game.heldStars lights them in later shows)
-  { const st = new Set(seasonStars()); for (const f of r.flags) if (STAR_ORDER.includes(f)) st.add(f); if (r.finale?.toys?.some(t => t === 'truck' || t === 'fire')) st.add('fire'); lsSet('bumper36.stars', STAR_ORDER.filter(f => st.has(f))); }
+  { const st = new Set(seasonStars()); for (const f of r.flags) if (STAR_ORDER.includes(f)) st.add(f); if (!r.dirFire && r.finale?.toys?.some(t => t === 'truck' || t === 'fire')) st.add('fire'); lsSet('bumper36.stars', STAR_ORDER.filter(f => st.has(f))); }
   if (r.night2) { const p = n2Rec(); lsSet('bumper36.n2.' + showId, { best: Math.max(p?.best || 0, r.listeners), won: !!p?.won || r.tier === 'great' || r.tier === 'wild', plays: (p?.plays || 0) + 1 }); }
   r.season = seasonGoal() ?? undefined; { const nh = nextHeld(); r.nextHeld = nh.held; r.nextBack = nh.back; }
   if (prePapered) { ui.paperBoard(board); const pc = document.getElementById('paperCard'); if (pc && !soft) { pc.classList.remove('slam'); void pc.offsetWidth; pc.classList.add('slam'); } } else ui.paper(r, board);
