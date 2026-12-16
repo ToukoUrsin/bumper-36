@@ -666,7 +666,7 @@ function placeLaunch() {
 /** round I (u20 readability): between balls (never while one is live) one short line over the flippers says what a red target does */
 let redEl: HTMLElement | null = null, redKey = '';
 function placeRedKey() {
-  const g = game; const on = state === 'play' && !paused && !!g && !!view && g.started && g.live && !g.over && !g.attractMode && !ballUp && !!g.sim.ballOnPlunger() && apMode;   // (round N, lead on u26 j2: one instruction over the playfield: without the apron plate (portrait) the launch prompt is over the table, so the red key waits)
+  const g = game; const on = state === 'play' && !paused && !!g && !!view && g.started && g.live && !g.over && !g.attractMode && !ballUp && !!g.sim.ballOnPlunger() && apMode && !(bannerEl ||= document.getElementById('banner'))?.classList.contains('show');   // (round N, lead on u26 j2: one instruction over the playfield: without the apron plate (portrait) the launch prompt is over the table, so the red key waits)
   let k = 'off';
   if (on) { const a = view.screenOf(0, 0.36, 0.02), e0 = view.screenOf(-0.15, 0.36, 0.02), e1 = view.screenOf(0.15, 0.36, 0.02); k = [Math.round(a.x), Math.round(a.y), Math.round(e1.x - e0.x)].join(','); }
   if (k === redKey) return; redKey = k;
