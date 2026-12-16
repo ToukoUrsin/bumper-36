@@ -122,6 +122,8 @@ export interface UIHooks {
   lineWords(file: string, t: number): void;
   lineEnd(): void;
   cue(c: CueView | null): void;
+  /** round N: the ear on the medallion while a by-ear call's lamp is still dark (optional: the tools' stub UI has none) */
+  earCue?(on: boolean): void;
   cueTick(frac: number, secs: number, hurry: number | null): void;
   event(title: string, sub: string, kind: 'good' | 'bad' | 'chaos' | 'info'): void;
   banner(text: string, kind?: 'good' | 'bad' | 'chaos' | 'info'): void;
@@ -2300,7 +2302,7 @@ export class Game {
   private sayCall(p: { f: string; segs: [number, number][]; text: string }, gain: number, ear = false) {
     const n = this.cueN; void this.audio.play('audio/lines/' + p.f + '.mp3', 'voice', { gain, segs: p.segs }).then(pl => {
       const lag = pl ? Math.max(0, (pl.at ?? this.audio.now) - this.audio.now) : 0;
-      if (ear && this.earCue === n) { if (!pl) this.earShow(); else { this.earSaidT = this.gt + Math.max(lag, (pl.first ?? 0) - this.audio.now); this.earCalls++; } }
+      if (ear && this.earCue === n) { if (!pl) this.earShow(); else { this.earSaidT = this.gt + Math.max(lag, (pl.first ?? 0) - this.audio.now); this.earCalls++; this.ui.earCue?.(true); } }
       if (!pl) return; const al = (ALIGN as any)[p.f]; const w = al?.w as number[][] | undefined; const t0 = al?.t0 || 0, said = p.text.split(/\s+/).filter(Boolean);
       const words: number[] = [], ends: number[] = []; let cum = 0;
       for (const [off, len] of p.segs) { if (w) for (const x of w) { const fs = t0 + x[0]; if (fs >= off - 0.001 && fs < off + len - 0.02) { words.push(cum + fs - off); ends.push(Math.min(cum + len, cum + t0 + x[1] - off)); } } cum += len + 0.06; }

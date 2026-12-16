@@ -334,7 +334,7 @@ function showTitle() {
     let rt = document.getElementById('tRoutes');
     if (!rt) { rt = document.createElement('div'); rt.id = 'tRoutes'; row.after(rt); }
     // round 13: a first visit (no show played, no ending found) sees one rule on the title, the pitch; the two routes and the ending ladder come after the first show
-    rt.style.display = firstVisit() ? 'none' : '';
+    rt.style.display = firstVisit() && !nightMode ? 'none' : '';
     // round N: on the second night the routes give way to its one rule: play by ear
     rt.innerHTML = nightMode ? '<span class="rl">SECOND NIGHT \u00b7 PLAY BY EAR</span><span class="ear">The director calls each sound out loud; its lamp lights ' + EAR_REVEAL + ' s later. Hit it first: <b>BY EAR +' + EAR_PAY.toLocaleString('en-US') + '</b></span>' : '<span class="rl">TWO WAYS TO WIN</span><span class="rc"><b>CLEAN</b>most gold cues on the mark</span><span class="rw"><b>WILD</b>shoot the red temptations straight, still answer every cue</span>';
   }
