@@ -185,13 +185,28 @@ export class UI implements UIHooks {
     lamp?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: 420, iterations: kind === 'direct' ? 3 : 1 });
   }
   private callKey = '-';
+  /** round N: an ear (the call is said, its lamp still dark: no sound is named), with the voice's waves coming in from the left */
+  private static ear(g: CanvasRenderingContext2D, r: number, S: number) {
+    g.save(); g.strokeStyle = '#3a1d0e'; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = S * 0.055; const x = r + S * 0.06, y = r;
+    g.beginPath(); g.moveTo(x - S * 0.13, y - S * 0.06); g.bezierCurveTo(x - S * 0.14, y - S * 0.3, x + S * 0.2, y - S * 0.3, x + S * 0.17, y - S * 0.04);
+    g.bezierCurveTo(x + S * 0.15, y + S * 0.1, x + S * 0.02, y + S * 0.08, x + S * 0.02, y + S * 0.2); g.bezierCurveTo(x + S * 0.02, y + S * 0.3, x - S * 0.1, y + S * 0.3, x - S * 0.1, y + S * 0.2); g.stroke();
+    g.lineWidth = S * 0.04; g.beginPath(); g.moveTo(x - S * 0.04, y - S * 0.03); g.bezierCurveTo(x - S * 0.05, y - S * 0.16, x + S * 0.1, y - S * 0.16, x + S * 0.08, y - S * 0.03); g.bezierCurveTo(x + S * 0.07, y + S * 0.03, x + S * 0.01, y + S * 0.02, x, y + S * 0.08); g.stroke();
+    for (const k of [0, 1]) { g.lineWidth = S * 0.035; g.beginPath(); g.arc(x - S * 0.06, y, S * (0.2 + k * 0.08), Math.PI * 0.82, Math.PI * 1.18); g.stroke(); }
+    g.restore();
+  }
+  /** round N: a Second Night call the director has said while its lamp is still dark: the medallion shows the ear and the card says LISTEN, no sound named */
+  earCue(on: boolean) {
+    if (!this.enabled) return; this.qCall(on ? 'ear' : '', on); if (!on) return;
+    const el = $('#cue'); el.className = 'cue live ear'; this.cueIcon(''); $('#cueProp').textContent = 'LISTEN'; $('#cueSub').textContent = '\u2014 BY EAR';
+    $('#cueLabel').textContent = "The director's call is the cue"; $('#cueHint').textContent = 'Hit it before its lamp lights: BY EAR'; $('#cueSecs').textContent = '';
+  }
   private qCall(prop: string, live: boolean) {
     const cv = document.getElementById('qcall') as HTMLCanvasElement | null; if (!cv) return; const key = prop + (live ? '+' : '');
     if (key === this.callKey) return; this.callKey = key; const g = cv.getContext('2d')!; const S = cv.width, r = S / 2;
     g.clearRect(0, 0, S, S);
     const rg = g.createRadialGradient(r * 0.8, r * 0.7, r * 0.1, r, r, r); if (prop && prop !== 'all') { rg.addColorStop(0, '#fffaf0'); rg.addColorStop(0.7, '#f6ead0'); rg.addColorStop(1, '#c99a4a'); } else { rg.addColorStop(0, '#3a2a18'); rg.addColorStop(1, '#140c06'); }
     g.fillStyle = rg; g.beginPath(); g.arc(r, r, r - 6, 0, Math.PI * 2); g.fill(); g.lineWidth = 6; g.strokeStyle = live ? '#ffd45e' : '#6a5232'; g.stroke();
-    if (prop && prop !== 'all') drawIcon(g, prop, r, r, S * 0.62, '#3a1d0e');
+    if (prop === 'ear') UI.ear(g, r, S); else if (prop && prop !== 'all') drawIcon(g, prop, r, r, S * 0.62, '#3a1d0e');
     cv.classList.toggle('live', live && !!prop && prop !== 'all');
   }
   enabled = true;
@@ -410,10 +425,10 @@ ${(() => { const own = (r.own || []).filter((x, i, a) => a.indexOf(x) === i);
   if (r.first) { const all = [...(r.reh || []).map(x => x + ' (REHEARSAL)'), ...own.map(lk)]; return '<div class="own">' + (all.length ? 'YOU PUT ON THE AIR: <b>' + esc(all.join(' \u00b7 ')) + '</b>' : 'YOUR FIRST NIGHT ON THE AIR: <b>' + fmt(r.listeners) + ' LISTENERS</b>') + ho + '</div>'; }
   return own.length ? '<div class="own">YOUR SHOT: <b>' + esc(own.map(lk).join(' \u00b7 ')) + '</b>' + ho + '</div>' : ''; })()}
 ${(() => { // round K (u22: "a flailing bot got A GOOD SHOW, two stories and ending 5 without aiming once: show the skill ladder"): the sound man's grade, which only aim climbs
-  const on = r.clean - (r.both || 0), aim = r.cleanReds || 0; const G = [['STAND-IN', ''], ['ON CUE', '4 cues on the mark'], ['SHARPSHOOTER', 'a red on the air from your own caught-and-aimed shot'], ['STAR SOUND MAN', '7 cues on the mark and 2 aimed reds']];
-  const lv = aim >= 2 && on >= 7 ? 4 : aim >= 1 ? 3 : on >= 4 ? 2 : 1; const nx = G[lv];
+  const on = r.clean - (r.both || 0), aim = r.cleanReds || 0; const G = [['STAND-IN', ''], ['ON CUE', '4 cues on the mark'], ['SHARPSHOOTER', 'a red on the air from your own caught-and-aimed shot, and 2 cues on the mark'], ['STAR SOUND MAN', '7 cues on the mark and 2 aimed reds']];
+  const lv = aim >= 2 && on >= 7 ? 4 : aim >= 1 && on >= 2 ? 3 : on >= 4 ? 2 : 1; const nx = G[lv];   // (round N, u26 j1: a random flailer's one lucky clean red made SHARPSHOOTER: it needs 2 cues on the mark as well; 4 cut the lamp follower's 15 of 32 to 0, 2 keeps 8)
   return '<div class="grade">YOUR GRADE <span class="st">' + '\u2605'.repeat(lv) + '\u2606'.repeat(4 - lv) + '</span> <b>' + G[lv - 1][0] + '</b>' + (nx ? ' \u00b7 NEXT: <b>' + nx[0] + '</b>, ' + esc(nx[1]) : ' \u00b7 THE TOP GRADE') + '</div>'; })()}
-${r.night2 ? '<div class="own">SECOND NIGHT: <b>' + (r.tier === 'great' || r.tier === 'wild' ? 'WON' : 'NOT WON YET') + '</b> \u00b7 ' + (r.tier === 'great' || r.tier === 'wild' ? 'an ending on the wet table' : 'an ending on the wet table wins it') + '</div>' : ''}
+${r.night2 ? '<div class="own">SECOND NIGHT: <b>' + (r.tier === 'great' || r.tier === 'wild' ? 'WON' : 'NOT WON YET') + '</b> \u00b7 ' + (r.tier === 'great' || r.tier === 'wild' ? 'an ending on the wet table' : 'an ending on the wet table wins it') + (r.byEar && r.byEar[1] ? ' \u00b7 BY EAR <b>' + r.byEar[0] + '</b> of ' + r.byEar[1] + ' calls' : '') + '</div>' : ''}
 <div class="cols">
   <div class="big"><div class="k">LISTENERS</div><div class="v">${fmt(r.listeners)}</div><div class="k2">tuned in at sign-off</div></div>
   <div class="facts">

@@ -26,7 +26,7 @@ const p1 = await page.evaluate(() => document.querySelector('#paperCard .own')?.
 ok('first paper: the cow comes back', st === 'paper' && /NEXT SHOW: THE COW COMES BACK/.test(p1), p1);
 await page.screenshot({ path: 'test-out/held/paper1.png' });
 // 2) SPACE on the paper: the other episode, the cow on the table from ON THE AIR
-await sleep(1000); await page.keyboard.press('Space'); await sleep(800); await page.evaluate(() => { window.__b36.game.bot = true; });
+await sleep(2600); await page.keyboard.press('Space'); await sleep(800); await page.evaluate(() => { window.__b36.game.bot = true; });   // (round N: Space on the paper from 2.5 s)
 await page.waitForFunction(() => window.__b36.state === 'play' && window.__b36.game.live, null, { timeout: 30000 }).catch(() => {}); await sleep(400);
 const a2 = await atAir(); ok('second show: the cow came back', a2.show !== 'ep1' && a2.held.join() === 'cow' && a2.why === 'back' && a2.cow && a2.heldCow && a2.flags.length === 0 && /THE COW CAME BACK/.test(a2.bn), a2);
 await sleep(1500); await page.screenshot({ path: 'test-out/held/show2-air.png' });

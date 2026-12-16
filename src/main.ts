@@ -3,7 +3,7 @@ import './style.css';
 import { loadFonts } from './render/fonts.ts';
 import { buildTable } from './sim/table.ts';
 import { TableView, type Tier, type ViewState } from './render/scene.ts';
-import { Game, showAssets, selectShow, loadEndings, endingsOf, loadSaved, SKILL_BANDS, type Episode, type Result, type SavedShow } from './game/game.ts';
+import { Game, showAssets, selectShow, loadEndings, endingsOf, loadSaved, SKILL_BANDS, EAR_REVEAL, EAR_PAY, type Episode, type Result, type SavedShow } from './game/game.ts';
 import { AudioEngine } from './game/audio.ts';
 import { EP1_PROPS, EP2_PROPS, type PropInfo } from './game/props.ts';
 import EP1 from './data/episode1.json';
@@ -169,7 +169,7 @@ ui.callFlash = (prop: string) => {
   an.onfinish = () => { if (cflash?.anim === an) el.style.display = 'none'; };
 };
 // the paper ignores every input for its first 2 s, so a player still holding or plunging does not throw it away
-let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000;
+let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000; let lastSpaceKey = -1e9;
 // round C (u14: mouse-button flipper clicks dismissed the paper, then Space on the title started a show nobody chose): clicks on the paper do nothing
 // for its first 5 s, and a click off its buttons goes to the title only after a key or a button press on the paper
 let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5000;
@@ -248,12 +248,16 @@ let userMuted = false;
 const LEFT = new Set(['KeyZ', 'ShiftLeft', 'ArrowLeft']); const RIGHT = new Set(['Slash', 'ShiftRight', 'ArrowRight', 'NumpadDivide']);
 addEventListener('keydown', e => {
   const c = e.code; const wasDown = keysDown.has(c); keysDown.add(c);
+  // round N (u26 j2: a player still pressing Space at the sign-off skipped the paper): on the paper Space starts the next show only 2.5 s in, and not
+  // while Space is still being pressed as in play (a press within 1.2 s of the one before); Enter after 2 s as before
+  const prevSpace = lastSpaceKey; if (c === 'Space' && e.isTrusted && !e.repeat) lastSpaceKey = performance.now();
   if (LEFT.has(c) || RIGHT.has(c) || c === 'Space' || c === 'ArrowUp' || c === 'ArrowDown') e.preventDefault();
   if (e.repeat) return;
   if (c === 'Escape' && closeOverlays()) return;
   if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(undefined, nightMode); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); else if (c === 'KeyN' && n2Open()) { nightMode = !nightMode; showTitle(); } return; }
   if (state === 'paper') { if (c === 'Enter' || c === 'NumpadEnter') e.preventDefault();   /* (round H: never a focused button's own click as well) */
     if (wasDown || paperHeld.has(c)) return; if (paperLive()) paperArmed = true; if (!paperLive()) return;
+    if (c === 'Space' && (performance.now() - paperAt < 2500 || performance.now() - prevSpace < 1200)) return;
     // round H: with CREDITS open over the paper, Space and Enter close it (as Esc does): never a new show behind a panel that does not say so
     if ((c === 'Enter' || c === 'NumpadEnter' || c === 'Space') && closeOverlays()) return;
     if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (paperSpace === 'other') playOther(); else startShow(undefined, lastNight); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(undefined, lastNight); else if (c === 'KeyN' && document.getElementById('pNight')) startShow(undefined, true); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
@@ -317,13 +321,13 @@ function showTitle() {
     let cut = document.getElementById('tCut') as HTMLButtonElement | null;
     if (!cut) { cut = document.createElement('button'); cut.id = 'tCut'; row.append(' ', cut); cut.addEventListener('click', () => { everyLine = !everyLine; try { localStorage.setItem('bumper36.cut', everyLine ? 'every' : 'director'); } catch { /* private mode */ } showTitle(); }); }
     if (nightMode && !n2Open()) nightMode = false;
-    cut.textContent = everyLine ? 'EVERY LINE \u00b7 9 MIN' : nightMode ? 'SECOND NIGHT \u00b7 5 MIN \u00b7 NO HELP' : !epPlayed.has(showId) ? 'FIRST SHOW \u00b7 3 MIN' : 'DIRECTOR\u2019S CUT \u00b7 5 MIN';
+    cut.textContent = everyLine ? 'EVERY LINE \u00b7 9 MIN' : nightMode ? 'SECOND NIGHT \u00b7 5 MIN \u00b7 BY EAR' : !epPlayed.has(showId) ? 'FIRST SHOW \u00b7 3 MIN' : 'DIRECTOR\u2019S CUT \u00b7 5 MIN';
     // round I: the second night's lamp: open once this episode's first show reached the paper; N or a click picks it, its record beside it
     let nt = document.getElementById('tNight') as HTMLButtonElement | null; const anyFirst = lsJ<string[]>('bumper36.firsts', []).length > 0;
     if (!nt && (n2Open() || anyFirst)) { nt = document.createElement('button'); nt.id = 'tNight'; row.append(' ', nt); nt.addEventListener('click', () => { if (!n2Open()) return; nightMode = !nightMode; showTitle(); }); }
     if (nt) { const rec = n2Rec(); nt.classList.toggle('on', nightMode); nt.disabled = !n2Open();
       nt.textContent = !n2Open() ? '\u263e SECOND NIGHT (AFTER ' + s.no + '\u2019S FIRST SHOW)' : (nightMode ? '\u263e SECOND NIGHT ON (N)' : '\u263e SECOND NIGHT (N)') + (rec ? (rec.won ? ' \u00b7 WON' : '') + ' \u00b7 BEST ' + rec.best.toLocaleString('en-US') : '');
-      nt.title = 'The same episode on a wet, faster table: the storm stays all show and the director gives no help'; }   // round 22 (u12): an episode's first show plays the short cut
+      nt.title = 'The same episode on a wet, faster table: the storm stays all show, and the director\u2019s voice is the cue: each lamp lights 1.5 s after his call (BY EAR pays for a hit before it)'; }   // round 22 (u12): an episode's first show plays the short cut
     cut.title = 'Switch between the tight cut and every line of the 1936 script';
     const sv = loadSaved(); let rb = document.getElementById('tResume') as HTMLButtonElement | null;
     if (sv && SHOWS[sv.show]) {
@@ -334,8 +338,9 @@ function showTitle() {
     let rt = document.getElementById('tRoutes');
     if (!rt) { rt = document.createElement('div'); rt.id = 'tRoutes'; row.after(rt); }
     // round 13: a first visit (no show played, no ending found) sees one rule on the title, the pitch; the two routes and the ending ladder come after the first show
-    rt.style.display = firstVisit() ? 'none' : '';
-    rt.innerHTML = '<span class="rl">TWO WAYS TO WIN</span><span class="rc"><b>CLEAN</b>most gold cues on the mark</span><span class="rw"><b>WILD</b>shoot the red temptations straight, still answer every cue</span>';
+    rt.style.display = firstVisit() && !nightMode ? 'none' : '';
+    // round N: on the second night the routes give way to its one rule: play by ear
+    rt.innerHTML = nightMode ? '<span class="rl">SECOND NIGHT \u00b7 PLAY BY EAR</span><span class="ear">The director calls each sound out loud; its lamp lights ' + EAR_REVEAL + ' s later. Hit it first: <b>BY EAR +' + EAR_PAY.toLocaleString('en-US') + '</b></span>' : '<span class="rl">TWO WAYS TO WIN</span><span class="rc"><b>CLEAN</b>most gold cues on the mark</span><span class="rw"><b>WILD</b>shoot the red temptations straight, still answer every cue</span>';
   }
   const found = loadEndings().filter(k => ENDING_ORDER.includes(k));
   const n = document.getElementById('tEndN'); if (n) n.textContent = found.length + '/' + ENDING_ORDER.length;
@@ -442,6 +447,10 @@ const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
 const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_MID = 24, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0, prSteps = 0, probeDps = -1;
 /** software GL's pixel ratio: the probe's (softMin) until the title's probe decides, then the sharp one (prSteps 1), the old one (3) or the low one (2) */
 let titlePrOn = false; const NOTITLEPR = q.has('notitlepr');
+/** round N (spike probe 1920: Space's worst frame was the held title's ratio going back to play's, gl.setSize 259 ms for a 1920 canvas): the sharp held
+ *  title only where its canvas is small (1366x768 class: a 100 ms switch at most); a wider window holds the title at play's ratio, one canvas size from
+ *  the title into play (?titlepr = the sharp title at any size, round K2) */
+const titlePrFits = () => q.has('titlepr') || innerWidth * innerHeight <= 1600 * 900;
 /** round M (spike probe: Space's worst frame was the held title's pixel ratio going back to play's, a canvas resize, 188 ms at 1366): test knobs for the A/B:
  *  ?prearly = the switch in startShow, before the title's DOM goes; ?prlate=MS = the title's ratio kept MS ms into play */
 const PR_EARLY = q.has('prearly'), PR_LATE = Number(q.get('prlate')) || 0; let playT0 = -1e9;
@@ -785,7 +794,7 @@ function frame(now: number) {
   if (TEST && hold !== view.titleHold) ((window as any).__marks ||= []).push([Math.round(performance.now()), hold ? 'hold' : 'unhold']);
   // round K (u22, both judges: "the table crisp at least on the title"): a machine that passed the probe draws the held title at the window's own
   // resolution (1366's number of pixels at most); the held title is a picture every 2 s, so the cost is those pictures; ?notitlepr: the old way
-  { const hp = soft && (hold || (titlePrOn && PR_LATE > 0 && state === 'play' && now - playT0 < PR_LATE)) && prSteps === 1 && !noAdapt && !lite && !NOTITLEPR; if (hp !== titlePrOn) { titlePrOn = hp; pr = hp ? titlePr() : softPr(); view.setPixelRatio(pr, true); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'titlepr', +pr.toFixed(3)]); } }
+  { const hp = soft && (hold || (titlePrOn && PR_LATE > 0 && state === 'play' && now - playT0 < PR_LATE)) && prSteps === 1 && !noAdapt && !lite && !NOTITLEPR && titlePrFits(); if (hp !== titlePrOn) { titlePrOn = hp; pr = hp ? titlePr() : softPr(); view.setPixelRatio(pr, true); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'titlepr', +pr.toFixed(3)]); } }
   view.titleHold = hold; view.titleLamps(hold);
   const held = hold && now > holdBurst && now - holdPic < HOLD_TICK * 1000; if (hold && !held) holdPic = now;
   view.setRenderEvery(held ? 1e9 : ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)

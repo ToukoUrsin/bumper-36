@@ -220,13 +220,18 @@ function paintMouth(k: string, w: number, h: number, dpr: number) {
 }
 function twin(m: HTMLCanvasElement): [HTMLCanvasElement, HTMLCanvasElement] { const c = document.createElement('canvas'); c.width = m.width; c.height = m.height; c.style.width = m.style.width; c.style.height = m.style.height; return [c, m]; }
 /** the play layout's figure height over the title's (measured at 1366 and 1920 soft GL, round 19) */
-const CAST_PLAY_K = 1.3;
+/** round N (tools/cast-size.mjs: play's cast over the title's was 1.75-1.93x at 1600x900 to 2560x1440, so Space repainted the whole cast in 14-23 steps,
+ *  the 1920 Space window's long frames): the title paints its cast at 1.8x its shown size, play's size within the 0.85-1.18 band, and Space keeps it
+ *  (1366-class windows show no cast on the title and paint it in play as before) */
+const CAST_PLAY_K = 1.8;
 /** round K: ?castsync paints a new cast size in one go (the old way, for the A/B) */
 const CAST_SYNC = new URLSearchParams(location.search).has('castsync');
+/** round N: ?notalk hides the booth's talkback meter (the A/B of its cost) */
+const NOTALK = new URLSearchParams(location.search).has('notalk'); if (NOTALK) document.documentElement.classList.add('notalk');
 /** round M: a figure in five steps (body, the arms, the head and gesture, then the light) so no step passes ~40 ms on software GL; ?castcoarse = round K's two */
 const CAST_COARSE = new URLSearchParams(location.search).has('castcoarse'), CAST_BUDGET = 18;
 export class Cast {
-  private root: HTMLElement; private L: HTMLElement; private R: HTMLElement; private booth: HTMLElement; private sign: HTMLElement; private signSz = 0; private signSet = 0;
+  private root: HTMLElement; private L: HTMLElement; private R: HTMLElement; private booth: HTMLElement; private talk: HTMLElement; private bars: HTMLElement[] = []; private barTf: string[] = []; private talkQ = -1; private sign: HTMLElement; private signSz = 0; private signSet = 0;
   private dio: Diorama;
   /** round K: the x where the left backdrop ends and the right one starts, and their top (window px), while both stand beside the table (else null) */
   cover: [number, number, number] | null = null;
@@ -235,6 +240,7 @@ export class Cast {
     const r = this.root = document.createElement('div'); r.id = 'cast'; r.setAttribute('aria-hidden', 'true');
     this.L = document.createElement('div'); this.L.className = 'cg L'; this.R = document.createElement('div'); this.R.className = 'cg R';
     this.booth = document.createElement('div'); this.booth.className = 'booth'; this.R.append(this.booth);
+    this.talk = document.createElement('div'); this.talk.className = 'talk'; for (let i = 0; i < 7; i++) { const b = document.createElement('i'); this.bars.push(b); this.barTf.push(''); this.talk.append(b); }
     this.sign = document.createElement('div'); this.sign.className = 'sign'; this.sign.innerHTML = '<b>APPLAUSE</b>';
     r.append(this.sign, this.L, this.R); this.dio = new Diorama(r, this.sign); parent.append(r);
   }
@@ -302,7 +308,7 @@ export class Cast {
     // round 19: depth for the drift with the camera (further back moves more with the room)
     for (const f of figs) f.k = f.parent === this.booth ? 0 : Math.max(0, Math.min(0.5, (1.16 - f.s) * 1.2));
     // the swap: one frame, nothing painted in it
-    this.H = H; this.dpr = d; this.L.replaceChildren(...Array.from(sL.childNodes)); this.booth.replaceChildren(...Array.from(sB.childNodes));
+    this.H = H; this.dpr = d; this.L.replaceChildren(...Array.from(sL.childNodes)); this.booth.replaceChildren(...Array.from(sB.childNodes), this.talk);
     this.booth.style.width = (bw * H).toFixed(1) + 'px'; this.booth.style.height = (bh * H).toFixed(1) + 'px';
     this.R.replaceChildren(...Array.from(sR.childNodes).map(n => n === ph ? this.booth : n)); this.figs = figs; this.bk = bkP; this.bkLit = false;
     this.driftY = 0; this.driftBase = NaN;
@@ -440,6 +446,7 @@ export class Cast {
     // the speaker's mouth takes each word's syllables in turn (the words' start times from the voice's alignment)
     if (who !== this.lastWho) { const f = who ? this.figs.find(x => x.id === who) : null; if (f) { this.turnWave(f, now); } if (this.lastWho) this.spokeT[this.lastWho] = now; this.lastWho = who; }
     const vz = who ? Cast.viseme(ln) : '';
+    this.talkback(who === 'director' ? vz : '', now);
     for (const f of this.figs) { const o = f.id === who ? vz : react && now - this.reactT > 0.08 ? 'A' : ''; if (o !== f.v) { f.v = o; Cast.mouth(f); } }
     const clap = (res && res.kind === 'hit' && res.age < 2.4) || (ev && ev.kind === 'good' && ev.age < 2.4);
     const key = who + (st ? '!' : '') + (react ? '*' : '') + (clap ? '+' : '');
@@ -448,6 +455,16 @@ export class Cast {
     for (const f of this.figs) { const l = f.id === who; f.el.classList.toggle('lit', l); if (l !== f.lit) { f.lit = l; tone(f.cv, l); reflat(f); } }
     const bl = who === 'director'; this.booth.classList.toggle('lit', bl); if (this.bk && bl !== this.bkLit) { this.bkLit = bl; tone([this.bk], bl, 0.3); }
     this.sign.classList.toggle('on', !!clap || react);   // (round 23: the APPLAUSE sign lights for a story moment too)
+  }
+  /** round N (u25: the voices must be seen driving the table): the booth's talkback meter, seven bars that open with each of the director's syllables
+   *  (the same word times his mouth takes) and fall shut between words; written at 15 Hz and only when a bar changes */
+  private talkback(vz: string, now: number) {
+    if (NOTALK) return;
+    const lv = vz === 'A' ? 1 : vz === 'O' ? 0.85 : vz === 'E' ? 0.7 : vz === 'M' ? 0.3 : 0; const q = Math.floor(now * 15);
+    if (q === this.talkQ && lv > 0) return; this.talkQ = q; this.talk.classList.toggle('on', lv > 0);
+    const SH = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45];
+    for (let i = 0; i < 7; i++) { const j = Math.sin(q * 12.9898 + i * 78.233) * 43758.5453, r = j - Math.floor(j);
+      const s = lv > 0 ? Math.max(0.1, lv * SH[i] * (0.55 + 0.45 * r)) : 0.08, tf = 'scaleY(' + s.toFixed(2) + ')'; if (tf !== this.barTf[i]) { this.barTf[i] = tf; this.bars[i].style.transform = tf; } }
   }
   /** the mouth's shape: '' shut (the painted lips show), M lips pressed, A wide open, O round, E wide with the teeth showing */
   private static mouth(f: Fig) {
