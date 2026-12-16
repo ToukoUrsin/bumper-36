@@ -700,7 +700,7 @@ function placeHold() {
   let top = a.y, fs2 = fs, sub2 = reh, tf = '';
   if (reh) { const T = view.table; let tipY = 0; for (const f of T.flippers) { tipY = Math.max(tipY, view.screenOf(f.px, f.py, 0.02).y, view.screenOf(f.px + f.len * Math.cos(f.rest), f.py + f.len * Math.sin(f.rest), 0.02).y); }
     const fl = T.flippers.find(f => (f.px > 0) === !!L.side) || T.flippers[0], cx = view.screenOf(fl.px + fl.len * Math.cos(fl.rest) * 0.5, fl.py, 0.02).x;
-    const rpx = Math.abs(view.screenOf(T.ballR, 0.15, 0.02).x - view.screenOf(0, 0.15, 0.02).x); top = tipY + rpx + 8; const room = innerHeight - 6 - top;   // (hold-card: the card is 2.75 em tall with its sub line, 1.9 em without)
+    const rpx = Math.abs(view.screenOf(T.ballR, 0.15, 0.02).x - view.screenOf(0, 0.15, 0.02).x); top = tipY + rpx + 8; if (apLineR && apLineR.y < top + 40 && apLineR.y + apLineR.h > top - 4) top = apLineR.y + apLineR.h + 4; const room = innerHeight - 6 - top;   /* (portrait: the caption row under the flippers keeps its place; the card goes under it) */   // (hold-card: the card is 2.75 em tall with its sub line, 1.9 em without)
     fs2 = Math.min(fs, (room - 4) / 2.75); if (fs2 < 20) { sub2 = false; fs2 = Math.min(fs, (room - 4) / 1.9); }
     if (fs2 >= 15) { a.x = cx; tf = 'translate(-50%, 0)'; } else { top = a.y; fs2 = Math.min(fs, 26); sub2 = false; } }
   holdEl.innerHTML = '<b>' + word + '</b><kbd>' + key + '</kbd>' + (sub2 ? '<i>' + sub + '</i>' : ''); holdEl.className = L.phase + (small ? ' small' : '');
