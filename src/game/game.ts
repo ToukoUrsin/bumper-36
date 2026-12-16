@@ -299,6 +299,7 @@ export const SB_CAP = 3;
 /** 2 = must be seen (the story, stand-by balls, tilt, the dare and twist calls, the on-air switch, teaching hints, the gold run), 0 = a score notice, 1 = the rest (saves, jackpots, extra ball, combos: the ball and the counter show them too) */
 export function bnPri(text: string, kind: string): number {
   if (kind === 'chaos' || kind === 'bad') return 2;
+  if (/^\u2212[\d,]+ LISTENERS/.test(text)) return 2;   // (round N, u26 j1: a drop at the sign-off showed no cause: the loss banner always shows)
   if (/^(EXTRA BALL$|MULTIBALL IS LIT|FREE BALL|SHOOT AGAIN|ONE MORE BALL|LAST BALL|ON THE AIR|BACK ON THE AIR|OFF THE AIR|THE CLOSING LINE|DARE MADE|DIRECTOR'S DARE|TWIST|STILL ON CUE|GOLD RUN|CRADLE|HOLD |REHEARSAL)/.test(text) || / RATTLES /.test(text)) return 2;
   if (/^(QUICK DRAW|BACK TO BACK|ROUND TRIP|BY EAR) /.test(text)) return 1;
   if (/^(BALL \d|BALL SEARCH|FOOTSTEPS|SPONSOR'S MINUTE|ON AIR BONUS|HURRY-UP|GALLOP|DARE: |SKILL SHOT|THE (COWBELL|HOOVES|THUNDER) STAY LIT|THE COWBELL STAYS LIT)/.test(text) || / \+[\d,]+$/.test(text) || / \u00b7 \d+ OF \d+$/.test(text)) return 0;
@@ -308,12 +309,14 @@ export function bnPri(text: string, kind: string): number {
 export const bnKey = (text: string) => text.replace(/[\s\u00b7+]*[\d,/]+.*$/, '').replace(/ \u00b7 .*$/, '');
 /** round 16: voice-led cues: the director's own recorded words that name a cue (the rehearsal lines of either episode), said as that cue lights */
 type CallDef = { f: string; text: string; parts: [RegExp, number][] };
+/** round N (u26 j2: "How the horses-", calls cut on their last word): a call's cut runs CALL_TAIL s past the aligned end of its last word (was 0.12) */
+const CALL_TAIL = 0.24;
 const RL1: CallDef = { f: 'RL1', text: 'Thirty seconds to air. Let me hear the phone bell.', parts: [[/^Let$/, 6]] };
 /** round 17: every call the director recorded (RL2/RL3/KRL2/KRL3 are his rehearsal takes from round 2, no longer in the script); a call may splice words of one take ("Give me" + "the door.") */
 const CALL_WORDS: Record<string, CallDef> = {
   phone: RL1, bell: RL1,
   knock: { f: 'KRL1', text: 'Thirty seconds to air. Give me a knock on the door.', parts: [[/^Give$/, 7]] },
-  door_open: { f: 'KRL1', text: 'Thirty seconds to air. Give me a knock on the door.', parts: [[/^Give$/, 2], [/^the$/, 2]] },
+  // (round N, u26 j2's Scribe transcript: the spliced "Give me" + "the door." was heard as "Give me at the door": the door gets his "Stand by." instead)
   door_slam: { f: 'RL2', text: 'Now the door slam.', parts: [[/^Now$/, 4]] },
   car_door: { f: 'KRL3', text: 'And a car door.', parts: [[/^And$/, 4]] },
   horn: { f: 'RL3', text: 'And the auto horn.', parts: [[/^And$/, 4]] },
@@ -324,7 +327,7 @@ export function callWords(prop: string, label = ''): { f: string; segs: [number,
   const c = CALL_WORDS[callKey(prop, label)]; if (!c) return null; const al = (ALIGN as any)[c.f]; const w = al?.w as number[][] | undefined; const words = c.text.split(/\s+/);
   if (!w || w.length !== words.length) return null;
   const segs: [number, number][] = [], said: string[] = [];
-  for (const [re, n] of c.parts) { const i = words.findIndex(x => re.test(x)); if (i < 0 || !w[i + n - 1]) return null; segs.push([Math.max(0, (al.t0 || 0) + w[i][0] - 0.03), w[i + n - 1][1] - w[i][0] + 0.12]); said.push(...words.slice(i, i + n)); }
+  for (const [re, n] of c.parts) { const i = words.findIndex(x => re.test(x)); if (i < 0 || !w[i + n - 1]) return null; segs.push([Math.max(0, (al.t0 || 0) + w[i][0] - 0.03), w[i + n - 1][1] - w[i][0] + CALL_TAIL]); said.push(...words.slice(i, i + n)); }
   const text = said.join(' ').replace(/[,:]$/, ''); return { f: c.f, segs, text: /[.!?]$/.test(text) ? text : text + '.' };
 }
 /** resume after a reload: the show is saved after every cue (step to resume at, score, story, balls) */
@@ -667,7 +670,7 @@ export class Game {
     const g = this.gt - this.startGt, rate = this.wallOn && g > 20 ? Math.max(1, Math.min(1.6, this.wallT / g)) : 1;
     if (this.showClock() < this.showSecs() - this.closeSecs() * rate) return;
     this.timeCut = true; this.timeCutAt = this.showClock(); this.signOffStep = this.stepId; this.skipLines = 0;
-    if (this.voiceP) this.audio.fadeOut(this.voiceP as any, 0.4); this.cutLine?.();
+    this.fadeVoiceAtWord(0.4); this.cutLine?.();
     if (this.active) this.endCue('abort');
     this.ev("THAT'S OUR TIME", 'Three minutes on the station clock: straight to the closing line', 'info');
   }
@@ -1081,9 +1084,13 @@ export class Game {
     if (c && !c.done && !c.st.pre && this.live && !this.closing && (this.callFor !== c.st || this.recall) && !this.dareGoal() && (c.t < Math.min(8, c.T * 0.6) || this.recall) && this.ballInPlay() && this.playT > 0.6 && !this.audio.speaking && this.gt >= this.musicT) {
       this.recall = false;
       // (round N: a by-ear call is the cue itself, so the repeat limit never holds it back; every call moves the director's mouth and the booth's talkback meter, sayCall)
-      this.callFor = c.st; const ear = this.earHidden(), p0 = callWords(c.st.prop || '', c.st.label), p = p0 && (ear || this.dirOk(p0.text)) ? p0 : null; if (p) { this.cueCalls++; this.quietT = 0; this.lastCallT = this.gt; this.sayCall(p, 0.85, ear); this.ui.line('DIRECTOR', p.text, '', 'director'); }
+      // (round N, u26 j2: "Let me hear the phone bell. Let me hear the phone bell.": the rehearsal's script line says the call and then the call said it again:
+      // a call the director's own line just said (within 6 s of its end) is not said twice)
+      const norm = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(), LN = this.lineNow;
+      this.callFor = c.st; const ear = this.earHidden(), p0 = callWords(c.st.prop || '', c.st.label); const dup = !!p0 && !!LN && LN.who === 'DIRECTOR' && !LN.ends && norm(LN.text).includes(norm(p0.text)) && this.gt - (LN.t0 + LN.len) < 6;
+      const p = p0 && !dup && (ear || this.dirOk(p0.text)) ? p0 : null; if (dup) { this.lastCallT = this.gt; this.dupCalls++; if (ear) this.earShow(); } else if (p) { this.cueCalls++; this.quietT = 0; this.lastCallT = this.gt; this.sayCall(p, 0.85, ear); this.ui.line('DIRECTOR', p.text, '', 'director'); }
       // round 18 (u9 judge 2: the director voices every call): a sound he never recorded by name gets his talkback "Stand by." (his own rehearsal words)
-      else if (!p0 && this.dirOk('Stand by.') && this.standByCall()) { this.callsVoiced++; this.quietT = 0; this.lastCallT = this.gt; this.ui.line('DIRECTOR', 'Stand by.', '', 'director'); }
+      else if (!p0 && !dup && this.dirOk('Stand by.') && this.standByCall()) { this.callsVoiced++; this.quietT = 0; this.lastCallT = this.gt; this.ui.line('DIRECTOR', 'Stand by.', '', 'director'); }
     }
     // never stall the broadcast: on the air, FILL_SECS of silence (no voice, no music bridge) and the director whispers over the talkback
     if (this.live && !this.closing && !this.over && !this.wizard && !this.endedEarly) {
@@ -2164,7 +2171,7 @@ export class Game {
     // a line that has not downloaded within 0.7 s is not waited for: its caption plays alone, timed like the recording; a mute line is a caption only
     // a whole line plays from its speech start (t0), the origin of its word times, so the highlighted word is the one being said
     const al = (ALIGN as any)[cap]; const from = !tr && al?.w ? al.t0 || 0 : 0;
-    const p = o.mute ? null : await this.audio.play('audio/lines/' + file + '.mp3', 'voice', { deadline: 0.7, segs: tr?.segs, offset: from, when: o.when }); this.voiceP = p;
+    const p = o.mute ? null : await this.audio.play('audio/lines/' + file + '.mp3', 'voice', { deadline: 0.7, segs: tr?.segs, offset: from, when: o.when }); this.voiceP = p; this.lineAt = p && !tr && al?.w ? { w: al.w, at: p.at ?? this.audio.now } : null;
     // round 23: a cover scheduled on the audio clock (Game.wrongBeat): its caption and word times start with its sound
     if (p && o.when != null && (p.at ?? 0) > this.audio.now + 0.005) await this.untilAudio(p.at!);
     if (kind === 'adlib' && this.coverHitAt >= 0) { if (p?.first != null) this.coverLog.push(p.first - this.coverHitAt); this.coverHitAt = -1; }
@@ -2231,7 +2238,7 @@ export class Game {
     const p = this.runCue(st, CUE_LEAD).then(async r => {
       // a hit pays and sounds at once, over the tail of the line; a wrong sound interrupts the line (the cast stops and covers, live)
       if (r.outcome === 'hit' && tok === this.runToken) { await this.resolveCue(st, r); return { r, done: true }; }
-      if (r.outcome === 'wrong' && tok === this.runToken) { if (this.voiceP) this.audio.fadeOut(this.voiceP as any, 0.12); this.cutLine?.(); await this.resolveCue(st, r); return { r, done: true }; }
+      if (r.outcome === 'wrong' && tok === this.runToken) { this.fadeVoiceAtWord(0.12); this.cutLine?.(); await this.resolveCue(st, r); return { r, done: true }; }
       return { r, done: false };
     });
     this.earlyCue = { id: st.id, tok, p };
@@ -2253,13 +2260,13 @@ export class Game {
       if (st.demo && !this.bot) { this.bn('HOLD A FLIPPER UP TO CATCH THE BALL', 'info'); this.ev('ONE AIMED SHOT', 'Hold a flipper up to catch the ball. The red ' + this.rehLabel().toLowerCase() + ' pulses: let go and flip it at the red.', 'info'); }   // round D
     });
   }
-  recall = false; callsVoiced = 0; quietT = 0; musicT = -1; whispers = 0; private whisperN = 0;
+  recall = false; callsVoiced = 0; dupCalls = 0; quietT = 0; musicT = -1; whispers = 0; private whisperN = 0;
   /** the director's talkback whispers, cut from his own recorded rehearsal lines: "Stand by.", "Quiet, everybody." and, while his cue is up, "Let me hear the phone bell." / "Give me a knock on the door." */
   private dirWords(re: RegExp, from: RegExp, n: number): { f: string; seg: [number, number]; text: string } | null {
     const s = this.ep.steps.find(x => x.pre && x.who === 'DIRECTOR' && re.test(x.text || '')); if (!s) return null;
     const f = s.file || s.id; const al = (ALIGN as any)[f]; const w = al?.w as number[][] | undefined; const words = (s.text || '').split(/\s+/); const i = words.findIndex(x => from.test(x));
     if (!w || w.length !== words.length || i < 0 || !w[i + n - 1]) return null;
-    return { f, seg: [Math.max(0, (al.t0 || 0) + w[i][0] - 0.03), w[i + n - 1][1] - w[i][0] + 0.12], text: words.slice(i, i + n).join(' ') };
+    return { f, seg: [Math.max(0, (al.t0 || 0) + w[i][0] - 0.03), w[i + n - 1][1] - w[i][0] + CALL_TAIL], text: words.slice(i, i + n).join(' ') };
   }
   /** round 20 (a judge heard "Stand by." every few seconds through a countdown): at most one whisper a cue, never within WHISPER_GAP s of the last one or of the cue's own call */
   /** round 24: the organ vamp (VAMP_AT) */
@@ -2283,7 +2290,8 @@ export class Game {
     if (this.gt - this.lastWhisperT < WHISPER_GAP || this.gt - this.lastCallT < WHISPER_GAP || (c && !c.done && this.whisperCue === this.cueN)) return;
     this.lastWhisperT = this.gt; if (c && !c.done) this.whisperCue = this.cueN;
     const ow = c && !c.done ? callWords(prop || '', this.dareGoal() ? this.objOfProp(this.dareProp)?.label || '' : c.st.label) : null; const own = ow ? { f: ow.f, seg: ow.segs[0], segs: ow.segs, text: ow.text } : null;
-    const pick = own && this.whisperN % 2 === 0 ? own : this.whisperN % 3 === 2 ? this.dirWords(/Quiet, everybody/i, /^Quiet,$/, 2) : this.dirWords(/Stand by/i, /^Stand$/, 2);
+    // (round N, u26 j2: doubled calls in a Scribe transcript: once his call for this cue was said, a whisper is "Stand by." or "Quiet, everybody.", never the call again)
+    const pick = own && this.whisperN % 2 === 0 && (!c || this.callFor !== c.st || this.earHidden()) ? own : this.whisperN % 3 === 2 ? this.dirWords(/Quiet, everybody/i, /^Quiet,$/, 2) : this.dirWords(/Stand by/i, /^Stand$/, 2);
     this.whisperN++; if (!pick || !this.dirOk(pick.text)) return;
     this.whispers++;
     this.sayCall({ f: pick.f, segs: (pick as { segs?: [number, number][] }).segs ?? [pick.seg], text: pick.text }, 0.8, pick === own && this.earHidden());
@@ -2519,7 +2527,18 @@ export class Game {
     this.status();
   }
   lastResult: { key: string; tier: string } | null = null; everyLine = false; airT0 = -1; airSecs = 0; cueLog: [string, number, string, string][] = []; signOffStep = ''; pace: Record<string, number> = {}; speedLog = [0, 0, 0, 0]; mbLit = false; cleanSinceMb = 0; newBall = true;
-  voiceP: { src: AudioBufferSourceNode; gain: GainNode } | null = null; cutLine: (() => void) | null = null; skipReh = false;
+  voiceP: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  /** round N (u26 j2's Scribe transcript: "All right, Gi-": a wrong sound or the station clock cut a cast line mid-word): the line playing, its word times
+   *  (ElevenLabs alignment, from its first sample); a cut lets the word being said finish (at most 0.5 s), then fades */
+  private lineAt: { w: number[][]; at: number } | null = null;
+  private fadeVoiceAtWord(fade: number) {
+    const vp = this.voiceP as unknown as { src: AudioBufferSourceNode; gain: GainNode } | null; if (!vp) return; const L = this.lineAt; let d = 0;
+    if (L) { const a = this.audio.now - L.at; for (const x of L.w) { if (a < x[0] - 0.02) break; if (a < x[1]) { d = Math.min(0.5, x[1] - a + 0.04); break; } } }
+    if (d <= 0.01) { this.audio.fadeOut(vp as any, fade); return; }
+    try { const t = this.audio.now + d; vp.gain.gain.cancelScheduledValues(t); vp.gain.gain.setTargetAtTime(0, t, Math.max(0.02, fade / 3)); vp.src.stop(t + fade + 0.1); this.wordCuts++; } catch { this.audio.fadeOut(vp as any, fade); }
+  }
+  wordCuts = 0;
+  cutLine: (() => void) | null = null; skipReh = false;
   /** S during the rehearsal: straight to the air (for players who know the table) */
   skipRehearsal() {
     if (!this.rehearsal || this.live || this.skipReh || this.over || !this.started || this.attractMode) return false;

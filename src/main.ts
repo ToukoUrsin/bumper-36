@@ -169,7 +169,7 @@ ui.callFlash = (prop: string) => {
   an.onfinish = () => { if (cflash?.anim === an) el.style.display = 'none'; };
 };
 // the paper ignores every input for its first 2 s, so a player still holding or plunging does not throw it away
-let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000;
+let paperAt = 0; const paperLive = () => performance.now() - paperAt > 2000; let lastSpaceKey = -1e9;
 // round C (u14: mouse-button flipper clicks dismissed the paper, then Space on the title started a show nobody chose): clicks on the paper do nothing
 // for its first 5 s, and a click off its buttons goes to the title only after a key or a button press on the paper
 let paperArmed = false; const paperClick = () => performance.now() - paperAt > 5000;
@@ -248,12 +248,16 @@ let userMuted = false;
 const LEFT = new Set(['KeyZ', 'ShiftLeft', 'ArrowLeft']); const RIGHT = new Set(['Slash', 'ShiftRight', 'ArrowRight', 'NumpadDivide']);
 addEventListener('keydown', e => {
   const c = e.code; const wasDown = keysDown.has(c); keysDown.add(c);
+  // round N (u26 j2: a player still pressing Space at the sign-off skipped the paper): on the paper Space starts the next show only 2.5 s in, and not
+  // while Space is still being pressed as in play (a press within 1.2 s of the one before); Enter after 2 s as before
+  const prevSpace = lastSpaceKey; if (c === 'Space' && e.isTrusted && !e.repeat) lastSpaceKey = performance.now();
   if (LEFT.has(c) || RIGHT.has(c) || c === 'Space' || c === 'ArrowUp' || c === 'ArrowDown') e.preventDefault();
   if (e.repeat) return;
   if (c === 'Escape' && closeOverlays()) return;
   if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(undefined, nightMode); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); else if (c === 'KeyN' && n2Open()) { nightMode = !nightMode; showTitle(); } return; }
   if (state === 'paper') { if (c === 'Enter' || c === 'NumpadEnter') e.preventDefault();   /* (round H: never a focused button's own click as well) */
     if (wasDown || paperHeld.has(c)) return; if (paperLive()) paperArmed = true; if (!paperLive()) return;
+    if (c === 'Space' && (performance.now() - paperAt < 2500 || performance.now() - prevSpace < 1200)) return;
     // round H: with CREDITS open over the paper, Space and Enter close it (as Esc does): never a new show behind a panel that does not say so
     if ((c === 'Enter' || c === 'NumpadEnter' || c === 'Space') && closeOverlays()) return;
     if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (paperSpace === 'other') playOther(); else startShow(undefined, lastNight); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(undefined, lastNight); else if (c === 'KeyN' && document.getElementById('pNight')) startShow(undefined, true); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
