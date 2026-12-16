@@ -62,6 +62,9 @@ const CREAM_CARD = '#f1e6c8';
 const NAMES_SECS = 10;
 /** software GL's cropped play canvas: the largest punch-in it allows (its margin each side is this share of the cabinet's width) */
 const CROP_PUNCH = 0.04;
+/** round O (u27 j1: "the comes-true moment does not fill the screen"; on software GL the story's cut-in was held inside the crop margin, 4%): there the
+ *  story moment cuts in up to SOFT_MOM_Z (the cabinet's far rails may leave the cropped canvas for that second, over the darkened room). ?softmom=0.04 = old */
+const SOFT_MOM_Z = (typeof location !== 'undefined' && new URLSearchParams(location.search).has('softmom') ? Number(new URLSearchParams(location.search).get('softmom')) : 0) || 0.3;
 const WPROBE = TEST && typeof location !== 'undefined' && new URLSearchParams(location.search).has('warmprobe');   // (round I: tools/title-boot.mjs times each warm piece to the GPU's finish)
 const WARM = TEST && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('warm') : null;   // (test build: ?warm=sync links at boot on the main thread, the old way, for the A/B)
 const NOCROP = TEST && typeof location !== 'undefined' && new URLSearchParams(location.search).has('nocrop');   // (test build: ?nocrop, for A/B in tools/softprobe.mjs)
@@ -1369,7 +1372,7 @@ export class TableView {
     // (software GL's cropped canvas: the punch-ins stay inside its margin; round 23: the story moment's push-in goes as deep as on a
     // GPU, the room goes dark round the table for it and the canvas's side edges feather into that dark, so the cut cabinet never shows)
     const deep = zm >= za && zm > 0.01;
-    if (this.crop) nz = Math.min(nz, 1 + (deep && !softCut ? this.mom.amp : CROP_PUNCH));   // (round G: software GL's cut-in stays inside the crop margin: no feathered mask over the canvas, a full-canvas pass a frame there)
+    if (this.crop) nz = Math.min(nz, 1 + (deep && !softCut ? this.mom.amp : deep && softCut ? Math.min(this.mom.amp, SOFT_MOM_Z) : CROP_PUNCH));   // (round G: software GL's cut-in stays inside the crop margin: no feathered mask over the canvas, a full-canvas pass a frame there)
     const feather = !!this.crop && nz > 1 + CROP_PUNCH + 0.004 && !NOMOMCUT; if (feather !== this.featherOn) { this.featherOn = feather; this.renderer.domElement.classList.toggle('momcut', feather); }
     const Z = this.view.z * nz, ox = nz * this.view.ox + (1 - nz) * cx + dx, oy = nz * this.view.oy + (1 - nz) * cy + dy;
     this.vz = Z; this.vox = ox; this.voy = oy;
