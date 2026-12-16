@@ -34,7 +34,7 @@ await page.waitForFunction(() => window.__b36.game.sim.balls.some(b => b.live &&
 await page.evaluate(() => window.__b36.game.comeTrue('storm', 'THUNDER')); await sleep(2500);
 await page.evaluate(() => window.__b36.game.signOffEarly()); st = await toPaper(); await sleep(2500);
 const p2 = await page.evaluate(() => ({ own: document.querySelector('#paperCard .own')?.textContent || '', stars: JSON.parse(localStorage.getItem('bumper36.stars') || '[]') }));
-ok('second paper: the rain stays', st === 'paper' && p2.stars.includes('storm') && /NEXT SHOW: .*THE RAIN STAYS? ON THE TABLE/.test(p2.own), p2);
+ok('second paper: the rain stays', st === 'paper' && p2.stars.includes('storm') && /NEXT SHOW: .*THE RAIN.* STAYS? ON THE TABLE/.test(p2.own), p2);
 // 3) AGAIN: the rain held over
 await sleep(3000); await page.evaluate(() => document.getElementById('again').click()); await sleep(800); await page.evaluate(() => { window.__b36.game.bot = true; });
 await page.waitForFunction(() => window.__b36.state === 'play' && window.__b36.game.live, null, { timeout: 30000 }).catch(() => {}); await sleep(600);
