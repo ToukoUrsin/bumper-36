@@ -700,8 +700,8 @@ function placeHold() {
   let top = a.y, fs2 = fs, sub2 = reh, tf = '';
   if (reh) { const T = view.table; let tipY = 0; for (const f of T.flippers) { tipY = Math.max(tipY, view.screenOf(f.px, f.py, 0.02).y, view.screenOf(f.px + f.len * Math.cos(f.rest), f.py + f.len * Math.sin(f.rest), 0.02).y); }
     const fl = T.flippers.find(f => (f.px > 0) === !!L.side) || T.flippers[0], cx = view.screenOf(fl.px + fl.len * Math.cos(fl.rest) * 0.5, fl.py, 0.02).x;
-    top = tipY + 12; const room = innerHeight - 6 - top;
-    fs2 = Math.min(fs, (room - 10) / 1.9); if (fs2 < 20) { sub2 = false; fs2 = Math.min(fs, (room - 10) / 1.35); }
+    const rpx = Math.abs(view.screenOf(T.ballR, 0.15, 0.02).x - view.screenOf(0, 0.15, 0.02).x); top = tipY + rpx + 8; const room = innerHeight - 6 - top;   // (hold-card: the card is 2.75 em tall with its sub line, 1.9 em without)
+    fs2 = Math.min(fs, (room - 4) / 2.75); if (fs2 < 20) { sub2 = false; fs2 = Math.min(fs, (room - 4) / 1.9); }
     if (fs2 >= 15) { a.x = cx; tf = 'translate(-50%, 0)'; } else { top = a.y; fs2 = Math.min(fs, 26); sub2 = false; } }
   holdEl.innerHTML = '<b>' + word + '</b><kbd>' + key + '</kbd>' + (sub2 ? '<i>' + sub + '</i>' : ''); holdEl.className = L.phase + (small ? ' small' : '');
   const s = holdEl.style; s.display = 'block'; s.left = a.x.toFixed(0) + 'px'; s.top = top.toFixed(0) + 'px'; s.fontSize = fs2.toFixed(0) + 'px'; s.transform = tf;
