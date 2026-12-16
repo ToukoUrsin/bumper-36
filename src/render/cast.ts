@@ -220,7 +220,10 @@ function paintMouth(k: string, w: number, h: number, dpr: number) {
 }
 function twin(m: HTMLCanvasElement): [HTMLCanvasElement, HTMLCanvasElement] { const c = document.createElement('canvas'); c.width = m.width; c.height = m.height; c.style.width = m.style.width; c.style.height = m.style.height; return [c, m]; }
 /** the play layout's figure height over the title's (measured at 1366 and 1920 soft GL, round 19) */
-const CAST_PLAY_K = 1.3;
+/** round N (tools/cast-size.mjs: play's cast over the title's was 1.75-1.93x at 1600x900 to 2560x1440, so Space repainted the whole cast in 14-23 steps,
+ *  the 1920 Space window's long frames): the title paints its cast at 1.8x its shown size, play's size within the 0.85-1.18 band, and Space keeps it
+ *  (1366-class windows show no cast on the title and paint it in play as before) */
+const CAST_PLAY_K = 1.8;
 /** round K: ?castsync paints a new cast size in one go (the old way, for the A/B) */
 const CAST_SYNC = new URLSearchParams(location.search).has('castsync');
 /** round N: ?notalk hides the booth's talkback meter (the A/B of its cost) */
