@@ -322,14 +322,14 @@ function showTitle() {
     let nt = document.getElementById('tNight') as HTMLButtonElement | null; const anyFirst = lsJ<string[]>('bumper36.firsts', []).length > 0;
     if (!nt && (n2Open() || anyFirst)) { nt = document.createElement('button'); nt.id = 'tNight'; row.append(' ', nt); nt.addEventListener('click', () => { if (!n2Open()) return; nightMode = !nightMode; showTitle(); }); }
     if (nt) { const rec = n2Rec(); nt.classList.toggle('on', nightMode); nt.disabled = !n2Open();
-      nt.textContent = !n2Open() ? '\u263e SECOND NIGHT: PLAY ' + s.no + '\u2019S FIRST SHOW' : (nightMode ? '\u263e SECOND NIGHT ON (N)' : '\u263e SECOND NIGHT (N)') + (rec ? (rec.won ? ' \u00b7 WON' : '') + ' \u00b7 BEST ' + rec.best.toLocaleString('en-US') : '');
+      nt.textContent = !n2Open() ? '\u263e SECOND NIGHT (AFTER ' + s.no + '\u2019S FIRST SHOW)' : (nightMode ? '\u263e SECOND NIGHT ON (N)' : '\u263e SECOND NIGHT (N)') + (rec ? (rec.won ? ' \u00b7 WON' : '') + ' \u00b7 BEST ' + rec.best.toLocaleString('en-US') : '');
       nt.title = 'The same episode on a wet, faster table: the storm stays all show and the director gives no help'; }   // round 22 (u12): an episode's first show plays the short cut
     cut.title = 'Switch between the tight cut and every line of the 1936 script';
     const sv = loadSaved(); let rb = document.getElementById('tResume') as HTMLButtonElement | null;
     if (sv && SHOWS[sv.show]) {
       if (!rb) { rb = document.createElement('button'); rb.id = 'tResume'; row.prepend(rb, ' '); rb.addEventListener('click', () => resumeShow()); }
-      rb.textContent = '\u25b6 RESUME ' + SHOWS[sv.show].no + (sv.scene ? ' \u00b7 ' + sv.scene.replace(/^Scene (\d+).*/, 'SCENE $1') : '') + ' (R)';
-      rb.title = 'Back on the air after the last cue: ' + sv.listeners.toLocaleString('en-US') + ' listeners';
+      rb.textContent = '\u25b6 RESUME ' + SHOWS[sv.show].no + ' (R)';   // (round M, u25: the title row was cramped; the scene is in the button's title)
+      rb.title = (sv.scene ? sv.scene + ' \u00b7 ' : '') + 'Back on the air after the last cue: ' + sv.listeners.toLocaleString('en-US') + ' listeners';
     } else rb?.remove();
     let rt = document.getElementById('tRoutes');
     if (!rt) { rt = document.createElement('div'); rt.id = 'tRoutes'; row.after(rt); }
