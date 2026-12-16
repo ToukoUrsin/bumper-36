@@ -46,7 +46,7 @@ export class AttractDirector {
    *  (already built from the sim), patched with the played-back ball and flipper so the picture is the shot's own frame */
   tick(game: DemoGame | null, dt: number, onTitle: boolean, tableX: number, top: number, vb?: ViewBits, quiet = false): DemoOut | null {
     if (!onTitle || !game || !game.attractMode) { this.show('', 0, 0); if (!onTitle) { this.g = null; this.clearText(); } return null; }
-    if (game !== this.g) { this.g = game; this.t = 0; this.hits = []; this.log = []; { const i0 = Math.max(0, BEATS.findIndex(b => b.key === (game as DemoGame & { rehProp?: string }).rehProp)); this.B = BEATS.slice(i0).concat(BEATS.slice(0, i0)); this.beat = 0; }   // (round M, u25: "the attract demo always shows 201's cow": it opens on the shown episode's own rehearsal red, 202's hooves) this.planned = false; this.go('arm'); this.pt = -FIRST; this.cradleNow(game); }
+    if (game !== this.g) { this.g = game; this.t = 0; this.hits = []; this.log = []; { const i0 = Math.max(0, BEATS.findIndex(b => b.key === (game as DemoGame & { rehProp?: string }).rehProp)); this.B = BEATS.slice(i0).concat(BEATS.slice(0, i0)); this.beat = 0; } /* (round M, u25: "the attract demo always shows 201's cow": it opens on the shown episode's own rehearsal red, 202's hooves) */ this.planned = false; this.go('arm'); this.pt = -FIRST; this.cradleNow(game); }
     const h = Math.min(0.1, dt); this.t += h; this.pt += h;
     this.direct(game, vb);
     const t = this.t; let board: Record<string, unknown> | null = null, cast: DemoOut['cast'] = null, bn = '', sub = '';
