@@ -210,13 +210,13 @@ function paperButtons() {
     const o = SHOWS[otherShow()], fresh = offerOther(), ag = document.getElementById('again') as HTMLButtonElement | null;
     // round H (judges: Space must do what the button that says SPACE does): the key's action is fixed here, with the labels (paperSpace)
     paperSpace = fresh ? 'other' : 'again';
-    const b = document.createElement('button'); b.id = 'pOther'; b.textContent = (fresh ? '\u25b6 NOW: EPISODE ' + o.no + ', ' + o.ep.title.toUpperCase() + ' (SPACE)' : 'EPISODE ' + o.no + ' (\u2192)'); if (fresh) b.className = 'go';
+    const b = document.createElement('button'); b.id = 'pOther'; b.textContent = (fresh ? '\u25b6 NOW: EPISODE ' + o.no + ', ' + o.ep.title.toUpperCase() + ' (ENTER)' : 'EPISODE ' + o.no + ' (\u2192)'); if (fresh) b.className = 'go';
     b.onclick = () => { if (paperClick()) playOther(); };
     const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperClick()) toTitle(); };
     if (fresh && ag) { ag.className = ''; ag.textContent = 'AGAIN: ' + SHOWS[showId].no + ' (A)'; row.prepend(b); row.append(t); } else row.append(b, t);
     // round I: once both first shows are played, the paper offers this episode's second night (N); after a second night AGAIN is that night again
     if (!fresh && (n2Open() || game?.firstShow) && !lastNight) { const nb = document.createElement('button'); nb.id = 'pNight'; nb.textContent = '\u263e SECOND NIGHT ' + SHOWS[showId].no + ' (N)'; nb.onclick = () => { if (paperClick()) startShow(undefined, true); }; row.insertBefore(nb, t); }
-    if (lastNight && ag) ag.textContent = '\u263e SECOND NIGHT AGAIN (' + (fresh ? 'A' : 'SPACE') + ')';   // (round K: while SPACE is the new episode, A plays the night again)
+    if (lastNight && ag) ag.textContent = '\u263e SECOND NIGHT AGAIN (' + (fresh ? 'A' : 'ENTER') + ')';   // (round K: while SPACE is the new episode, A plays the night again)
   }
 }
 /** round F: the episode the paper offers next, and whether it is still new this visit */
@@ -257,7 +257,8 @@ addEventListener('keydown', e => {
   if (state === 'title') { if (c === 'Space' || c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); startShow(undefined, nightMode); } else if (c === 'ArrowLeft' || c === 'ArrowRight') switchShow(c === 'ArrowLeft' ? -1 : 1); else if (c === 'KeyR') resumeShow(); else if (c === 'KeyN' && n2Open()) { nightMode = !nightMode; showTitle(); } return; }
   if (state === 'paper') { if (c === 'Enter' || c === 'NumpadEnter') e.preventDefault();   /* (round H: never a focused button's own click as well) */
     if (wasDown || paperHeld.has(c)) return; if (paperLive()) paperArmed = true; if (!paperLive()) return;
-    if (c === 'Space' && (performance.now() - paperAt < 2500 || performance.now() - prevSpace < 1200)) return;
+    // (round N, lead on u26 j2: Space is the plunger, so on the paper it starts nothing; Enter (from 2.5 s) or a click goes back on the air)
+    if (c === 'Space') return; if ((c === 'Enter' || c === 'NumpadEnter') && performance.now() - paperAt < 2500) return; void prevSpace;
     // round H: with CREDITS open over the paper, Space and Enter close it (as Esc does): never a new show behind a panel that does not say so
     if ((c === 'Enter' || c === 'NumpadEnter' || c === 'Space') && closeOverlays()) return;
     if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (paperSpace === 'other') playOther(); else startShow(undefined, lastNight); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(undefined, lastNight); else if (c === 'KeyN' && document.getElementById('pNight')) startShow(undefined, true); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }
@@ -665,7 +666,7 @@ function placeLaunch() {
 /** round I (u20 readability): between balls (never while one is live) one short line over the flippers says what a red target does */
 let redEl: HTMLElement | null = null, redKey = '';
 function placeRedKey() {
-  const g = game; const on = state === 'play' && !paused && !!g && !!view && g.started && g.live && !g.over && !g.attractMode && !ballUp && !!g.sim.ballOnPlunger();
+  const g = game; const on = state === 'play' && !paused && !!g && !!view && g.started && g.live && !g.over && !g.attractMode && !ballUp && !!g.sim.ballOnPlunger() && apMode && !(bannerEl ||= document.getElementById('banner'))?.classList.contains('show');   // (round N, lead on u26 j2: one instruction over the playfield: without the apron plate (portrait) the launch prompt is over the table, so the red key waits)
   let k = 'off';
   if (on) { const a = view.screenOf(0, 0.36, 0.02), e0 = view.screenOf(-0.15, 0.36, 0.02), e1 = view.screenOf(0.15, 0.36, 0.02); k = [Math.round(a.x), Math.round(a.y), Math.round(e1.x - e0.x)].join(','); }
   if (k === redKey) return; redKey = k;
