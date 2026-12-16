@@ -47,7 +47,7 @@ const noop = () => {};
 const ONSETS = fs.existsSync('test-out/voice-proof.json') ? JSON.parse(fs.readFileSync('test-out/voice-proof.json', 'utf8')).onsets : null;
 function mkAudio() {
   // the audio clock is the game clock here (the stub plays nothing); a voice line's first sample is its start plus the decoded onset
-  const a = { voiceIv: [], musicIv: [], ctx: { currentTime: 0 }, muted: false, played: [], missing: [], get speaking() { const n = this.now; return this.voiceIv.some(x => x[0] <= n && n < x[1]); }, _v: 0, _g: null, get now() { return this._g ? this._g.gt : 0; } };
+  const a = { cuts: 0, cutLog: [], voiceIv: [], musicIv: [], ctx: { currentTime: 0 }, muted: false, played: [], missing: [], get speaking() { const n = this.now; return this.voiceIv.some(x => x[0] <= n && n < x[1]); }, _v: 0, _g: null, get now() { return this._g ? this._g.gt : 0; } };
   a.load = async url => mp3Dur('public/' + url) == null ? null : {};
   a.play = async (url, bus, o = {}) => {
     const d = mp3Dur('public/' + url); if (d == null) { a.missing.push(url); return null; }
