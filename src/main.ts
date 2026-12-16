@@ -463,6 +463,8 @@ function adapt(dt: number) {
   // round C: the quality is fixed before play (the title's own frame rate, settleBeforePlay): in a show nothing steps the picture down or up, sharper
   // or softer, LITE included; only the half-rate trial (it draws every other frame, the picture is the same) may still run
   const locked = state === 'play'; void liteFor; void liteWant;
+  // (round M, spike probe m4: the held title's slow refresh read as slow frames and stepped the pixel ratio, a canvas resize of 120-170 ms on the title)
+  if (titlePrOn || (soft && view.titleHold)) { slowFor = 0; fastFor = 0; return; }
   // half rate is a trial: kept only if it draws at least as many frames a second as full rate did (when the GL draw is
   // the smaller part of a frame, skipping it every other frame lowers the drawn rate)
   // (measured over the whole trial in frames actually drawn: when the page's compositing, not the GL draw, sets the pace, half rate only halves the drawn frames)
@@ -776,7 +778,7 @@ function frame(now: number) {
   if (TEST && hold !== view.titleHold) ((window as any).__marks ||= []).push([Math.round(performance.now()), hold ? 'hold' : 'unhold']);
   // round K (u22, both judges: "the table crisp at least on the title"): a machine that passed the probe draws the held title at the window's own
   // resolution (1366's number of pixels at most); the held title is a picture every 2 s, so the cost is those pictures; ?notitlepr: the old way
-  { const hp = soft && (hold || (titlePrOn && PR_LATE > 0 && state === 'play' && now - playT0 < PR_LATE)) && prSteps === 1 && !noAdapt && !lite && !NOTITLEPR; if (hp !== titlePrOn) { titlePrOn = hp; pr = hp ? titlePr() : softPr(); view.setPixelRatio(pr); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'titlepr', +pr.toFixed(3)]); } }
+  { const hp = soft && (hold || (titlePrOn && PR_LATE > 0 && state === 'play' && now - playT0 < PR_LATE)) && prSteps === 1 && !noAdapt && !lite && !NOTITLEPR; if (hp !== titlePrOn) { titlePrOn = hp; pr = hp ? titlePr() : softPr(); view.setPixelRatio(pr, true); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'titlepr', +pr.toFixed(3)]); } }
   view.titleHold = hold; view.titleLamps(hold);
   const held = hold && now > holdBurst && now - holdPic < HOLD_TICK * 1000; if (hold && !held) holdPic = now;
   view.setRenderEvery(held ? 1e9 : ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)

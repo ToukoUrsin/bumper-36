@@ -687,7 +687,9 @@ export class TableView {
     this.hemiBase = 1.25;
   }
   private hemiBase = 0.55;
-  setPixelRatio(pr: number) { this.pr = pr; this.resize(this.w, this.h, this.bgW, this.bgH); }
+  setPixelRatio(pr: number, deferDraw = false) { this.pr = pr; this.deferDraw = deferDraw; this.resize(this.w, this.h, this.bgW, this.bgH); this.deferDraw = false; }
+  /** round M: a resize from the frame loop leaves its picture to that frame's render (mustDraw), not a second one of the old framing */
+  private deferDraw = false; private mustDraw = false;
   /** mark wrong-sound targets (or bumpers) that are armed during a cue: they glow red on an off-beat pulse, the called
    *  target stays gold. Pass [] to clear. kind is reserved for later looks ('tempt' today). */
   setArmed(ids: string[], kind: 'tempt' = 'tempt') { void kind; this.armed = new Set(ids); }
@@ -792,7 +794,7 @@ export class TableView {
     if (this.glRoom) (this.glRoom.material as THREE.ShaderMaterial).uniforms.rect.value.set(this.cx0, this.cy0, this.cw, this.ch);
     this.viewSnap = true; this.roomShown(); this.applyView(0, 0);
     // setSize cleared the canvas: draw it again now, or this frame (and a skipped half-rate one) goes out blank
-    if (this.ready && !this.dead && sized) this.draw();
+    if (this.ready && !this.dead && sized) { if (this.deferDraw) this.mustDraw = true; else this.draw(); }
     // paint the studio in this camera's perspective (at the play zoom's resolution: the room layer is scaled with the view)
     // the studio depends on the layout, not on the canvas's pixel ratio: a quality step (setPixelRatio) must not repaint it
     // (a repaint at play zoom is a long frame on software GL, which made the ladder itself look slow)
@@ -1716,7 +1718,7 @@ export class TableView {
       if (this.glRoom) { const fx = scR ? this.roomFxV : (this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4; if (scR) ((this.glRoom.material as THREE.ShaderMaterial).uniforms.fx.value as THREE.Vector4).set(0, 0, 0, 0); if (fl > 0.02) fx.set(120 / 255, 160 / 255, 1, fl * 0.34); else if (al > 0.01) { if (spot > 0.05) fx.set(70 / 255, 10 / 255, 5 / 255, Math.max(al * 0.22, spot)); else fx.set(1, 46 / 255, 20 / 255, al * 0.22); } else if (hl > 0.02) fx.set(1, 190 / 255, 110 / 255, hl * 0.07); else fx.set(0, 0, 0, dk); } } }
     this.updateGuide(v, now); this.updateBeam(v, now, dt); this.updateDare(v, now); this.updateUpPost(v); this.updateSpot(me);
     // the last rung of the quality ladder on software GL: draw every other frame (the game still steps and reads input on every one)
-    if (this.renderEvery > 1 && (++this.frameN % this.renderEvery) !== 0) return;
+    if (this.renderEvery > 1 && !this.mustDraw && (++this.frameN % this.renderEvery) !== 0) return; this.mustDraw = false;
     const d0 = TEST ? performance.now() : 0, dp0 = TEST ? this.renderer.info.programs?.length ?? 0 : 0;
     this.dark = v.lightsOut > 0.5; this.draw(); const wn = performance.now(); if (TEST && wn - d0 > 150) ((window as any).__warmT ||= []).push([Math.round(d0), Math.round(wn - d0), 'draw' + (v.attract ? ' title' : ''), (this.renderer.info.programs?.length ?? 0) - dp0]); this.warmStep(wn, v.attract);
     if (v.attract && !this.warmQ.length && !this.studioNext && wn - this.warmAt > 400 && wn - this.prepAt > 2000 && !TKNOB.has('noprep')) { this.prepAt = wn; if (TEST) tmark('prepStudio'); this.prepStudio(); }
@@ -1802,7 +1804,7 @@ export class TableView {
     if (why) { const B = this.scBuildsAt; while (B.length && F - B[0] > SC_THRASH) B.shift();
       if (TEST) this.scStats.whys[why] = (this.scStats.whys[why] || 0) + 1;
       if (why !== 'size' && B.length >= 2) { if (TEST && TKNOB.has('scmarks')) tmark('scdirect:' + why); if (this.sc) this.sc.quad.visible = false; r.render(this.scene, this.camera); this.scStats.pics++; this.scStats.direct++; return; }
-      B.push(F); this.scBuild(cw, ch, key, glob, stat, why); }
+      if (why !== 'size') B.push(F); this.scBuild(cw, ch, key, glob, stat, why); }   // (round M: a size build never counts toward the thrash guard: Space's pixel-ratio switch made the camera's next build a run of 11 direct draws, spike probe m4)
     const sc = this.sc!;
     // the picture: the cached layer as one quad (colour and depth), then everything live
     const [l, rr, t, b] = this.win, c = sc.win;
