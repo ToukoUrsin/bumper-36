@@ -224,7 +224,7 @@ const CAST_PLAY_K = 1.3;
 /** round K: ?castsync paints a new cast size in one go (the old way, for the A/B) */
 const CAST_SYNC = new URLSearchParams(location.search).has('castsync');
 /** round M: a figure in five steps (body, the arms, the head and gesture, then the light) so no step passes ~40 ms on software GL; ?castcoarse = round K's two */
-const CAST_COARSE = new URLSearchParams(location.search).has('castcoarse');
+const CAST_COARSE = new URLSearchParams(location.search).has('castcoarse'), CAST_BUDGET = 18;
 export class Cast {
   private root: HTMLElement; private L: HTMLElement; private R: HTMLElement; private booth: HTMLElement; private sign: HTMLElement; private signSz = 0; private signSet = 0;
   private dio: Diorama;
@@ -353,7 +353,8 @@ export class Cast {
     const on = HL >= 130 && avail > 300; const showR = on && HR >= 130 && !attract;
     const key = [Math.round(w), Math.round(h), Math.round(top), Math.round(sideL), Math.round(sideR), Math.round(rightEdge), on ? 1 : 0, showR ? 1 : 0].join(',');
     // (round K: a repaint in progress takes one more step, and on its last swaps in and lays out again)
-    if (this.pend) { const t0 = performance.now(); const done = !!this.pend.next().done; if ((window as any).__castB) (window as any).__castB.push([Math.round(t0), Math.round(this.pendH), Math.round(performance.now() - t0), attract ? 1 : 0, done ? 'swap' : 'step']); if (done) { this.pend = null; this.key = ''; } }
+    // (round M: the steps are smaller now, so a call takes more of them while it stays under CAST_BUDGET ms)
+    if (this.pend) { const t0 = performance.now(); let done = !!this.pend.next().done; while (!done && !CAST_COARSE && performance.now() - t0 < CAST_BUDGET) done = !!this.pend.next().done; if ((window as any).__castB) (window as any).__castB.push([Math.round(t0), Math.round(this.pendH), Math.round(performance.now() - t0), attract ? 1 : 0, done ? 'swap' : 'step']); if (done) { this.pend = null; this.key = ''; } }
     if (key === this.key) return; this.key = key;
     this.shown = on; this.root.style.display = on ? '' : 'none'; this.cover = on && showR ? [sideL + 2, rightEdge - 2, top] : null; if (!on) return;
     const Hp = Math.max(HL, showR ? HR : 0);
