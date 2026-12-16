@@ -12,7 +12,7 @@
 - **Two real NBC broadcasts** of 1936, voiced line by line, each with nine endings; a show is about three minutes.
 - **The next show keeps what you set loose:** the cow walks her lane from the first ball, the rain stays on the glass, the horse waits in its stall (a visit's second show gets the cow back even if nothing came true).
 - **The director's voice is the cue.** His talkback meter and the called lamp move on his words (ElevenLabs word timestamps); on an episode's **second night** his voice is the only cue for 1.5 s, and a hit before the lamp lights pays BY EAR.
-- **Only aiming climbs the grade** (STAND-IN, ON CUE, SHARPSHOOTER, STAR SOUND MAN); a lucky bounce can set one story loose once a first show, and the paper says it was luck.
+- **Only aiming climbs the grade** (STAND-IN, ON CUE, SHARPSHOOTER, STAR SOUND MAN): the paper counts how many of your caught shots hit what you aimed at, and a random catch-and-flip stays below SHARPSHOOTER; a lucky bounce can set one story loose once a first show, and the paper says it was luck.
 - **The full rules** are in [docs/rules.md](docs/rules.md), every measured number in [docs/numbers.md](docs/numbers.md).
 
 

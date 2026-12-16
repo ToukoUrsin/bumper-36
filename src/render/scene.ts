@@ -62,9 +62,11 @@ const CREAM_CARD = '#f1e6c8';
 const NAMES_SECS = 10;
 /** software GL's cropped play canvas: the largest punch-in it allows (its margin each side is this share of the cabinet's width) */
 const CROP_PUNCH = 0.04;
-/** round O (u27 j1: "the comes-true moment does not fill the screen"; on software GL the story's cut-in was held inside the crop margin, 4%): there the
- *  story moment cuts in up to SOFT_MOM_Z (the cabinet's far rails may leave the cropped canvas for that second, over the darkened room). ?softmom=0.04 = old */
-const SOFT_MOM_Z = (typeof location !== 'undefined' && new URLSearchParams(location.search).has('softmom') ? Number(new URLSearchParams(location.search).get('softmom')) : 0) || 0.3;
+/** round O (u27 j1: "the comes-true moment does not fill the screen"): on software GL the story's cut-in stays inside the crop margin (a deeper one, tried
+ *  at 0.3 with ?softmom=0.3, kept the ball in frame and lost the toy off the top), so there the hero toy itself grows: HERO_SOFT x the arrival's swell
+ *  (about 3.4x at the drop, 2.2x held through the moment, back to size by 1.6 s; ?herosoft=1 = old) */
+const SOFT_MOM_Z = (TEST && Number(new URLSearchParams(location.search).get('softmom'))) || CROP_PUNCH;
+const HERO_SOFT = (TEST && Number(new URLSearchParams(location.search).get('herosoft'))) || 2.4;
 const WPROBE = TEST && typeof location !== 'undefined' && new URLSearchParams(location.search).has('warmprobe');   // (round I: tools/title-boot.mjs times each warm piece to the GPU's finish)
 const WARM = TEST && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('warm') : null;   // (test build: ?warm=sync links at boot on the main thread, the old way, for the A/B)
 const NOCROP = TEST && typeof location !== 'undefined' && new URLSearchParams(location.search).has('nocrop');   // (test build: ?nocrop, for A/B in tools/softprobe.mjs)
@@ -2293,8 +2295,9 @@ export class TableView {
     if (ts) { const sz = t.size * (0.62 - Math.min(0.25, hgt * 2)) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : COW_K); ts.position.copy(P(s.x + 0.008 + hgt * 0.2, s.y + 0.006 + hgt * 0.3, 0.0009)); ts.scale.set(sz, sz * 0.62, 1); ts.rotation.z = s.heading; (ts.material as THREE.MeshBasicMaterial).opacity = (this.tier === 'high' ? 0.35 : 0.55) * Math.max(0.25, 1 - hgt * 5); }
     t.root.rotation.y = s.heading + (a < 0.38 ? (1 - a / 0.38) * (mode === 'truck' ? 1.2 : 2.2) : 0);
     // (round 23: the hero toy comes in at twice its size on a spring, holds at 1.5x through the push-in, then settles to its spot's size)
-    const hk = !hero || a >= 1.6 ? 1 : (a < 1.0 ? 1.5 + 0.5 * Math.exp(-6 * a) * Math.cos(11 * a) : 1 + 0.5 * (1 - (a - 1.0) / 0.6) ** 2 * (1 + 2 * (a - 1.0) / 0.6) / 1);
+    let hk = !hero || a >= 1.6 ? 1 : (a < 1.0 ? 1.5 + 0.5 * Math.exp(-6 * a) * Math.cos(11 * a) : 1 + 0.5 * (1 - (a - 1.0) / 0.6) ** 2 * (1 + 2 * (a - 1.0) / 0.6) / 1);
     if (hero && a >= 1.6) this.toyHero[name] = false;
+    if (hero && a < 1.6 && this.softGL() && this.crop) hk = 1 + (hk - 1) * HERO_SOFT;
     const k = hk * ((t.root.userData.k0 ??= t.root.scale.x) as number) * (mode === 'truck' ? Math.max(0.001, s.rise) : name === 'horse' ? HORSE_K : COW_K); t.root.scale.set(k * (1 + sq * 0.18), k * (1 - sq * 0.3), k * (1 + sq * 0.18));
     const spin = a < 2 ? (2 - a) * 9 * a : 0;    // key unwinding fast on arrival
     if (mode === 'walk') poseWalker(t, s.phase, s.gait, spin); else if (mode === 'rock') poseRocker(t, s.phase, s.gait, spin); else poseTruck(t, s.phase, now, spin);
