@@ -1667,7 +1667,7 @@ export class TableView {
     // storm: rain on the glass, lightning on the key light
     // lightning: a short, cold flash (squared, so it falls off fast) that tints rather than whitens, so labels stay legible
     const Lf = Math.max(v.lightning * v.lightning, this.bolt());
-    const shv = this.sheet(v.storm), dz = (v as ViewState & { drizzle?: number }).drizzle || 0; this.rainU.op.value = Math.min(1, Math.max(v.storm * 0.85, shv, dz));   // (round M: dz, the held-over rain: a drizzle on the glass, no lightning, no dimming) this.rainU.sh.value = shv; this.rainU.fl.value = Lf * 0.6; const rOn = (v.storm > 0.01 || shv > 0.01 || dz > 0.01) && !OFF.has('rain');
+    const shv = this.sheet(v.storm), dz = (v as ViewState & { drizzle?: number }).drizzle || 0; this.rainU.op.value = Math.min(1, Math.max(v.storm * 0.85, shv, dz)); /* (round M: dz, the held-over rain: a drizzle on the glass, no lightning, no dimming) */ this.rainU.sh.value = shv; this.rainU.fl.value = Lf * 0.6; const rOn = (v.storm > 0.01 || shv > 0.01 || dz > 0.01) && !OFF.has('rain');
     if (this.rainSoft) { this.rain.visible = false; this.rainS.visible = rOn; const wk = rOn ? Math.round(this.rainU.op.value * 0.925 * 50) / 50 : 0; this.wetQ.visible = wk > 0; if (wk > 0 && Math.abs(this.wetQ.userData.k - wk) > 1e-6 || this.wetQ.userData.k == null) { this.wetQ.userData.k = wk; (this.wetQ.material as THREE.MeshBasicMaterial).color.setScalar(wk); } }
     else { this.rain.visible = rOn; this.rainS.visible = this.wetQ.visible = false; }
     if (v.storm > 0 || shv > 0 || dz > 0) this.rainU.t.value = (this.rainU.t.value + dt) % 1000;
