@@ -22,7 +22,7 @@ for (const s of SIZES.split(',')) { const [w, h] = s.split('x').map(Number);
   const ok = m.btn.length > 0 && m.btn.every(b => b.in) && m.card[0] >= -1 && m.card[0] + m.card[2] <= w + 1 && (m.h < 720 || m.galFit == null || m.galFit >= -1); if (!ok) bad++;
   await page.screenshot({ path: OUT + '/paper-' + s + '.png' }); res.push({ size: s, ok, ...m, errs });
   // round H: Space does what the button labelled SPACE says, on the first paper (the other episode, new this visit) and on the second (both played: AGAIN)
-  if (s === KEYS_AT) { const k = {}; const lab = () => page.evaluate(() => [...document.querySelectorAll('#paper .pbtn button')].filter(b => /\(ENTER\)/.test(b.textContent)).map(b => b.id).join(','));
+  if (s === KEYS_AT) { const k = {}; const lab = () => page.evaluate(() => [...document.querySelectorAll('#paper .pbtn button')].filter(b => /\((ENTER|SPACE)\)/.test(b.textContent)).map(b => b.id).join(','));
     const where = () => page.evaluate(() => ({ state: window.__b36.state, show: window.__b36.show }));
     k.label1 = await lab(); const w0 = await where(); await page.keyboard.press('Enter'); await sleep(1500); k.after1 = await where();
     k.ok1 = k.label1 === 'pOther' ? k.after1.state === 'play' && k.after1.show !== w0.show : k.label1 === 'again' && k.after1.state === 'play' && k.after1.show === w0.show;

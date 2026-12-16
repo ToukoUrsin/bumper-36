@@ -18,8 +18,8 @@ let tPaper = 0; const states = []; const t0 = Date.now();
 while (Date.now() - t0 < 120000) { await page.keyboard.down('Space'); await sleep(120); await page.keyboard.up('Space'); await sleep(780);
   const s = await page.evaluate(() => window.__b36.state); if (s === 'paper' && !tPaper) tPaper = Date.now(); if (tPaper) states.push(s); if (tPaper && Date.now() - tPaper > 8000) break; if (tPaper && s !== 'paper') break; }
 const held = tPaper > 0 && states.every(s => s === 'paper');
-await sleep(1500); await page.keyboard.press('Space'); await sleep(800); const afterSpace = await page.evaluate(() => window.__b36.state); await page.keyboard.press('Enter'); await sleep(1500); const after = await page.evaluate(() => window.__b36.state);
+await sleep(1500); await page.keyboard.press('Space'); await sleep(1500); const afterSpace = await page.evaluate(() => window.__b36.state); const after = afterSpace;
 console.log((held ? 'PASS' : 'FAIL') + ' tapping Space keeps the paper ' + JSON.stringify({ secs: tPaper ? Math.round((Date.now() - tPaper) / 1000) : -1, states: states.length }));
-console.log((after === 'play' && afterSpace === 'paper' ? 'PASS' : 'FAIL') + ' Space alone never leaves the paper; Enter goes on the air ' + JSON.stringify({ afterSpace, after }));
-console.log('PAPERSPACE ' + ((held ? 1 : 0) + (after === 'play' && afterSpace === 'paper' ? 1 : 0) + (errs.length ? 0 : 1)) + '/3 ' + JSON.stringify(errs));
+console.log((afterSpace === 'play' ? 'PASS' : 'FAIL') + ' one Space press after a quiet 1.5 s goes back on the air (round O, u27) ' + JSON.stringify({ afterSpace }));
+console.log('PAPERSPACE ' + ((held ? 1 : 0) + (afterSpace === 'play' ? 1 : 0) + (errs.length ? 0 : 1)) + '/3 ' + JSON.stringify(errs));
 await browser.close(); srv.close(); process.exit(0);

@@ -28,7 +28,7 @@ await page.screenshot({ path: 'test-out/held/paper1.png' });
 // 2) SPACE on the paper: the other episode, the cow on the table from ON THE AIR
 await sleep(2600); await page.keyboard.press('Enter'); await sleep(800); await page.evaluate(() => { window.__b36.game.bot = true; });   // (round N: Space on the paper from 2.5 s)
 await page.waitForFunction(() => window.__b36.state === 'play' && window.__b36.game.live, null, { timeout: 30000 }).catch(() => {}); await sleep(400);
-const a2 = await atAir(); ok('second show: the cow came back', a2.show !== 'ep1' && a2.held.join() === 'cow' && a2.why === 'back' && a2.cow && a2.heldCow && a2.flags.length === 0 && /THE COW CAME BACK/.test(a2.bn), a2);
+const a2 = await atAir(); ok('second show: the cow came back', a2.show !== 'ep1' && a2.held.join() === 'cow' && a2.why === 'back' && a2.cow && a2.heldCow && a2.flags.length === 0 && /LAST SHOW'S COW IS BACK|THE COW CAME BACK/.test(a2.bn), a2);
 await sleep(1500); await page.screenshot({ path: 'test-out/held/show2-air.png' });
 await page.waitForFunction(() => window.__b36.game.sim.balls.some(b => b.live && !b.inLane), null, { timeout: 20000 }).catch(() => {});
 await page.evaluate(() => window.__b36.game.comeTrue('storm', 'THUNDER')); await sleep(2500);
@@ -38,7 +38,7 @@ ok('second paper: the rain stays', st === 'paper' && p2.stars.includes('storm') 
 // 3) AGAIN: the rain held over
 await sleep(3000); await page.evaluate(() => document.getElementById('again').click()); await sleep(800); await page.evaluate(() => { window.__b36.game.bot = true; });
 await page.waitForFunction(() => window.__b36.state === 'play' && window.__b36.game.live, null, { timeout: 30000 }).catch(() => {}); await sleep(600);
-const a3 = await atAir(); ok('third show: the rain held over', a3.held.join() === p2.stars.join() && a3.held.includes('storm') && a3.why === 'stars' && a3.drizzle > 0 && a3.rain && !a3.flags.includes('storm') && /HELD OVER: .*THE RAIN/.test(a3.bn), a3);
+const a3 = await atAir(); ok('third show: the rain held over', a3.held.join() === p2.stars.join() && a3.held.includes('storm') && a3.why === 'stars' && a3.drizzle > 0 && a3.rain && !a3.flags.includes('storm') && /(HELD OVER|FROM LAST SHOW): .*THE RAIN/.test(a3.bn), a3);
 await sleep(1500); await page.screenshot({ path: 'test-out/held/show3-air.png' });
 // 4) the title strip
 await page.evaluate(() => window.__b36.game.signOffEarly()); st = await toPaper(); await sleep(4500); await page.keyboard.press('Escape'); await sleep(1500);

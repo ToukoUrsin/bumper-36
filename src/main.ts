@@ -210,13 +210,13 @@ function paperButtons() {
     const o = SHOWS[otherShow()], fresh = offerOther(), ag = document.getElementById('again') as HTMLButtonElement | null;
     // round H (judges: Space must do what the button that says SPACE does): the key's action is fixed here, with the labels (paperSpace)
     paperSpace = fresh ? 'other' : 'again';
-    const b = document.createElement('button'); b.id = 'pOther'; b.textContent = (fresh ? '\u25b6 NOW: EPISODE ' + o.no + ', ' + o.ep.title.toUpperCase() + ' (ENTER)' : 'EPISODE ' + o.no + ' (\u2192)'); if (fresh) b.className = 'go';
+    const b = document.createElement('button'); b.id = 'pOther'; b.textContent = (fresh ? '\u25b6 NOW: EPISODE ' + o.no + ', ' + o.ep.title.toUpperCase() + ' (SPACE)' : 'EPISODE ' + o.no + ' (\u2192)'); if (fresh) b.className = 'go';
     b.onclick = () => { if (paperClick()) playOther(); };
     const t = document.createElement('button'); t.id = 'pTitle'; t.textContent = 'TITLE (ESC)'; t.onclick = () => { if (paperClick()) toTitle(); };
     if (fresh && ag) { ag.className = ''; ag.textContent = 'AGAIN: ' + SHOWS[showId].no + ' (A)'; row.prepend(b); row.append(t); } else row.append(b, t);
     // round I: once both first shows are played, the paper offers this episode's second night (N); after a second night AGAIN is that night again
     if (!fresh && (n2Open() || game?.firstShow) && !lastNight) { const nb = document.createElement('button'); nb.id = 'pNight'; nb.textContent = '\u263e SECOND NIGHT ' + SHOWS[showId].no + ' (N)'; nb.onclick = () => { if (paperClick()) startShow(undefined, true); }; row.insertBefore(nb, t); }
-    if (lastNight && ag) ag.textContent = '\u263e SECOND NIGHT AGAIN (' + (fresh ? 'A' : 'ENTER') + ')';   // (round K: while SPACE is the new episode, A plays the night again)
+    if (lastNight && ag) ag.textContent = '\u263e SECOND NIGHT AGAIN (' + (fresh ? 'A' : 'SPACE') + ')';   // (round K: while SPACE is the new episode, A plays the night again)
   }
 }
 /** round F: the episode the paper offers next, and whether it is still new this visit */
@@ -258,7 +258,9 @@ addEventListener('keydown', e => {
   if (state === 'paper') { if (c === 'Enter' || c === 'NumpadEnter') e.preventDefault();   /* (round H: never a focused button's own click as well) */
     if (wasDown || paperHeld.has(c)) return; if (paperLive()) paperArmed = true; if (!paperLive()) return;
     // (round N, lead on u26 j2: Space is the plunger, so on the paper it starts nothing; Enter (from 2.5 s) or a click goes back on the air)
-    if (c === 'Space') return; if ((c === 'Enter' || c === 'NumpadEnter') && performance.now() - paperAt < 2500) return; void prevSpace;
+    // (round O, u27 both judges: Space did nothing on the paper and they sat there 75-90 s): Space goes back on the air again, from 3 s in and only a press
+    // that is not part of play's plunger tapping (none in the 1.2 s before it); Enter from 2.5 s as before
+    if (c === 'Space' && (performance.now() - paperAt < 3000 || performance.now() - prevSpace < 1200)) return; if ((c === 'Enter' || c === 'NumpadEnter') && performance.now() - paperAt < 2500) return;
     // round H: with CREDITS open over the paper, Space and Enter close it (as Esc does): never a new show behind a panel that does not say so
     if ((c === 'Enter' || c === 'NumpadEnter' || c === 'Space') && closeOverlays()) return;
     if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space') { e.preventDefault(); if (paperSpace === 'other') playOther(); else startShow(undefined, lastNight); } /* (round E: Space as well, as on the title; round F: the other episode first while it is new) */ else if (c === 'KeyA') startShow(undefined, lastNight); else if (c === 'KeyN' && document.getElementById('pNight')) startShow(undefined, true); else if (c === 'Escape') toTitle(); else if (c === 'ArrowLeft' || c === 'ArrowRight' || c === 'KeyE') playOther(); return; }

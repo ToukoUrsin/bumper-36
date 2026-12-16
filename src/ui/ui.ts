@@ -444,7 +444,7 @@ ${(() => { const nx = r.tier === 'good' || r.tier === 'flop' ? null : nextEnding
 <div class="galh">ENDINGS FOUND <b>${r.endingsFound.filter(k => ENDING_ORDER.includes(k)).length} OF ${ENDING_ORDER.length}</b>${(() => { const nx = nextEnding(r.endingsFound); if (r.season) return ' \u00b7 NEXT FOR THE SEASON: ' + esc(r.season); return nx ? ' \u00b7 NEXT: ENDING ' + nx.n + (r.tier === 'good' || r.tier === 'flop' || r.flail ? ' \u00b7 ' + esc(nx.text) : '') : ' \u00b7 ALL FOUND'; })()}</div>
 <div class="gal small">${galleryHtml(r.endingsFound, r.tier === 'flop' ? 'rough' : r.ending)}</div>
 <div class="board" id="board">Leaderboard: checking&hellip;</div>
-<div class="pbtn"><button id="again" class="go">BACK ON THE AIR (ENTER)</button><button id="pCred">CREDITS</button></div>`;
+<div class="pbtn"><button id="again" class="go">BACK ON THE AIR (SPACE)</button><button id="pCred">CREDITS</button></div>`;
     this.paperBoard(board);
   }
 }

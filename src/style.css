@@ -900,6 +900,9 @@ html.softgl .onair.lit, html.softgl .onair.blaze, html.softgl #onair.mom, html.s
 #tCol .nx b { color: #ff9a7c; letter-spacing: .06em; }
 html.band:not(.portrait) #tCol { margin-top: 7px; gap: 3px; } html.band:not(.portrait) #tCol .nx { font-size: 12px; } html.band:not(.portrait) #tCol .ec { width: 20px; height: 20px; line-height: 17px; }
 @media (max-height: 600px) { #tCol .nx { display: none; } }
+/* round O (u27 j1: at 900x600 the row of nine ending lamps lost its first one off the card's left edge): the row wraps inside the card, and a narrow card takes smaller lamps */
+#tCol { max-width: 100%; } #tCol .cells { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+@media (max-width: 1100px) { #tCol .cells { gap: 3px; } #tCol .ec, html.band:not(.portrait) #tCol .ec { width: 18px; height: 18px; line-height: 15px; font-size: 10px; } #tCol .cl { letter-spacing: .12em; } }
 .paper .galh { font-size: .8em; letter-spacing: .12em; margin-top: 6px; color: #3a2a14; text-align: center; }
 
 /* ---- round H (judges of v2-22: the call readable while watching the ball). With the ball live (html.quiet) the callout is the call lamp: a big
