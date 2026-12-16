@@ -12,7 +12,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const [w, h] = SIZE.split('x').map(Number);
 const page = await browser.newPage({ viewport: { width: w, height: h } }); const errs = [];
 page.on('pageerror', e => errs.push(String(e).slice(0, 300)));
-await page.goto('http://localhost:' + port + '/?show=ep1' + QX); await page.waitForFunction(() => window.__ready, null, { timeout: 40000 }); await sleep(1500);
+await page.goto('http://localhost:' + port + '/?show=ep1' + QX); await page.waitForFunction(() => window.__ready, null, { timeout: 40000 }); await sleep(+(process.env.ST_WAIT || 1500));   // (round M: ST_WAIT=14000 presses Space on the held title, as the spike probe does)
 await page.evaluate(() => { const S = window.__st = { fr: [], loaf: [] }; let last = performance.now();
   const loop = t => { S.fr.push([t, t - last]); last = t; requestAnimationFrame(loop); }; requestAnimationFrame(loop);
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) S.loaf.push({ s: e.startTime, d: e.duration, rs: e.renderStart, sl: e.styleAndLayoutStart, blk: e.blockingDuration, sc: (e.scripts || []).map(x => [x.invoker, +x.duration.toFixed(0)]).slice(0, 3) }); }).observe({ type: 'long-animation-frame', buffered: true }); } catch (e) { S.loafErr = String(e); } });
