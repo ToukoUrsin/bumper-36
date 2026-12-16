@@ -126,6 +126,8 @@ const RAIN_N = 240;
 const NOMOMSTEP = TEST && new URLSearchParams(location.search).has('momsmooth');
 /** round M: software GL cuts the finale's lens moves (the curtain call's pull-back and the way in again) instead of gliding them (?finsmooth = the glide) */
 const FINSMOOTH = TEST && new URLSearchParams(location.search).has('finsmooth');
+/** round M: ?centerplate = the story plate on the table as in round L (for the A/B of the side plate) */
+const CENTERPLATE = TEST && new URLSearchParams(location.search).has('centerplate');
 const TOYFULL = TEST && new URLSearchParams(location.search).has('toyfull');   // (round G: the toys at full detail on software GL, for the A/B)
 const NOFLAT = TEST && new URLSearchParams(location.search).has('noflat');   // (round G: the toys drawn part by part on software GL, for the A/B)
 /** round G: test-build knobs for the set-piece profile (tools/perf-sp.mjs): ?off=rain,mom,act,burst switches that part off */
@@ -1414,7 +1416,7 @@ export class TableView {
     // covers least, plateSpot), and it shows while the ball is live, through html.quiet and calm (style.css))
     // round M (u25, both judges: "a big caption box covers the centre of the table while the ball is live"): in play the plate stands in the left
     // panel above the cast when that panel is wide enough (sideL), else on the table only while no ball is in play
-    const side = !v.attract && this.band && this.sideL >= 200, ballIn = v.balls.some(b => !!b && b.y > 0.02);
+    const side = !v.attract && this.band && this.sideL >= 200 && !CENTERPLATE, ballIn = v.balls.some(b => !!b && b.y > 0.02);
     const big = on && this.mom.t < 2.8 && !portraitNow() && (side || v.attract || !ballIn);
     const lineEl = this.castLine ||= document.getElementById('line'); const hide = on && this.band && !big; if (lineEl && lineEl.classList.contains('castover') !== hide) lineEl.classList.toggle('castover', hide);
     if (!on) { if (this.castKey) { this.castKey = ''; el.className = ''; } return; }
