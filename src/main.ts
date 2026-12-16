@@ -475,6 +475,7 @@ function adapt(dt: number) {
   // (round 16: kept unless it costs more than 8% of the drawn frames. Whole shows at 1366 on p8: with half rate the page ran at
   // 41-44 frames a second against 23-26 at full, the same ~22 GL draws, and a third of the frames over 250 ms (7-10 vs 21-36): the
   // skipped draws leave the GPU thread room to raster the page's layers, which is what held the long frames)
+  if (locked && soft && view.momBusy()) { slowFor = 0; fastFor = 0; return; }   // (round M: nor does the half-rate trial start on a story moment's first seconds)
   const slowWin = soft ? avg > 0.0195 : slowShare >= GPU_SLOW_SHARE;
   if (slowWin) { slowFor += 0.5; fastFor = 0; } else { slowFor = 0; if (avg < 0.0135) fastFor += 0.5; else fastFor = 0; }
   if (slowFor >= 1.5 && locked) { slowFor = 0; if (soft && SOFT_HZ >= 59 && !halfRate && !halfDone && avg > 0.034) { halfRate = true; view.setRenderEvery(2); fullDraws = 1 / avg; halfTrial = 2.5; halfD0 = view.draws; halfT0 = performance.now(); } }
