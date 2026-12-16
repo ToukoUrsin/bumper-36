@@ -2250,6 +2250,10 @@ export class Game {
     // round 19: in a first show the cowbell (the rehearsal's story) comes after the storm and the horse
     const RP = this.rehProp; const late = (p: string) => Number(this.firstShow && p === RP);
     w.sort((a, b) => Number(fresh(b)) - Number(fresh(a)) || late(a) - late(b) || Number(clear(b)) - Number(clear(a))); w = w.slice(0, 1);
+    // round P (u28: a first-timer met only the cow in two shows): while a first show has nothing on the air and its rehearsal already put the rehearsal's
+    // own story on the table (rehCow), the reds lit are the show's other two (the storm and the horse in Episode 201), not the one the player just met
+    const metRP = this.dareBoth && this.firstShow && this.rehCow && this.airStories === 0 && toyProps.some(p => p !== RP && fresh(p) && p !== st.prop && (!!st.wrong?.[p] || !!(GENERIC as any)[p]));
+    if (metRP && w.includes(RP)) { w = w.filter(p => p !== RP); if (!w.length) { const f = toyProps.filter(p => p !== RP && fresh(p) && p !== st.prop && (!!st.wrong?.[p] || !!(GENERIC as any)[p])); const fc = f.filter(clear); const pool = fc.length ? fc : f; if (pool.length) w = [pool[this.cueN % pool.length]]; } }
     // the rehearsal cowbell nobody rang is the first temptation on the air
     if (this.keepCowbell && st.prop !== RP && toyProps.includes(RP) && fresh(RP)) { this.keepCowbell = false; w = [RP]; }
     if (w.length && !clear(w[0])) { const f = toyProps.filter(p => fresh(p) && p !== st.prop && clear(p) && (GENERIC as any)[p]); if (f.length) w = [f[this.cueN % f.length]]; }
@@ -2257,7 +2261,7 @@ export class Game {
     // round 17: a visit's first show lights up to firstArm fresh reds at once (a stranger's stray flipper shots find one sooner)
     if (this.dareProp && st.prop !== this.dareProp && !w.includes(this.dareProp)) w.unshift(this.dareProp);
     if (this.dare2 && st.prop !== this.dare2 && !w.includes(this.dare2)) w.splice(this.dareProp && w[0] === this.dareProp ? 1 : 0, 0, this.dare2);   // (round P: the dare's second red)
-    if (this.firstShow && this.firstArm > 1) for (const p of [...toyProps].sort((a, b) => late(a) - late(b))) if (w.length < this.firstArm && !w.includes(p) && fresh(p) && p !== st.prop && clear(p) && (GENERIC as any)[p]) w.push(p);
+    if (this.firstShow && this.firstArm > 1) for (const p of [...toyProps].sort((a, b) => late(a) - late(b))) if (w.length < this.firstArm && !w.includes(p) && fresh(p) && p !== st.prop && clear(p) && (GENERIC as any)[p] && !(metRP && p === RP)) w.push(p);
     // decode the cover lines now, so the cast answers a wrong sound without a decode wait
     for (const p of w) for (const f of st.wrong?.[p] ? ['W_' + st.id + '_' + p] : ['G_' + p + '_JIM', 'G_' + p + '_BESS']) void this.audio.load('audio/lines/' + f + '.mp3');
     return w;
