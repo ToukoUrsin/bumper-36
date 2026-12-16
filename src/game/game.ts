@@ -345,7 +345,7 @@ const HURRY = new Set(['K07']);
 /** round 13 (never stall the broadcast): a cue waits 9 s of play in the director's cut (was 12), 11 s in the full script (was 15), then the cast covers */
 const CUE_SECS = 11, CUE_SECS_DC = 9;
 /** round 13: while the show waits on the player, the director whispers into the silence after FILL_SECS (no stretch of silence on the air much longer) */
-const FILL_SECS = 5.5, WHISPER_GAP = 15, DIR_AGAIN = 8, DIR_WINDOW = 30;
+const FILL_SECS = 5.5, WHISPER_GAP = 15, DIR_AGAIN = 12, DIR_WINDOW = 30;   // (round N, u26 j2 heard his calls doubled: DIR_AGAIN 8 -> 12)
 /** seconds a cue lights before the end of the line it follows ("stand by") */
 const CUE_LEAD = 2.5;
 /** round N (u25 j2: the voices read as good VO, not as the game): on a Second Night the director's spoken call is the cue. Its card, callout and lamps
@@ -353,7 +353,7 @@ const CUE_LEAD = 2.5;
  *  or with no call EAR_WAIT s into a ball that could have heard one, the lamps light at once as on any night */
 export const EAR_REVEAL = 1.5, EAR_WAIT = 2.5, EAR_PAY = 2000;
 /** round N: voices queue (Game.voiceQueue): a line waits at most VOICE_Q s for the one playing; a line with under LINE_FINISH s left is never cut */
-const VOICE_Q = 3, LINE_FINISH = 2.2;
+const VOICE_Q = 6, LINE_FINISH = 2.2;
 /** seconds of ball save once a new ball reaches the playfield (and for the first ball on the air) */
 /** while the cast covers a wrong sound on the air: every bumper and target pays ADLIB_PAY for ADLIB_SECS */
 const ADLIB_SECS = 12; const ADLIB_PAY = 250;
@@ -1084,13 +1084,13 @@ export class Game {
     // round 16: a cue the director has words for (phone, knock) is called by voice as it lights, once the line leading into it is done (within its first 4 s)
     // round C: the call waits for a ball the player controls (in play, past the launch), and after a drain mid-cue the director says it once more for the new ball
     if (c && !c.done && !c.st.pre && this.live && !this.closing && (this.callFor !== c.st || this.recall) && !this.dareGoal() && (c.t < Math.min(8, c.T * 0.6) || this.recall) && this.ballInPlay() && this.playT > 0.6 && !this.audio.speaking && this.gt >= this.musicT) {
-      this.recall = false;
+      this.recall0 = this.recall; this.recall = false;
       // (round N: a by-ear call is the cue itself, so the repeat limit never holds it back; every call moves the director's mouth and the booth's talkback meter, sayCall)
       // (round N, u26 j2: "Let me hear the phone bell. Let me hear the phone bell.": the rehearsal's script line says the call and then the call said it again:
       // a call the director's own line just said (within 6 s of its end) is not said twice)
       const norm = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(), LN = this.lineNow;
       this.callFor = c.st; const ear = this.earHidden(), p0 = callWords(c.st.prop || '', c.st.label); const dup = !!p0 && !!LN && LN.who === 'DIRECTOR' && !LN.ends && norm(LN.text).includes(norm(p0.text)) && this.gt - (LN.t0 + LN.len) < 6;
-      const p = p0 && !dup && (ear || this.dirOk(p0.text)) ? p0 : null; if (dup) { this.lastCallT = this.gt; this.dupCalls++; if (ear) this.earShow(); } else if (p) { this.cueCalls++; this.quietT = 0; this.lastCallT = this.gt; this.sayCall(p, 0.85, ear); this.ui.line('DIRECTOR', p.text, '', 'director'); }
+      const said = !!p0 && !dup && this.dirOk(p0.text), p = p0 && !dup && (said || (ear && !this.recall0)) ? p0 : null; if (ear && p0 && !p && !dup) this.earShow(); if (dup) { this.lastCallT = this.gt; this.dupCalls++; if (ear) this.earShow(); } else if (p) { this.cueCalls++; this.quietT = 0; this.lastCallT = this.gt; this.sayCall(p, 0.85, ear); this.ui.line('DIRECTOR', p.text, '', 'director'); }
       // round 18 (u9 judge 2: the director voices every call): a sound he never recorded by name gets his talkback "Stand by." (his own rehearsal words)
       else if (!p0 && !dup && this.dirOk('Stand by.') && this.standByCall()) { this.callsVoiced++; this.quietT = 0; this.lastCallT = this.gt; this.ui.line('DIRECTOR', 'Stand by.', '', 'director'); }
     }
@@ -2263,7 +2263,7 @@ export class Game {
       if (st.demo && !this.bot) { this.bn('HOLD A FLIPPER UP TO CATCH THE BALL', 'info'); this.ev('ONE AIMED SHOT', 'Hold a flipper up to catch the ball. The red ' + this.rehLabel().toLowerCase() + ' pulses: let go and flip it at the red.', 'info'); }   // round D
     });
   }
-  recall = false; callsVoiced = 0; dupCalls = 0; quietT = 0; musicT = -1; whispers = 0; private whisperN = 0;
+  recall = false; private recall0 = false; callsVoiced = 0; dupCalls = 0; quietT = 0; musicT = -1; whispers = 0; private whisperN = 0;
   /** the director's talkback whispers, cut from his own recorded rehearsal lines: "Stand by.", "Quiet, everybody." and, while his cue is up, "Let me hear the phone bell." / "Give me a knock on the door." */
   private dirWords(re: RegExp, from: RegExp, n: number): { f: string; seg: [number, number]; text: string } | null {
     const s = this.ep.steps.find(x => x.pre && x.who === 'DIRECTOR' && re.test(x.text || '')); if (!s) return null;
@@ -2340,7 +2340,7 @@ export class Game {
   private teachTick() {
     if (!this.firstShow || !this.live || this.closing || this.over || this.airStories > 0 || !this.dareProp || (this.teachHold && this.teachNow)) return;
     const L = this.holdLamp(); if (!L || this.audio.speaking) return; const o = this.objOfProp(this.dareProp); if (!o) return;
-    if (!this.teachHold && L.phase === 'hold') { const p = this.dirWords(/Stand by/i, /^Stand$/, 2); if (p) { this.teachHold = true; this.teachLog.push(['hold', +this.gt.toFixed(1)]); this.sayCall({ f: p.f, segs: [p.seg], text: p.text }, 0.85); this.ui.line('DIRECTOR', p.text + ' Catch it on the flipper.', '', 'director'); } }
+    if (!this.teachHold && L.phase === 'hold') { const p = this.dirWords(/Stand by/i, /^Stand$/, 2); if (p && this.dirOk(p.text)) { this.teachHold = true; this.teachLog.push(['hold', +this.gt.toFixed(1)]); this.sayCall({ f: p.f, segs: [p.seg], text: p.text }, 0.85); this.ui.line('DIRECTOR', p.text + ' Catch it on the flipper.', '', 'director'); } }
     else if (this.teachHold && !this.teachNow && (L.phase === 'flip' || L.phase === 'roll')) { const s = this.finalSeg('KRL2', 'Now the horses.', /^Now$/, 1); if (s) { this.teachNow = true; this.teachLog.push(['now', +this.gt.toFixed(1)]); this.sayCall({ f: 'KRL2', segs: [s], text: 'Now.' }, 0.9); this.ui.line('DIRECTOR', 'Now. Shoot the red ' + o.label + '.', '', 'director'); } }
   }
   private standByCall(): boolean {

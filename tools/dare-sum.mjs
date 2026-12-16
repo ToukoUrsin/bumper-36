@@ -19,3 +19,5 @@ for (const b of BOTS.split(',')) for (const e of [1, 2]) {
   out[b + '-ep' + e] = o;
 }
 for (const [k, v] of Object.entries(out)) console.log('DARESUM', k, JSON.stringify(v));
+if (process.env.VOICE_DETAIL) for (const b of BOTS.split(',')) for (const e of [1, 2]) { const f = 'test-out/runs-' + b + '-ep' + e + SUF + '.json'; if (!fs.existsSync(f)) continue; const R = JSON.parse(fs.readFileSync(f, 'utf8'));
+  console.log('VDETAIL', b + '-ep' + e, JSON.stringify({ ovl: R.flatMap(x => x.voice?.ovl || []).slice(0, 8), cut: R.flatMap(x => x.voice?.cutLog || []).slice(0, 8), dbl: R.flatMap(x => x.voice?.dbl || []).slice(0, 8) })); }
