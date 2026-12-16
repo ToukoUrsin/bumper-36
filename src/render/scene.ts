@@ -2127,6 +2127,8 @@ export class TableView {
     const o = this.spotObj; o.m.visible = true; o.m.position.set(this.mom.x, 0.003, -this.mom.y); o.m.scale.setScalar(0.34); o.mat.opacity = 0.5 * me;
   }
   /** the story moment's envelope: 0.22 s in, held to 1.0 s, out by 1.75 s (the push-in, the dark room, the ON AIR lamp) */
+  /** round M: the story moment's first seconds (its lens cut and cache builds): main's 60 Hz trial does not judge these frames (m9: at ?hz=60 the storm draws 52-55 a second, yet one moment's spike dropped the pacer to 40 Hz for 15 s) */
+  momBusy() { return this.mom.t < 2.2; }
   private momEnv() { const mt = this.mom.t; return mt >= 1.75 ? 0 : mt < 0.22 ? Math.sin(mt / 0.22 * Math.PI / 2) : mt < 1.0 ? 1 : 0.5 + 0.5 * Math.cos((mt - 1.0) / 0.75 * Math.PI); }
   private placeBallFx(v: ViewState) {
     const fx = this.ballFx; if (!fx) return; const R = this.table.ballR;

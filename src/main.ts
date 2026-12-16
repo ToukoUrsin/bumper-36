@@ -749,6 +749,7 @@ function softHzAdapt(now: number) {
   if (state !== 'play' || paused || document.hidden || dt > 250) { hzA.iv.length = 0; hzA.t0 = now; return; }
   if (!hzA.retry) hzA.retry = now + 3000;
   if (SOFT_HZ < 59) { if (now >= hzA.retry) { hzA.trial = true; softHzSet(60, now, 'try'); } return; }
+  if (view.momBusy()) { hzA.iv.length = 0; hzA.t0 = now; return; }   // (round M: a story moment's first 2.2 s are not judged)
   hzA.iv.push(dt); if (now - hzA.t0 < 2000 || hzA.iv.length < 20) return;
   const s = hzA.iv.slice().sort((a, b) => a - b), p90 = s[Math.floor(s.length * 0.9)], long = s.filter(x => x > 40).length / s.length;
   // (60 that held under 10 s counts as a failed try: the next one waits twice as long; 60 that held longer starts the waits over at 15 s)
