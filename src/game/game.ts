@@ -1625,7 +1625,7 @@ export class Game {
   forgiveZoneHits = 0;
   /** round F: in an episode's first show, for SET_SECS s on the air, the dared red (and the SIREN once the multiball is lit) keep the forgiving
    *  minute's rule after the first story, SET_GRACE s after it lights: any hit, or a ball rolling within FORGIVE_ZONE m of its face, puts it on the air (setPieces off: v2-20's rules) */
-  setPieces = true; setForgiven = 0; fireDrill = false;
+  setPieces = true; setForgiven = 0; fireDrill = false; private dirFire = false;
   setForgiveOn(prop: string) { return !this.earned && this.setPieces && this.firstShow && this.live && !this.closing && !this.multiball && !this.everyLine && this.airT0 >= 0 && this.gt - this.airT0 < SET_SECS && ((prop === this.dareProp && this.gt - this.dareT0 >= SET_GRACE) || (prop === 'siren' && this.mbLit && this.fireLitT >= 0 && this.gt - this.fireLitT >= SET_GRACE)); }
   /** round F: when setPieceTick lit the SIREN (its forgiving rule waits SET_GRACE s, so the player's own shot gets the first go) */
   fireLitT = -1;
@@ -1638,8 +1638,10 @@ export class Game {
     if (!this.setPieces || !this.firstShow || this.everyLine || !this.live || this.closing || this.over || this.wizard || this.endedEarly || this.timeCut || this.multiball || this.multiUsed || this.airT0 < 0) return;
     const onAir = this.gt - this.airT0; if (this.mbLit && this.fireLitT < 0) this.fireLitT = this.gt;
     if (!this.mbLit && (this.airTwo() || onAir >= FIRE_AT)) { this.mbLit = true; this.fireLitT = this.gt; this.ev('MULTIBALL IS LIT', 'Shoot the flashing SIREN: the fire brigade joins the show', 'good'); this.status(); }
-    if (!this.earned && !this.fireDrill && this.ballInPlay() && this.showClock() >= this.showSecs() - this.closeSecs() - FIRE_LEAD) {
-      this.fireDrill = true; this.ev('FIRE ON THE RIDGE', 'The director rings the siren himself: fire truck multiball', 'chaos'); void this.audio.play('audio/sfx/siren.mp3', 'onair', { gain: 0.6 }); this.flash.set('arrow:t_siren', 2); this.comeTrue('fire', 'SIREN'); }
+    // round M (u25, both judges: "the fire-truck multiball, the biggest set piece, never seen in two shows"): a first show with no multiball yet gets the
+    // director's fire drill FIRE_LEAD s before the closing (as before the earned hook); it is his, not the player's (dirFire: off the paper's own shots)
+    if ((!this.earned || this.firstShow) && !this.fireDrill && !this.multiUsed && !this.multiball && this.ballInPlay() && this.showClock() >= this.showSecs() - this.closeSecs() - FIRE_LEAD) {
+      this.fireDrill = true; this.dirFire = true; this.ev('FIRE ON THE RIDGE', 'The director rings the siren himself: fire truck multiball', 'chaos'); void this.audio.play('audio/sfx/siren.mp3', 'onair', { gain: 0.6 }); this.flash.set('arrow:t_siren', 2); this.comeTrue('fire', 'SIREN'); }
   }
   /** round J2 (u21: a flipper-masher's first show had nothing come true): in an episode's first show the first dared red, while nothing is on the air yet,
    *  comes true from any flipper shot that carries the ball into its ring (FREE_DARE_ZONE m, moving up-table, inside 2.5 s of a flip), once a show */
@@ -1793,7 +1795,7 @@ export class Game {
     if (!shot) { this.ev(propLabel + ' ON AIR', tt.banner, 'chaos'); this.bn(tt.banner, 'chaos'); }
     this.shake = 1;
     // chaos pays in story, not listeners: the toy itself is the payoff (cow hits, the gallop lane, a faster wet table)
-    if (this.earned && this.live && !this.closing && !this.attractMode && (toy === 'fire' || !this.flags.has(toy))) { const nm = ({ cow: 'THE COW', storm: 'THE STORM', horse: 'THE HORSE', fire: 'THE FIRE TRUCK' } as Record<string, string>)[toy]; this.ownPay.push(nm); if (this.gt - this.luckyAt < 1.5) this.luckyPay.push(nm); }   // (round G: on the air only the player's own shot sets a story loose)
+    if (this.earned && this.live && !this.closing && !this.attractMode && (toy === 'fire' || !this.flags.has(toy)) && !(toy === 'fire' && this.dirFire)) { const nm = ({ cow: 'THE COW', storm: 'THE STORM', horse: 'THE HORSE', fire: 'THE FIRE TRUCK' } as Record<string, string>)[toy]; this.ownPay.push(nm); if (this.gt - this.luckyAt < 1.5) this.luckyPay.push(nm); }   // (round G: on the air only the player's own shot sets a story loose)
     if (toy === 'fire') { this.landed('fire'); this.startMultiball(); this.story++; if (this.live && !this.closing && !this.carryQ.includes('#fire')) this.carryQ.push('#fire'); return; }
     if (!this.flags.has(toy)) this.landed(toy);
     if (this.flags.has(toy)) return;
