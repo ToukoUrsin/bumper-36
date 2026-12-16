@@ -155,6 +155,7 @@ const NOTOYSS = TEST && new URLSearchParams(location.search).has('notoyss'), TOY
  *  talkback meter and the backbox acts of the title's parade; 1366's title has no cast and ran 60 from 3 s): on software GL the title's cast stands
  *  still (Cast.still: captions only). ?livecast = the old way */
 const STILLCAST_OFF = TEST && new URLSearchParams(location.search).has('livecast');
+const ARM_IC = (TEST && Number(new URLSearchParams(location.search).get('armic'))) || 1.4;
 const TOY_SHARP = TEST && new URLSearchParams(location.search).has('toysharp') ? Number(new URLSearchParams(location.search).get('toysharp')) : 0.6;
 const RDPR = Math.min(2, window.devicePixelRatio || 1);
 function rasterFit(o: { el: HTMLCanvasElement; m?: HTMLCanvasElement; n?: number }, cssW: number, aspect: number) {
@@ -1272,8 +1273,10 @@ export class TableView {
     for (const q of gN) this.glpQ.push(q);   // (plates first, as the DOM stacks them; the names stay DOM, over the canvas, at full resolution)
     for (const I of this.plqIc) {
       const p = this.screenOf(I.x, I.y, 0.001), px = this.screenOf(I.x + 0.02, I.y, 0.001), py = this.screenOf(I.x, I.y + 0.02, 0.001);
-      const rx = Math.hypot(px.x - p.x, px.y - p.y) / 0.02 * I.r, ry = rx * Math.min(1, Math.abs(py.y - p.y) / Math.max(1e-3, Math.abs(px.x - p.x)));
       const cls = hi === I.id ? 'arm' : live && v.cueId === I.id ? 'cue' : live && armed?.some(q => q.id === I.id) ? 'arm' : '';
+      // (round O, lead on u27 j1: "the red temptation's icon is tiny at 1366": a lit red's disc is drawn ARM_IC x its printed size, in play only)
+      const ka = cls === 'arm' && !v.attract && I.toy ? ARM_IC : 1;
+      const rx = Math.hypot(px.x - p.x, px.y - p.y) / 0.02 * I.r * ka, ry = rx * Math.min(1, Math.abs(py.y - p.y) / Math.max(1e-3, Math.abs(px.x - p.x)));
       let hid = this.plqYield.has(I.id); if (!hid) for (const b of bs) if (Math.hypot(b.x - p.x, (b.y - p.y) * rx / Math.max(1, ry)) < rx + b.r * 0.9) { hid = true; break; }
       const c2 = 'ic' + (cls ? ' ' + (cls === 'cue' ? 'called' : cls) : '') + (hid ? ' hid' : ''); if (c2 !== I.cls) { I.cls = c2; I.el.className = c2; }
       if (this.glpOn && !hid) this.glpQ.push({ k: 'ic', id: I.id, st: cls, a: 1, r: [p.x - rx, p.y - ry, p.x + rx, p.y + ry] });
