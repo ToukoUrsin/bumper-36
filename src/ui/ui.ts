@@ -406,8 +406,9 @@ ${(() => { const own = (r.own || []).filter((x, i, a) => a.indexOf(x) === i);
   // round M: what the next show holds over on its table, in the same line
   const N: Record<string, string> = { cow: 'THE COW', storm: 'THE RAIN', horse: 'THE HORSE', fire: 'THE FIRE TRUCK' }, hn = (r.nextHeld || []).map(f => N[f] || f.toUpperCase());
   const ho = !hn.length ? '' : ' \u00b7 NEXT SHOW: <b>' + (r.nextBack ? 'THE COW COMES BACK' : esc(hn.length > 1 ? hn.slice(0, -1).join(', ') + ' AND ' + hn[hn.length - 1] : hn[0]) + (hn.length > 1 ? ' STAY' : ' STAYS') + ' ON THE TABLE') + '</b>';
-  if (r.first) { const all = [...(r.reh || []).map(x => x + ' (REHEARSAL)'), ...own]; return '<div class="own">' + (all.length ? 'YOU PUT ON THE AIR: <b>' + esc(all.join(' \u00b7 ')) + '</b>' : 'YOUR FIRST NIGHT ON THE AIR: <b>' + fmt(r.listeners) + ' LISTENERS</b>') + ho + '</div>'; }
-  return own.length ? '<div class="own">YOUR SHOT: <b>' + esc(own.join(' \u00b7 ')) + '</b>' + ho + '</div>' : ''; })()}
+  const lk = (x: string) => (r.lucky || []).includes(x) ? x + ' (A LUCKY BOUNCE)' : x;
+  if (r.first) { const all = [...(r.reh || []).map(x => x + ' (REHEARSAL)'), ...own.map(lk)]; return '<div class="own">' + (all.length ? 'YOU PUT ON THE AIR: <b>' + esc(all.join(' \u00b7 ')) + '</b>' : 'YOUR FIRST NIGHT ON THE AIR: <b>' + fmt(r.listeners) + ' LISTENERS</b>') + ho + '</div>'; }
+  return own.length ? '<div class="own">YOUR SHOT: <b>' + esc(own.map(lk).join(' \u00b7 ')) + '</b>' + ho + '</div>' : ''; })()}
 ${(() => { // round K (u22: "a flailing bot got A GOOD SHOW, two stories and ending 5 without aiming once: show the skill ladder"): the sound man's grade, which only aim climbs
   const on = r.clean - (r.both || 0), aim = r.cleanReds || 0; const G = [['STAND-IN', ''], ['ON CUE', '4 cues on the mark'], ['SHARPSHOOTER', 'a red on the air from your own caught-and-aimed shot'], ['STAR SOUND MAN', '7 cues on the mark and 2 aimed reds']];
   const lv = aim >= 2 && on >= 7 ? 4 : aim >= 1 ? 3 : on >= 4 ? 2 : 1; const nx = G[lv];
