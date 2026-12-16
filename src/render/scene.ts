@@ -1866,6 +1866,8 @@ export class TableView {
       if (members) { let cached = true; R.traverseVisible(o => { if (cached && ((o as THREE.Mesh).isMesh) && !members.has(o)) cached = false; }); if (cached) continue; }
       R.visible = false; out.push(R);
     }
+    // (o22/oP2 at 1920: with three or four toys moving, the curtain call's extra passes cost more than they show: drawn in the picture as before)
+    if (out.length > 2) { for (const R of out) R.visible = true; return []; }
     return out;
   }
   private toySSDraw(roots: THREE.Object3D[]) {
