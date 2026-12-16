@@ -133,6 +133,16 @@ const NOFLAT = TEST && new URLSearchParams(location.search).has('noflat');   // 
 /** round G: test-build knobs for the set-piece profile (tools/perf-sp.mjs): ?off=rain,mom,act,burst switches that part off */
 const OFF = new Set(TEST ? (new URLSearchParams(location.search).get('off') || '').split(',') : []);
 const SC_THRASH = 12, SC_STABLE = 12, SC_ZOOM = 0.06, SC_MX = 0.05, SC_MY = 0.22, SC_PROMOTE = 90, SC_SETTLE = 20;
+/** round O (u26/u27: the 1920 Space window had 150-350 ms frames on SwiftShader; title-judge o1: 5-10 pictures a second for 1.5 s after the press, each
+ *  a direct draw): the title-to-play lens glide crossed the cache's zoom band (SC_ZOOM) every few pictures and the thrash guard drew the table directly.
+ *  For GLIDE_HOLD ms after the show starts the cached picture is resampled through the glide (no 'zoom' rebuild while the window stays inside the
+ *  cache); one 'sharpen' build follows once the lens settles. ?glidedraw = the old way */
+const GLIDE_HOLD = 2600, GLIDEDRAW = TEST && new URLSearchParams(location.search).has('glidedraw');
+/** round O (lead: "the toys look blocky, pixelated on software GL next to the crisp HUD"): on software GL the moving toys are drawn apart from the
+ *  picture, each at TOY_SS x the canvas's pixels into a small target over its own screen box, then laid over the picture box-filtered down: the
+ *  cached table is smoothed once a build (FXAA + CAS), the toys had no smoothing at all and stair-stepped at 0.43-0.75 of the window's pixels.
+ *  ?notoyss = the old way, ?toyss=N the factor (test) */
+const NOTOYSS = TEST && new URLSearchParams(location.search).has('notoyss'), TOY_SS = (TEST && Number(new URLSearchParams(location.search).get('toyss'))) || 2, TOY_LAYER = 5;
 const RDPR = Math.min(2, window.devicePixelRatio || 1);
 function rasterFit(o: { el: HTMLCanvasElement; m?: HTMLCanvasElement; n?: number }, cssW: number, aspect: number) {
   const m = o.m!; const want = Math.max(16, Math.min(m.width, Math.ceil(cssW * RDPR / 8) * 8));
@@ -1678,6 +1688,7 @@ export class TableView {
     // armed temptations from the game's cue (gold = shoot, red = comes true)
     this.armed = new Set((v.cue?.armed ?? []).map(q => q.id));
     // toys
+    if (this.attractNow && !v.attract && this.softGL() && !GLIDEDRAW) this.glideUntil = performance.now() + GLIDE_HOLD;
     this.attractNow = !!v.attract && !v.demo; this.placeToy(this.cow, v.cow, 'walk', 'cow', now, dt); this.placeToy(this.horse, v.horse, 'rock', 'horse', now, dt); this.placeSpot(v, now); this.placeToy(this.truck, this.truckSpot(v), 'truck', 'truck', now, dt); this.placeCar(v);
     // storm: rain on the glass, lightning on the key light
     // lightning: a short, cold flash (squared, so it falls off fast) that tints rather than whitens, so labels stay legible
@@ -1803,7 +1814,7 @@ export class TableView {
     else {
       const [l, rr, t, b] = this.win, c = sc0.win, wz = (rr - l) / sc0.w0;
       if (l < c[0] || rr > c[1] || t > c[2] || b < c[3]) why = 'pan';
-      else if (Math.abs(wz - 1) > SC_ZOOM) why = 'zoom';
+      else if (Math.abs(wz - 1) > SC_ZOOM && performance.now() >= this.glideUntil) why = 'zoom';
       else if (glob.length !== sc0.glob.length || glob.some((x, i) => x !== sc0.glob[i])) why = 'light';
       else { for (const m of sc0.members) if (!seen.has(m) || live.includes(m)) { why = 'part'; break; } }
       // parts that have stood still since the last build join the cache now and then (a rebuild costs about two pictures)
@@ -1815,7 +1826,7 @@ export class TableView {
     // the finale's swell, the picture is drawn directly, and the cache waits for things to stand still)
     if (why) { const B = this.scBuildsAt; while (B.length && F - B[0] > SC_THRASH) B.shift();
       if (TEST) this.scStats.whys[why] = (this.scStats.whys[why] || 0) + 1;
-      if (why !== 'size' && B.length >= 2) { if (TEST && TKNOB.has('scmarks')) tmark('scdirect:' + why); if (this.sc) this.sc.quad.visible = false; r.render(this.scene, this.camera); this.scStats.pics++; this.scStats.direct++; return; }
+      if (why !== 'size' && B.length >= 2) { if (TEST && TKNOB.has('scmarks')) tmark('scdirect:' + why); if (this.sc) this.sc.quad.visible = false; const ts = this.toySSHide(null); r.render(this.scene, this.camera); this.toySSDraw(ts); this.scStats.pics++; this.scStats.direct++; return; }
       if (why !== 'size') B.push(F); this.scBuild(cw, ch, key, glob, stat, why); }   // (round M: a size build never counts toward the thrash guard: Space's pixel-ratio switch made the camera's next build a run of 11 direct draws, spike probe m4)
     const sc = this.sc!;
     // the picture: the cached layer as one quad (colour and depth), then everything live
@@ -1824,11 +1835,63 @@ export class TableView {
     u.set((rr - l) / 2 / (c[1] - c[0]), ((l + rr) / 2 - c[0]) / (c[1] - c[0]), (t - b) / 2 / (c[2] - c[3]), ((t + b) / 2 - c[3]) / (c[2] - c[3]));
     { const [hk, hf] = this.scTint, K = this.scTintK; ((sc.quad.material as THREE.ShaderMaterial).uniforms.tint.value as THREE.Vector3).set((1 + 0.26 * hk + 0.3 * hf) * K[0], (1 + 0.17 * hk + 0.3 * hf) * K[1], (1 + 0.04 * hk + 0.28 * hf) * K[2]); }
     for (const m of sc.members) m.visible = false;
-    sc.quad.visible = true; r.render(this.scene, this.camera); sc.quad.visible = false;
+    const ts = this.toySSHide(sc.members); sc.quad.visible = true; r.render(this.scene, this.camera); sc.quad.visible = false; this.toySSDraw(ts);
     for (const m of sc.members) m.visible = true;
     this.scStats.pics++; this.scStats.live = live.length; this.scStats.cached = sc.members.size; if (TEST) { this.scStats.liveN += live.length; if (F % 30 === 0) this.scStats.liveNames = live.map(o => (o.name || o.parent?.name || (o as any).type) + (o.renderOrder >= 5 ? '*' : '')).slice(0, 30); }
   }
-  private scWinHist: number[] = [];
+  private scWinHist: number[] = []; private glideUntil = 0;
+  // ---------------- round O: the toys supersampled on software GL ----------------
+  private tss: { rt: THREE.WebGLRenderTarget; q: THREE.Mesh; s: THREE.Scene; c: THREE.OrthographicCamera; lit: boolean } | null = null; private tssBox = new THREE.Box3(); private tssV = new THREE.Vector3();
+  toySSStats = { pics: 0, px: 0 };
+  /** the moving toys (not in the cache) leave the picture's pass; returned to be drawn by toySSDraw */
+  private toySSHide(members: Set<THREE.Object3D> | null): THREE.Object3D[] {
+    if (NOTOYSS || !this.softGL()) return [];
+    const out: THREE.Object3D[] = [];
+    for (const t of [this.cow, this.horse, this.truck, this.car]) {
+      const R = t.root; if (!R.visible || !R.parent) continue;
+      if (members) { let cached = true; R.traverseVisible(o => { if (cached && ((o as THREE.Mesh).isMesh) && !members.has(o)) cached = false; }); if (cached) continue; }
+      R.visible = false; out.push(R);
+    }
+    return out;
+  }
+  private toySSDraw(roots: THREE.Object3D[]) {
+    if (!roots.length) return;
+    const r = this.renderer, cam = this.camera, cv = r.domElement, cw = cv.width, ch = cv.height;
+    if (!this.tss) {
+      const rt = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: true, stencilBuffer: false, samples: 0 }); rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter; rt.texture.generateMipmaps = false;
+      rt.texture.internalFormat = 'RGBA8'; rt.texture.colorSpace = THREE.SRGBColorSpace; (rt as any).isXRRenderTarget = true; rt.scissorTest = true;   // (the canvas's own encoding, as the cache's target: scBuild)
+      const m = new THREE.ShaderMaterial({ uniforms: { t: { value: rt.texture }, R: { value: new THREE.Vector4() }, U: { value: new THREE.Vector4() } }, depthTest: false, depthWrite: false, toneMapped: false, transparent: true,
+        blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+        vertexShader: 'uniform vec4 R; uniform vec4 U; varying vec2 v; void main(){ vec2 p = position.xy * 0.5 + 0.5; v = U.xy + p * U.zw; gl_Position = vec4(R.xy + p * R.zw, 0.0, 1.0); }',
+        fragmentShader: 'uniform sampler2D t; varying vec2 v; void main(){ gl_FragColor = texture2D(t, v); }' });
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; const s = new THREE.Scene(); s.add(q);
+      this.tss = { rt, q, s, c: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), lit: false };
+    }
+    const T = this.tss; if (!T.lit) { T.lit = true; this.scene.traverse(o => { if ((o as THREE.Light).isLight) o.layers.enable(TOY_LAYER); }); }
+    const [wl, wr, wt, wb] = this.win, n = cam.near, pm = cam.projectionMatrix.clone(), mask = cam.layers.mask, ac = r.autoClear, prev = r.getRenderTarget(), ca = r.getClearAlpha();
+    const SS = Math.max(1, Math.min(4, TOY_SS)), MAXS = Math.floor(512 / SS);
+    for (const R of roots) {
+      R.visible = true; R.traverse(o => o.layers.enable(TOY_LAYER)); R.updateMatrixWorld(true);
+      // its screen box (canvas pixels) from its parts' boxes, a few pixels of margin; pixel-aligned so the 2x target box-filters exactly
+      const B = this.tssBox.makeEmpty(); R.traverseVisible(o => { const me = o as THREE.Mesh; if (!me.isMesh) return; const g = me.geometry; if (!g.boundingBox || me.userData.flat) g.computeBoundingBox(); const bb = g.boundingBox!; for (let k = 0; k < 8; k++) { const v = this.tssV.set(k & 1 ? bb.max.x : bb.min.x, k & 2 ? bb.max.y : bb.min.y, k & 4 ? bb.max.z : bb.min.z).applyMatrix4(me.matrixWorld).project(cam); B.expandByPoint(v); } });
+      if (B.isEmpty() || B.max.z < -1 || B.min.z > 1) continue;
+      let px0 = Math.floor((B.min.x * 0.5 + 0.5) * cw) - 2, px1 = Math.ceil((B.max.x * 0.5 + 0.5) * cw) + 2, py0 = Math.floor((B.min.y * 0.5 + 0.5) * ch) - 2, py1 = Math.ceil((B.max.y * 0.5 + 0.5) * ch) + 2;
+      px0 = Math.max(0, px0); py0 = Math.max(0, py0); px1 = Math.min(cw, px1); py1 = Math.min(ch, py1); const w = px1 - px0, h = py1 - py0;
+      if (w < 2 || h < 2) continue;
+      if (w > MAXS || h > MAXS) { r.autoClear = false; cam.layers.set(TOY_LAYER); r.render(this.scene, cam); cam.layers.mask = mask; r.autoClear = ac; continue; }   // (bigger than the target: drawn in place over the picture's depth, as before)
+      // the camera's window narrowed to the box
+      const l = wl + (wr - wl) * px0 / cw, rr = wl + (wr - wl) * px1 / cw, b = wb + (wt - wb) * py0 / ch, t = wb + (wt - wb) * py1 / ch;
+      cam.projectionMatrix.makePerspective(l, rr, t, b, n, cam.far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+      T.rt.viewport.set(0, 0, w * SS, h * SS); T.rt.scissor.set(0, 0, w * SS, h * SS);
+      r.setRenderTarget(T.rt); r.setClearAlpha(0); r.autoClear = false; r.clear(true, true, false); cam.layers.set(TOY_LAYER); r.render(this.scene, cam); cam.layers.mask = mask;
+      cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pm).invert();
+      r.setRenderTarget(prev); r.setClearAlpha(ca);
+      const u = (T.q.material as THREE.ShaderMaterial).uniforms; (u.R.value as THREE.Vector4).set(px0 / cw * 2 - 1, py0 / ch * 2 - 1, w / cw * 2, h / ch * 2); (u.U.value as THREE.Vector4).set(0, 0, w * SS / 512, h * SS / 512);
+      r.render(T.s, T.c); r.autoClear = ac;
+      this.toySSStats.pics++; this.toySSStats.px += w * h;
+    }
+    r.autoClear = ac;
+  }
   private scSettled() { const h = this.scWinHist, w = this.win[1] - this.win[0]; h.push(w); if (h.length > 6) h.shift(); return h.length >= 6 && Math.max(...h) - Math.min(...h) < Math.abs(w) * 0.001; }
   private scBuild(cw: number, ch: number, key: string, glob: number[], stat: THREE.Object3D[], why: string) {
     const r = this.renderer; const [l, rr, t, b] = this.win, ww = rr - l, wh = t - b;

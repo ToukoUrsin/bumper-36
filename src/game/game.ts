@@ -354,6 +354,9 @@ const CUE_LEAD = 2.5;
 export const EAR_REVEAL = 1.5, EAR_WAIT = 2.5, EAR_PAY = 2000;
 /** round N: voices queue (Game.voiceQueue): a line waits at most VOICE_Q s for the one playing; a line with under LINE_FINISH s left is never cut */
 const VOICE_Q = 6, LINE_FINISH = 2.2, SENT_MAX = 2.5;
+/** round O (lead, u27: "a long cast line cut short by a wrong sound"): a wrong sound under a line ducks it (VOICE_DUCK of its level for DUCK_SECS) and the
+ *  line goes on to the end of its sentence (., ! or ?) when that comes within SENT_FIN s, then the cover; only a longer sentence still ends at a clause */
+const SENT_FIN = 5, VOICE_DUCK = 0.45, DUCK_SECS = 1.1;
 /** seconds of ball save once a new ball reaches the playfield (and for the first ball on the air) */
 /** while the cast covers a wrong sound on the air: every bumper and target pays ADLIB_PAY for ADLIB_SECS */
 const ADLIB_SECS = 12; const ADLIB_PAY = 250;
@@ -2252,7 +2255,7 @@ export class Game {
     const p = this.runCue(st, CUE_LEAD).then(async r => {
       // a hit pays and sounds at once, over the tail of the line; a wrong sound interrupts the line (the cast stops and covers, live)
       if (r.outcome === 'hit' && tok === this.runToken) { await this.resolveCue(st, r); return { r, done: true }; }
-      if (r.outcome === 'wrong' && tok === this.runToken) { if (this.voiceLeft() > LINE_FINISH) this.fadeVoiceAtWord(0.12); this.cutLine?.(); await this.resolveCue(st, r); return { r, done: true }; }
+      if (r.outcome === 'wrong' && tok === this.runToken) { if (this.voiceLeft() > LINE_FINISH && this.finishSentence(0.12)) { /* the line's own say() ends at its sentence's end */ } else this.cutLine?.(); await this.resolveCue(st, r); return { r, done: true }; }
       return { r, done: false };
     });
     this.earlyCue = { id: st.id, tok, p };
@@ -2583,7 +2586,21 @@ export class Game {
     if (d <= 0.01) { this.audio.fadeOut(vp as any, fade); return; }
     try { const t = this.audio.now + d; vp.gain.gain.cancelScheduledValues(t); vp.gain.gain.setTargetAtTime(0, t, Math.max(0.02, fade / 3)); vp.src.stop(t + fade + 0.1); this.wordCuts++; } catch { this.audio.fadeOut(vp as any, fade); }
   }
-  wordCuts = 0;
+  wordCuts = 0; ducks = 0;
+  /** round O: a wrong sound under a line: duck it, let it finish its sentence (within SENT_FIN s), then end it there (its say() returns then, so the
+   *  script and the cover follow it). false: no word times or no sentence end close enough (the caller cuts as before, at a clause or a word's end) */
+  private finishSentence(fade: number): boolean {
+    const vp = this.voiceP as unknown as { src: AudioBufferSourceNode; gain: GainNode } | null; const L = this.lineAt; if (!vp || !L) { this.fadeVoiceAtWord(fade); return false; }
+    const now = this.audio.now, a = now - L.at; let i = L.w.findIndex(x => a < x[1]); if (i < 0) i = L.w.length - 1;
+    let j = -1; for (let k = i; k < L.w.length && L.w[k][1] - a <= SENT_FIN; k++) if (/[.!?]["'\u2019\u201d)]*$/.test(L.words?.[k] || '') || k === L.w.length - 1) { j = k; break; }
+    if (j < 0) { this.fadeVoiceAtWord(fade); return false; }
+    const d = Math.max(0, L.w[j][1] - a + 0.04), last = j === L.w.length - 1; this.ducks++; if (!last) { this.cutsSent++; this.voiceCuts++; }
+    this.voiceEnd = Math.min(this.voiceEnd, now + d + fade);
+    try { const g = vp.gain.gain, g0 = g.value || 1; g.cancelScheduledValues(now); g.setTargetAtTime(g0 * VOICE_DUCK, now, 0.04); g.setTargetAtTime(g0, now + Math.min(DUCK_SECS, d), 0.12);
+      if (!last) { const t = now + d; g.setTargetAtTime(0, t, Math.max(0.02, fade / 3)); vp.src.stop(t + fade + 0.1); } } catch { /* (a stub or a stopped source: the slot above still ends the line) */ }
+    const c = this.cutLine; if (c) void this.untilAudio(now + Math.max(0.05, d + fade)).then(() => c());
+    return true;
+  }
   cutLine: (() => void) | null = null; skipReh = false;
   /** S during the rehearsal: straight to the air (for players who know the table) */
   skipRehearsal() {
