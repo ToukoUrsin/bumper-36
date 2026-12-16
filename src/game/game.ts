@@ -68,7 +68,7 @@ export const SKILL_BANDS: Record<string, [number, number]> = { A: [0.28, 0.42], 
 /** round-10 fun audit cuts: the pause after a drain (was 1.4 s) and how long an untouched ball waits in the plunger lane (was 3 s) */
 export const DRAIN_HOLD = 1.0, LANE_IDLE = 2.5;
 /** round M: what each hit on the held-over cow pays (her encore) */
-export const ENCORE_PAY = 300;
+export const ENCORE_PAY = 300, ENCORE_MAX = 5;   // (at most five paid encores a show: a second night's cow roams five minutes; sims had 17-29 hits a show)
 /** the show's first ball waits this long untouched in the plunger lane before it launches itself (round 10: was a 2.4 s auto launch, which took the skill shot away) */
 export const FIRST_IDLE = 8;
 /** FOOTSTEPS: rollover passes (both sides together) that pay the FOOTSTEPS award and relight an unlit outlane SAVE (tuned with tools/show-sim.mjs, look-notes round 10b) */
@@ -1143,7 +1143,7 @@ export class Game {
     if (e.kind === 'postkick') { this.audio.knocker(); this.audio.post(1); this.flash.set('upPost', 1); this.shake = Math.max(this.shake, 0.3); return; }
     if (e.kind === 'toy') { this.audio.bumper(); void this.audio.play('audio/sfx/cowbell.mp3', 'table', { gain: 0.5, rate: 1.1 }); this.cowTurn = 0.4;
       // round M: the held-over cow takes an encore on each hit while her own story is not on the air tonight
-      if (this.heldCow && this.live && !this.closing && !this.flags.has('cow')) { this.encores++; this.addListeners(ENCORE_PAY, ''); this.flash.set('toy:cow', 1.5); if (this.gt - this.encoreBn > 4) { this.encoreBn = this.gt; this.bn('THE COW\u2019S ENCORE \u00b7 +' + ENCORE_PAY, 'good'); } }
+      if (this.heldCow && this.live && !this.closing && !this.flags.has('cow') && this.encores < ENCORE_MAX) { this.encores++; this.addListeners(ENCORE_PAY, ''); this.flash.set('toy:cow', 1.5); if (this.gt - this.encoreBn > 4) { this.encoreBn = this.gt; this.bn('THE COW\u2019S ENCORE \u00b7 +' + ENCORE_PAY, 'good'); } }
       else this.addListeners(50, ''); return; }
     if (e.kind === 'post') { this.audio.post(e.speed); this.demoHit(); return; }
     if (e.kind === 'gate') { this.audio.post(e.speed); return; }
