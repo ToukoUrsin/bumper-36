@@ -167,7 +167,9 @@ export const FIRST_PAPER = { head: "NEW SOUND MAN'S FIRST NIGHT ON THE AIR", sub
  *  shot all night (no clean red, no direct hit: a caught ball flipped straight onto what it hit) gets this headline, no ending and the STAND-IN grade */
 export function luckyPaper(toys: string[]) {
   const nm = toys.map(t => 'THE ' + t.toUpperCase()), list = nm.length > 1 ? nm.slice(0, -1).join(', ') + ' AND ' + nm[nm.length - 1] : nm[0] || '';
-  return { head: list ? 'A LUCKY BOUNCE PUTS ' + list + ' ON THE AIR; NOBODY AIMED' : 'A LUCKY BOUNCE SHOW: THE SOUND MAN NEVER TAKES AIM', sub: 'Not one shot all night was a ball caught on a flipper and flipped straight at what it hit; the bounces did the rest. The stars and the endings go to aimed shots.' };
+  // (the headline no longer than the flail one that ships, 51 characters: a two- or three-line head pushed the paper's buttons at 1366x620)
+  void list; const sh = toys.map(t => t.toUpperCase());
+  return { head: sh.length === 1 ? 'THE ' + sh[0] + ' GETS ON BY A LUCKY BOUNCE; NOBODY AIMED' : sh.length === 2 ? sh[0] + ' AND ' + sh[1] + ' GET ON BY LUCKY BOUNCES; NOBODY AIMED' : sh.length > 2 ? sh.join(', ') + ': ALL LUCKY BOUNCES; NOBODY AIMED' : 'A LUCKY BOUNCE SHOW: THE SOUND MAN NEVER TAKES AIM', sub: 'Not one shot all night was a ball caught on a flipper and flipped straight at what it hit; the bounces did the rest. The stars and the endings go to aimed shots.' };
 }
 /** round P: the sound man's grade (the paper's stars), 1 STAND-IN .. 4 STAR SOUND MAN. Every grade above STAND-IN needs an aimed shot (a clean red or a
  *  direct hit); SHARPSHOOTER and STAR also need AIM_ACC of the caught-and-flipped shots on target (round O) */
