@@ -1211,6 +1211,9 @@ export class Game {
   /** round N (lamp bot: the storm came true in 12 -> 5 of 16 first shows once the first dare was thunder or hooves by seed): while no story is on the air the
    *  first dare swaps between the show's two reds every dareSwap s (was once, one way), so both are offered early; darePing = false is round M's one swap */
   darePing = true; dareStartLog: [string, number][] = [];
+  /** round N (sims: the ping-pong alone left the storm at 10 of 32 lamp-bot first shows): a dare after a story lands names a red not dared yet this show first,
+   *  so a show that opened on the hooves dares the thunder next (was: the hooves again); darePref = false is round M's order */
+  darePref = true;
   dareAt = DARE_AT; dareOn = true; dareProp = ''; private dareSkip = ''; dareSwap = DARE_SWAP; private dareT0 = -1; private dareDoneT = -99; dareN = 0; dareAssists = 0; airStories = 0; airStoryLog: [string, number][] = []; storyDareLog: [string, number, number][] = [];
   private demoSendT = -9; private demoDrop = false; keepCowbell = false; private assistT = -9; demoAssists = 0; demoRung = 0;
   /** round 20: the guided flip, invisible: a flip that met the ball is turned by the smallest angle (up to maxDa) that the table's own physics carries onto
@@ -1598,7 +1601,8 @@ export class Game {
     // round M (u25: two first shows gave the same story and ending): the first two reds in a show's own order (thunder or hooves first, from the show's seed)
     const RP = this.rehProp; const o2 = ['thunder', 'coconuts', 'cowbell'].filter(p => p !== RP); if (this.dareFlip < 0) this.dareFlip = this.sim.rng() < 0.5 ? 1 : 0; if (this.dareFlip && !this.dareFixed) o2.reverse(); const order = o2.concat(RP);   // (round J: the rehearsal's own red last; Episode 202 rehearses the hooves)
     const open = (q: string) => { const o = this.objOfProp(q); return !!o && !this.flags.has(o.toy!); };
-    const p = order.find(q => q !== this.dareSkip && open(q)) ?? order.find(open); if (!p) { this.dareOn = false; return; }
+    const fresh = (q: string) => !this.dareStartLog.some(x => x[0] === q);
+    const p = (this.darePref ? order.find(q => q !== this.dareSkip && open(q) && fresh(q)) : undefined) ?? order.find(q => q !== this.dareSkip && open(q)) ?? order.find(open); if (!p) { this.dareOn = false; return; }
     const o = this.objOfProp(p)!; this.dareProp = p; this.dareT0 = this.gt; this.dareN++; this.dareStartLog.push([p, +(this.gt - this.airT0).toFixed(1)]);
     const what = this.redWhat(o);
     this.bn("DIRECTOR'S DARE: " + o.label + ' \u00b7 ' + (this.firstHelp ? 'FLIP THE BALL AT IT' : 'CATCH THE BALL, THEN FLIP IT AT IT') + ' TO PUT ' + what + ' ON THE AIR', 'info');

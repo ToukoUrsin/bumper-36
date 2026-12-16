@@ -443,6 +443,10 @@ const LITE_DPS = Number(q.get('litedps')) || 4.5; let titleDps = -1;
 const SOFT_PR_DPS = Number(q.get('prdps')) || 30, SOFT_PR_MID = 24, SOFT_PR_LOW = 0.43; let prStepped = false, titleSecs = 0, prSteps = 0, probeDps = -1;
 /** software GL's pixel ratio: the probe's (softMin) until the title's probe decides, then the sharp one (prSteps 1), the old one (3) or the low one (2) */
 let titlePrOn = false; const NOTITLEPR = q.has('notitlepr');
+/** round N (spike probe 1920: Space's worst frame was the held title's ratio going back to play's, gl.setSize 259 ms for a 1920 canvas): the sharp held
+ *  title only where its canvas is small (1366x768 class: a 100 ms switch at most); a wider window holds the title at play's ratio, one canvas size from
+ *  the title into play (?titlepr = the sharp title at any size, round K2) */
+const titlePrFits = () => q.has('titlepr') || innerWidth * innerHeight <= 1600 * 900;
 /** round M (spike probe: Space's worst frame was the held title's pixel ratio going back to play's, a canvas resize, 188 ms at 1366): test knobs for the A/B:
  *  ?prearly = the switch in startShow, before the title's DOM goes; ?prlate=MS = the title's ratio kept MS ms into play */
 const PR_EARLY = q.has('prearly'), PR_LATE = Number(q.get('prlate')) || 0; let playT0 = -1e9;
@@ -786,7 +790,7 @@ function frame(now: number) {
   if (TEST && hold !== view.titleHold) ((window as any).__marks ||= []).push([Math.round(performance.now()), hold ? 'hold' : 'unhold']);
   // round K (u22, both judges: "the table crisp at least on the title"): a machine that passed the probe draws the held title at the window's own
   // resolution (1366's number of pixels at most); the held title is a picture every 2 s, so the cost is those pictures; ?notitlepr: the old way
-  { const hp = soft && (hold || (titlePrOn && PR_LATE > 0 && state === 'play' && now - playT0 < PR_LATE)) && prSteps === 1 && !noAdapt && !lite && !NOTITLEPR; if (hp !== titlePrOn) { titlePrOn = hp; pr = hp ? titlePr() : softPr(); view.setPixelRatio(pr, true); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'titlepr', +pr.toFixed(3)]); } }
+  { const hp = soft && (hold || (titlePrOn && PR_LATE > 0 && state === 'play' && now - playT0 < PR_LATE)) && prSteps === 1 && !noAdapt && !lite && !NOTITLEPR && titlePrFits(); if (hp !== titlePrOn) { titlePrOn = hp; pr = hp ? titlePr() : softPr(); view.setPixelRatio(pr, true); if (TEST) ((window as any).__marks ||= []).push([Math.round(performance.now()), 'titlepr', +pr.toFixed(3)]); } }
   view.titleHold = hold; view.titleLamps(hold);
   const held = hold && now > holdBurst && now - holdPic < HOLD_TICK * 1000; if (hold && !held) holdPic = now;
   view.setRenderEvery(held ? 1e9 : ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)

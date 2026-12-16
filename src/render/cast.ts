@@ -223,6 +223,8 @@ function twin(m: HTMLCanvasElement): [HTMLCanvasElement, HTMLCanvasElement] { co
 const CAST_PLAY_K = 1.3;
 /** round K: ?castsync paints a new cast size in one go (the old way, for the A/B) */
 const CAST_SYNC = new URLSearchParams(location.search).has('castsync');
+/** round N: ?notalk hides the booth's talkback meter (the A/B of its cost) */
+const NOTALK = new URLSearchParams(location.search).has('notalk'); if (NOTALK) document.documentElement.classList.add('notalk');
 /** round M: a figure in five steps (body, the arms, the head and gesture, then the light) so no step passes ~40 ms on software GL; ?castcoarse = round K's two */
 const CAST_COARSE = new URLSearchParams(location.search).has('castcoarse'), CAST_BUDGET = 18;
 export class Cast {
@@ -454,6 +456,7 @@ export class Cast {
   /** round N (u25: the voices must be seen driving the table): the booth's talkback meter, seven bars that open with each of the director's syllables
    *  (the same word times his mouth takes) and fall shut between words; written at 15 Hz and only when a bar changes */
   private talkback(vz: string, now: number) {
+    if (NOTALK) return;
     const lv = vz === 'A' ? 1 : vz === 'O' ? 0.85 : vz === 'E' ? 0.7 : vz === 'M' ? 0.3 : 0; const q = Math.floor(now * 15);
     if (q === this.talkQ && lv > 0) return; this.talkQ = q; this.talk.classList.toggle('on', lv > 0);
     const SH = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45];
