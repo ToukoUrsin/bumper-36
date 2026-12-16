@@ -413,7 +413,7 @@ ${(() => { // round K (u22: "a flailing bot got A GOOD SHOW, two stories and end
   const on = r.clean - (r.both || 0), aim = r.cleanReds || 0; const G = [['STAND-IN', ''], ['ON CUE', '4 cues on the mark'], ['SHARPSHOOTER', 'a red on the air from your own caught-and-aimed shot'], ['STAR SOUND MAN', '7 cues on the mark and 2 aimed reds']];
   const lv = aim >= 2 && on >= 7 ? 4 : aim >= 1 ? 3 : on >= 4 ? 2 : 1; const nx = G[lv];
   return '<div class="grade">YOUR GRADE <span class="st">' + '\u2605'.repeat(lv) + '\u2606'.repeat(4 - lv) + '</span> <b>' + G[lv - 1][0] + '</b>' + (nx ? ' \u00b7 NEXT: <b>' + nx[0] + '</b>, ' + esc(nx[1]) : ' \u00b7 THE TOP GRADE') + '</div>'; })()}
-${r.night2 ? '<div class="own">SECOND NIGHT: <b>' + (r.tier === 'great' || r.tier === 'wild' ? 'WON' : 'NOT WON YET') + '</b> \u00b7 ' + (r.tier === 'great' || r.tier === 'wild' ? 'an ending on the wet table' : 'an ending on the wet table wins it') + '</div>' : ''}
+${r.night2 ? '<div class="own">SECOND NIGHT: <b>' + (r.tier === 'great' || r.tier === 'wild' ? 'WON' : 'NOT WON YET') + '</b> \u00b7 ' + (r.tier === 'great' || r.tier === 'wild' ? 'an ending on the wet table' : 'an ending on the wet table wins it') + (r.byEar && r.byEar[1] ? ' \u00b7 BY EAR <b>' + r.byEar[0] + '</b> of ' + r.byEar[1] + ' calls' : '') + '</div>' : ''}
 <div class="cols">
   <div class="big"><div class="k">LISTENERS</div><div class="v">${fmt(r.listeners)}</div><div class="k2">tuned in at sign-off</div></div>
   <div class="facts">

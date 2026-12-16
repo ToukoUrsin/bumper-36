@@ -1,0 +1,18 @@
+// round N: the first show's dares and the second night's by-ear calls, from show-sim runs files.
+// node tools/dare-sum.mjs bots suffix   e.g. lamp,judge,flail -s3000   (reads test-out/runs-<bot>-ep<1|2><suffix>.json)
+import fs from 'node:fs';
+const [BOTS = 'lamp,judge,flail', SUF = '-s3000'] = process.argv.slice(2);
+const med = a => { const s = a.filter(x => x != null).sort((p, q) => p - q); return s.length ? +s[Math.floor(s.length / 2)].toFixed(1) : null; };
+const out = {};
+for (const b of BOTS.split(',')) for (const e of [1, 2]) {
+  const f = 'test-out/runs-' + b + '-ep' + e + SUF + '.json'; if (!fs.existsSync(f)) continue; const R = JSON.parse(fs.readFileSync(f, 'utf8')); const n = R.length;
+  const has = (x, t) => (x.storyToys || []).includes(t) || (x.flags || 0) && false;
+  const firstAt = (x, p) => { const d = (x.dareStarts || []).find(y => y[0] === p); return d ? d[1] : null; };
+  const o = { n, storm: R.filter(x => (x.storyToys || []).includes('storm')).length, horse: R.filter(x => (x.storyToys || []).includes('horse')).length, cow: R.filter(x => (x.storyToys || []).includes('cow')).length,
+    thunderDared: R.filter(x => firstAt(x, 'thunder') != null).length, medThunderAt: med(R.map(x => firstAt(x, 'thunder'))), hoovesDared: R.filter(x => firstAt(x, 'coconuts') != null).length, medHoovesAt: med(R.map(x => firstAt(x, 'coconuts'))),
+    bothIn60: R.filter(x => { const a = firstAt(x, 'thunder'), c = firstAt(x, 'coconuts'), w = firstAt(x, 'cowbell'); return [a, c, w].filter(v => v != null && v < 60).length >= 2; }).length,
+    noStory: R.filter(x => !(x.storyToys || []).length).length, medFirstStory: med(R.map(x => x.storyFirstAt)), dares: med(R.map(x => (x.dareStarts || []).length)),
+    earCalls: R.reduce((s, x) => s + (x.earCalls || 0), 0), earHits: R.reduce((s, x) => s + (x.earHits || 0), 0), clean: med(R.map(x => x.clean)), listeners: med(R.map(x => x.listeners)), tiers: R.reduce((m, x) => (m[x.tier] = (m[x.tier] || 0) + 1, m), {}) };
+  out[b + '-ep' + e] = o;
+}
+for (const [k, v] of Object.entries(out)) console.log('DARESUM', k, JSON.stringify(v));

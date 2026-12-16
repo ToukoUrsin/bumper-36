@@ -3,7 +3,7 @@ import './style.css';
 import { loadFonts } from './render/fonts.ts';
 import { buildTable } from './sim/table.ts';
 import { TableView, type Tier, type ViewState } from './render/scene.ts';
-import { Game, showAssets, selectShow, loadEndings, endingsOf, loadSaved, SKILL_BANDS, type Episode, type Result, type SavedShow } from './game/game.ts';
+import { Game, showAssets, selectShow, loadEndings, endingsOf, loadSaved, SKILL_BANDS, EAR_REVEAL, EAR_PAY, type Episode, type Result, type SavedShow } from './game/game.ts';
 import { AudioEngine } from './game/audio.ts';
 import { EP1_PROPS, EP2_PROPS, type PropInfo } from './game/props.ts';
 import EP1 from './data/episode1.json';
@@ -317,13 +317,13 @@ function showTitle() {
     let cut = document.getElementById('tCut') as HTMLButtonElement | null;
     if (!cut) { cut = document.createElement('button'); cut.id = 'tCut'; row.append(' ', cut); cut.addEventListener('click', () => { everyLine = !everyLine; try { localStorage.setItem('bumper36.cut', everyLine ? 'every' : 'director'); } catch { /* private mode */ } showTitle(); }); }
     if (nightMode && !n2Open()) nightMode = false;
-    cut.textContent = everyLine ? 'EVERY LINE \u00b7 9 MIN' : nightMode ? 'SECOND NIGHT \u00b7 5 MIN \u00b7 NO HELP' : !epPlayed.has(showId) ? 'FIRST SHOW \u00b7 3 MIN' : 'DIRECTOR\u2019S CUT \u00b7 5 MIN';
+    cut.textContent = everyLine ? 'EVERY LINE \u00b7 9 MIN' : nightMode ? 'SECOND NIGHT \u00b7 5 MIN \u00b7 BY EAR' : !epPlayed.has(showId) ? 'FIRST SHOW \u00b7 3 MIN' : 'DIRECTOR\u2019S CUT \u00b7 5 MIN';
     // round I: the second night's lamp: open once this episode's first show reached the paper; N or a click picks it, its record beside it
     let nt = document.getElementById('tNight') as HTMLButtonElement | null; const anyFirst = lsJ<string[]>('bumper36.firsts', []).length > 0;
     if (!nt && (n2Open() || anyFirst)) { nt = document.createElement('button'); nt.id = 'tNight'; row.append(' ', nt); nt.addEventListener('click', () => { if (!n2Open()) return; nightMode = !nightMode; showTitle(); }); }
     if (nt) { const rec = n2Rec(); nt.classList.toggle('on', nightMode); nt.disabled = !n2Open();
       nt.textContent = !n2Open() ? '\u263e SECOND NIGHT (AFTER ' + s.no + '\u2019S FIRST SHOW)' : (nightMode ? '\u263e SECOND NIGHT ON (N)' : '\u263e SECOND NIGHT (N)') + (rec ? (rec.won ? ' \u00b7 WON' : '') + ' \u00b7 BEST ' + rec.best.toLocaleString('en-US') : '');
-      nt.title = 'The same episode on a wet, faster table: the storm stays all show and the director gives no help'; }   // round 22 (u12): an episode's first show plays the short cut
+      nt.title = 'The same episode on a wet, faster table: the storm stays all show, and the director\u2019s voice is the cue: each lamp lights 1.5 s after his call (BY EAR pays for a hit before it)'; }   // round 22 (u12): an episode's first show plays the short cut
     cut.title = 'Switch between the tight cut and every line of the 1936 script';
     const sv = loadSaved(); let rb = document.getElementById('tResume') as HTMLButtonElement | null;
     if (sv && SHOWS[sv.show]) {
@@ -335,7 +335,8 @@ function showTitle() {
     if (!rt) { rt = document.createElement('div'); rt.id = 'tRoutes'; row.after(rt); }
     // round 13: a first visit (no show played, no ending found) sees one rule on the title, the pitch; the two routes and the ending ladder come after the first show
     rt.style.display = firstVisit() ? 'none' : '';
-    rt.innerHTML = '<span class="rl">TWO WAYS TO WIN</span><span class="rc"><b>CLEAN</b>most gold cues on the mark</span><span class="rw"><b>WILD</b>shoot the red temptations straight, still answer every cue</span>';
+    // round N: on the second night the routes give way to its one rule: play by ear
+    rt.innerHTML = nightMode ? '<span class="rl">SECOND NIGHT \u00b7 PLAY BY EAR</span><span class="ear">The director calls each sound out loud; its lamp lights ' + EAR_REVEAL + ' s later. Hit it first: <b>BY EAR +' + EAR_PAY.toLocaleString('en-US') + '</b></span>' : '<span class="rl">TWO WAYS TO WIN</span><span class="rc"><b>CLEAN</b>most gold cues on the mark</span><span class="rw"><b>WILD</b>shoot the red temptations straight, still answer every cue</span>';
   }
   const found = loadEndings().filter(k => ENDING_ORDER.includes(k));
   const n = document.getElementById('tEndN'); if (n) n.textContent = found.length + '/' + ENDING_ORDER.length;

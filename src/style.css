@@ -258,6 +258,14 @@ html:not(.portrait) .paper { width: min(740px, calc(100vw - var(--bgw) - 24px));
 #tRoutes b { display: block; font-family: 'Limelight', serif; font-weight: 400; font-size: 17px; letter-spacing: .12em; margin-bottom: 1px; }
 #tRoutes .rc { border-color: rgba(232,196,106,.75); } #tRoutes .rc b { color: #f0cc6e; }
 #tRoutes .rw { border-color: rgba(230,100,74,.8); } #tRoutes .rw b { color: #ff7a5c; }
+#tRoutes .ear { grid-column: 1 / -1; text-align: center; padding: 6px 10px 7px; border-radius: 8px; border: 1.5px solid rgba(232,196,106,.75); background: rgba(0,0,0,.3); font-family: 'Courier Prime', monospace; font-weight: 700; font-size: 14.5px; line-height: 1.25; color: #f6ead0; }
+#tRoutes .ear b { display: inline; font-size: inherit; letter-spacing: .08em; margin: 0; color: #f0cc6e; }
+html.band:not(.portrait) #tRoutes .ear { font-size: 12px; padding: 4px 8px 5px; }
+/* round N: the booth's talkback meter: seven amber bars that ride the director's words (the ElevenLabs word times) while he speaks */
+#cast .booth .talk { position: absolute; left: 7%; bottom: 9%; width: 30%; height: 24%; z-index: 3; display: flex; align-items: center; gap: 6%; padding: 0 3%; box-sizing: border-box; border-radius: 4px; background: rgba(20,8,4,.78); border: 1px solid rgba(255,190,90,.45); opacity: .55; }
+#cast .booth .talk.on { opacity: 1; border-color: #ffcf6a; }
+#cast .booth .talk i { flex: 1; height: 86%; border-radius: 2px; background: #ffcf6a; transform: scaleY(.08); will-change: transform; }
+#cast .booth .talk.on i { background: #ffe39a; }
 .portrait #tRoutes { grid-template-columns: 1fr; }
 /* the title card on short screens: one-line marquee and tighter rows, so nothing (pre-line, links) falls off the card */
 @media (max-height: 860px) {
