@@ -143,6 +143,11 @@ const GLIDE_HOLD = 2600, GLIDEDRAW = TEST && new URLSearchParams(location.search
  *  cached table is smoothed once a build (FXAA + CAS), the toys had no smoothing at all and stair-stepped at 0.43-0.75 of the window's pixels.
  *  ?notoyss = the old way, ?toyss=N the factor (test) */
 const NOTOYSS = TEST && new URLSearchParams(location.search).has('notoyss'), TOY_SS = (TEST && Number(new URLSearchParams(location.search).get('toyss'))) || 2, TOY_LAYER = 5;
+/** round O (probe o8: the 1920 title on SwiftShader repainted the tin cast's figures 15-27 times a 1.5 s window, mouths, waves, the lit tone, the
+ *  talkback meter and the backbox acts of the title's parade; 1366's title has no cast and ran 60 from 3 s): on software GL the title's cast stands
+ *  still (Cast.still: captions only). ?livecast = the old way */
+const STILLCAST_OFF = TEST && new URLSearchParams(location.search).has('livecast');
+const TOY_SHARP = TEST && new URLSearchParams(location.search).has('toysharp') ? Number(new URLSearchParams(location.search).get('toysharp')) : 0.6;
 const RDPR = Math.min(2, window.devicePixelRatio || 1);
 function rasterFit(o: { el: HTMLCanvasElement; m?: HTMLCanvasElement; n?: number }, cssW: number, aspect: number) {
   const m = o.m!; const want = Math.max(16, Math.min(m.width, Math.ceil(cssW * RDPR / 8) * 8));
@@ -1395,7 +1400,7 @@ export class TableView {
     }
     // (round 23: through the story moment the cast keep their places: the push-in would squeeze their columns to nothing)
     this.sideL = !v.attract && this.band ? x0 : 0;   // (round M: the story plate stands in the left panel when it is wide enough)
-    if (v.attract || this.momEnv() <= 0) c.layout(this.w, this.h, f.ay, x0, wr - x1, x1, !!v.attract); c.update((v as unknown as { board?: unknown }).board, now); c.toys(v); c.drift(this.view.oy, dt); if (TEST) (window as any).__acts = c.acts;
+    if (v.attract || this.momEnv() <= 0) c.layout(this.w, this.h, f.ay, x0, wr - x1, x1, !!v.attract); c.still = this.softGL() && !!v.attract && !STILLCAST_OFF; c.update((v as unknown as { board?: unknown }).board, now); c.toys(v); c.drift(this.view.oy, dt); if (TEST) (window as any).__acts = c.acts;
   }
   private castEl: HTMLElement | null = null; private castKey = ''; private castOp = 0; private castBox = { t: 0, x: 0, y: 0, w: 0 };
   private castLine: HTMLElement | null = null; private momKey2 = ''; private momPY = 0.6;
@@ -1860,10 +1865,12 @@ export class TableView {
     if (!this.tss) {
       const rt = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: true, stencilBuffer: false, samples: 0 }); rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter; rt.texture.generateMipmaps = false;
       rt.texture.internalFormat = 'RGBA8'; rt.texture.colorSpace = THREE.SRGBColorSpace; (rt as any).isXRRenderTarget = true; rt.scissorTest = true;   // (the canvas's own encoding, as the cache's target: scBuild)
-      const m = new THREE.ShaderMaterial({ uniforms: { t: { value: rt.texture }, R: { value: new THREE.Vector4() }, U: { value: new THREE.Vector4() } }, depthTest: false, depthWrite: false, toneMapped: false, transparent: true,
+      const m = new THREE.ShaderMaterial({ uniforms: { t: { value: rt.texture }, R: { value: new THREE.Vector4() }, U: { value: new THREE.Vector4() }, px: { value: new THREE.Vector3() } }, depthTest: false, depthWrite: false, toneMapped: false, transparent: true,
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
         vertexShader: 'uniform vec4 R; uniform vec4 U; varying vec2 v; void main(){ vec2 p = position.xy * 0.5 + 0.5; v = U.xy + p * U.zw; gl_Position = vec4(R.xy + p * R.zw, 0.0, 1.0); }',
-        fragmentShader: 'uniform sampler2D t; varying vec2 v; void main(){ gl_FragColor = texture2D(t, v); }' });
+        // (box-filtered by the bilinear tap at the 2x texel corner; then a light unsharp against the four neighbours one output pixel away, as the
+        // cached table's CAS keeps its detail: premultiplied colour never above its alpha)
+        fragmentShader: 'uniform sampler2D t; uniform vec3 px; varying vec2 v; vec4 T(vec2 q){ return texture2D(t, clamp(q, vec2(0.0), px.yz)); } void main(){ vec4 c = T(v); vec4 n = (T(v + vec2(px.x, 0.0)) + T(v - vec2(px.x, 0.0)) + T(v + vec2(0.0, px.x)) + T(v - vec2(0.0, px.x))) * 0.25; vec3 o = clamp(c.rgb + ' + TOY_SHARP.toFixed(2) + ' * (c.rgb - n.rgb), vec3(0.0), vec3(c.a)); gl_FragColor = vec4(o, c.a); }' });
       const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; const s = new THREE.Scene(); s.add(q);
       this.tss = { rt, q, s, c: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), lit: false };
     }
@@ -1886,7 +1893,7 @@ export class TableView {
       r.setRenderTarget(T.rt); r.setClearAlpha(0); r.autoClear = false; r.clear(true, true, false); cam.layers.set(TOY_LAYER); r.render(this.scene, cam); cam.layers.mask = mask;
       cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pm).invert();
       r.setRenderTarget(prev); r.setClearAlpha(ca);
-      const u = (T.q.material as THREE.ShaderMaterial).uniforms; (u.R.value as THREE.Vector4).set(px0 / cw * 2 - 1, py0 / ch * 2 - 1, w / cw * 2, h / ch * 2); (u.U.value as THREE.Vector4).set(0, 0, w * SS / 512, h * SS / 512);
+      const u = (T.q.material as THREE.ShaderMaterial).uniforms; (u.R.value as THREE.Vector4).set(px0 / cw * 2 - 1, py0 / ch * 2 - 1, w / cw * 2, h / ch * 2); (u.U.value as THREE.Vector4).set(0, 0, w * SS / 512, h * SS / 512); (u.px.value as THREE.Vector3).set(SS / 512, (w * SS - 1) / 512, (h * SS - 1) / 512);
       r.render(T.s, T.c); r.autoClear = ac;
       this.toySSStats.pics++; this.toySSStats.px += w * h;
     }

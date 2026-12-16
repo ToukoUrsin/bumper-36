@@ -406,7 +406,7 @@ export class Cast {
     // the final picture: the whole tin company bows on the backbox
     const fp = v.finale?.phase || ''; if (fp === 'out' && this.finWas !== 'out' && this.shown) this.bow(); this.finWas = fp;
     const now: Record<ActKind, boolean> = { cow: !!v.cow?.on, horse: !!v.horse?.on, truck: !!v.truck?.on, storm: (v.storm ?? 0) > 0.02 };
-    for (const k of Object.keys(now) as ActKind[]) { if (now[k] && this.toyWas[k] === false && this.shown) this.act(k); this.toyWas[k] = now[k]; }
+    for (const k of Object.keys(now) as ActKind[]) { if (now[k] && this.toyWas[k] === false && this.shown && !this.still) this.act(k); this.toyWas[k] = now[k]; }
   }
   private actT: Record<string, number> = {};
   act(k: ActKind) {
@@ -433,7 +433,11 @@ export class Cast {
   /** per frame: who is lit, and whether a stray noise just threw the arms up (class changes only) */
   /** round 23 (u13: the hero moment): the view's story moment cheers the cast, whatever the event said (the storm, a toy, a twist) */
   private cheerReq = false; cheer() { this.cheerReq = true; }
+  /** round O: the title's cast on software GL stands still (no mouths, waves, lit tone, talkback or acts: each was a repaint of a big layer) */
+  still = false;
   update(board: any, now: number) {
+    if (this.still) { this.cheerReq = false; if (this.stKey !== '#still') { this.stKey = '#still'; this.lastWho = ''; this.talkback('', 0); this.root.classList.remove('startle', 'react'); this.sign.classList.remove('on'); this.booth.classList.remove('lit');
+      for (const f of this.figs) { if (f.v) { f.v = ''; Cast.mouth(f); } f.el.classList.remove('lit', 'wave'); if (f.lit) { f.lit = false; tone(f.cv, false); reflat(f); } } if (this.bk && this.bkLit) { this.bkLit = false; tone([this.bk], false, 0.3); } } return; }
     if (this.cheerReq) { this.cheerReq = false; if (this.shown) { this.reactT = now; this.startleT = now; } }
     if (!this.shown || !board) { for (const f of this.figs) if (f.v) { f.v = ''; Cast.mouth(f); } return; }
     const ln = board.line; const who = ln && ln.age < ln.len + 0.4 ? PART[String(ln.who).toUpperCase()] ?? '' : '';
