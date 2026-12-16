@@ -43,7 +43,7 @@ export interface Step { k: string; id: string; who?: string; text?: string; file
   ride?: { label: string; tap?: string; loop?: string; until: string; drop?: { who: string; text: string } } }
 export interface Episode { id: string; title: string; aired: string; steps: Step[] }
 export interface CueView { prop: string; label: string; objLabel: string; pencil: boolean; rehearsal: boolean; hurry: boolean; toyHint: string[]; demo?: boolean }
-export interface Result { verdict?: 'weak' | 'shaky' | 'good'; season?: string; own?: string[]; tease?: string; weak?: string; cleanReds?: number; listeners: number; ending: string; name?: string; came?: string[]; head?: string; sub?: string; date?: string; tier?: Tier; flags: string[]; clean: number; wrong: number; missed: number; story: number; bestCombo: number; endedEarly: boolean; endingsFound: string[]; adlibs: number; combos?: number; skill?: number; dare?: { text: string; short?: string; made: boolean }; twist?: { name: string; pts: number }; drains?: number; standby?: number; why?: string; how?: string; both?: number; finale?: { hits: number; steps: number; secs: number; toys: string[]; final?: boolean }; direct?: number; flail?: boolean; night2?: boolean; byEar?: [number, number]; first?: boolean; reh?: string[]; lucky?: string[]; encores?: number; dirFire?: boolean; nextHeld?: string[]; nextBack?: boolean }
+export interface Result { verdict?: 'weak' | 'shaky' | 'good'; season?: string; own?: string[]; tease?: string; weak?: string; cleanReds?: number; aimedFlips?: number; catchFlips?: number; directHits?: number; listeners: number; ending: string; name?: string; came?: string[]; head?: string; sub?: string; date?: string; tier?: Tier; flags: string[]; clean: number; wrong: number; missed: number; story: number; bestCombo: number; endedEarly: boolean; endingsFound: string[]; adlibs: number; combos?: number; skill?: number; dare?: { text: string; short?: string; made: boolean }; twist?: { name: string; pts: number }; drains?: number; standby?: number; why?: string; how?: string; both?: number; finale?: { hits: number; steps: number; secs: number; toys: string[]; final?: boolean }; direct?: number; flail?: boolean; night2?: boolean; byEar?: [number, number]; first?: boolean; reh?: string[]; lucky?: string[]; encores?: number; dirFire?: boolean; nextHeld?: string[]; nextBack?: boolean }
 /** the backglass across the top of the screen (look builder draws it; fields agreed in look-notes.md, round 8): what the story needs where the eyes are */
 export interface BoardView {
   show: { title: string; series: string; aired: string }; scene: string; onAir: boolean; rehearsal: boolean;
@@ -105,7 +105,9 @@ function writeJSON(k: string, v: unknown) { try { localStorage.setItem(k, JSON.s
 /** round 12: a red temptation comes true only on purpose: one aimed shot at it (aimed: off a flipper inside SHOT_SECS, from a ball under control, nothing hit on the way); a stray hit only rattles it */
 export const SHOT_SECS = 2;
 /** an aimed shot starts from a held ball: cradled on a raised flipper for AIM_HELD s, flipped while still held or within HELD_GAP s of letting it go */
-export const AIM_HELD = 0.5, HELD_GAP = 1.5;   // round 21: 0.5 s (was 0.3): a random masher's flipper never holds a ball that long, so its stray flips stop putting reds on the air
+export const AIM_HELD = 0.5, HELD_GAP = 1.5;
+/** round O (u27): the paper's top grades need this share of the show's caught-and-flipped shots on target (an aimed red or a called target straight off the flipper) */
+export const AIM_ACC = 0.15;   // round 21: 0.5 s (was 0.3): a random masher's flipper never holds a ball that long, so its stray flips stop putting reds on the air
 /** round 13 (forgiving aim): a glance off a rubber wall no longer spoils the shot, only a bumper, sling, toy or other target does; a ball rolling up to 1.5 m/s off the cradle still counts */
 const TOUCH = new Set(['bumper', 'sling', 'toy', 'target']);
 export const AIM_SPD = 1.5;
@@ -354,6 +356,9 @@ const CUE_LEAD = 2.5;
 export const EAR_REVEAL = 1.5, EAR_WAIT = 2.5, EAR_PAY = 2000;
 /** round N: voices queue (Game.voiceQueue): a line waits at most VOICE_Q s for the one playing; a line with under LINE_FINISH s left is never cut */
 const VOICE_Q = 6, LINE_FINISH = 2.2, SENT_MAX = 2.5;
+/** round O (lead, u27: "a long cast line cut short by a wrong sound"): a wrong sound under a line ducks it (VOICE_DUCK of its level for DUCK_SECS) and the
+ *  line goes on to the end of its sentence (., ! or ?) when that comes within SENT_FIN s, then the cover; only a longer sentence still ends at a clause */
+const SENT_FIN = 5, VOICE_DUCK = 0.45, DUCK_SECS = 1.1;
 /** seconds of ball save once a new ball reaches the playfield (and for the first ball on the air) */
 /** while the cast covers a wrong sound on the air: every bumper and target pays ADLIB_PAY for ADLIB_SECS */
 const ADLIB_SECS = 12; const ADLIB_PAY = 250;
@@ -580,7 +585,7 @@ export class Game {
   /** round 24: the dare's help (ring, mark, aim) is on for the first ball, and in a first show for every ball until a story is on the air */
   // round C (u14: a flailer got two stories from the director's help): the help is the first ball's, and only until one story it helped onto the air
   get firstHelp() { return this.helpBall && this.assisted === 0; }
-  assisted = 0; aimedFlips = 0;
+  assisted = 0; aimedFlips = 0; catchFlips = 0;
   /** round 24 (u13: a cue card, a red card and a director's line at once): in a first show, while no story is on the air and the dared red is lit on
    *  this cue, the red is the one call: the card, the table's called target and the director's words are the red's; the gold cue stays hittable but is
    *  not called, and running out on it costs nothing */
@@ -1571,7 +1576,7 @@ export class Game {
       const rh = this.rehHold, slowPark = !!rh && !rh.air && rh.id === b.id && rh.side === i && this.rehSlowOn && this.rehShot();
       if (slowPark) { this.rehHold = null; this.rehRollT = this.gt; this.rehRollSimT = this.sim.t; this.rehRollSide = i; this.heldLast.set(b.id, [REH_HELD, this.gt]); this.heldT.set(b.id, 0); }
       const win = this.earned && (slowPark || (this.rehRollSide === i && this.rehInWindow()));
-      this.flipHits++; this.flipShotT = this.gt; this.flipSimT = this.sim.t; this.bounced = false; this.touched = false; this.flipSpd = Math.hypot(b.vx, b.vy); this.flipHeld = this.heldFor(b.id, this.earned && this.rehShot() ? REH_GAP : HELD_GAP); this.flipSlow = this.flipSpd < AIM_SPD && this.flipHeld >= this.aimHeld; if (this.flipSlow && this.live && !this.closing) this.aimedFlips++;
+      this.flipHits++; this.flipShotT = this.gt; this.flipSimT = this.sim.t; this.bounced = false; this.touched = false; this.flipSpd = Math.hypot(b.vx, b.vy); this.flipHeld = this.heldFor(b.id, this.earned && this.rehShot() ? REH_GAP : HELD_GAP); this.flipSlow = this.flipSpd < AIM_SPD && this.flipHeld >= this.aimHeld; if (this.flipSlow && this.live && !this.closing) this.aimedFlips++; if (this.flipHeld >= this.aimHeld && this.live && !this.closing) this.catchFlips++;   /* (round O: every flip of a caught ball on the air, the grade's aim accuracy) */
       if (win) this.slowT = Math.min(this.slowT, 0.25);   // (round H: the roll's bullet time ends with the flip: the shot flies at speed)
       if (win) this.rehFlipLog.push([+this.gt.toFixed(2), +(this.gt - this.rehRollT).toFixed(3), this.rehShot() ? 1 : 0]);
       if (win && !this.rehShot() && this.airAssistOn() && !this.airCarry() && this.rollWin) this.lampSimT = this.sim.t;   // (round I: a flip the FLIP lamp timed: the player's shot, not a clean one)
@@ -2252,7 +2257,7 @@ export class Game {
     const p = this.runCue(st, CUE_LEAD).then(async r => {
       // a hit pays and sounds at once, over the tail of the line; a wrong sound interrupts the line (the cast stops and covers, live)
       if (r.outcome === 'hit' && tok === this.runToken) { await this.resolveCue(st, r); return { r, done: true }; }
-      if (r.outcome === 'wrong' && tok === this.runToken) { if (this.voiceLeft() > LINE_FINISH) this.fadeVoiceAtWord(0.12); this.cutLine?.(); await this.resolveCue(st, r); return { r, done: true }; }
+      if (r.outcome === 'wrong' && tok === this.runToken) { if (this.voiceLeft() > LINE_FINISH && this.finishSentence(0.12)) { /* the line's own say() ends at its sentence's end */ } else this.cutLine?.(); await this.resolveCue(st, r); return { r, done: true }; }
       return { r, done: false };
     });
     this.earlyCue = { id: st.id, tok, p };
@@ -2445,7 +2450,7 @@ export class Game {
     if (this.nagShown) { this.nagShown = false; this.ui.line('DIRECTOR', "We're on the air.", '', 'director'); this.ui.lineEnd(); }
     // round 21 (u11): the rehearsal's cow never carries over, so the switch says so in one word
     this.nightTable(); this.holdOver();
-    const hb = this.held.length ? (this.heldWhy === 'back' ? 'THE COW CAME BACK' : 'HELD OVER: ' + this.heldNames().toUpperCase()) : '';
+    const hb = this.held.length ? (this.heldWhy === 'back' ? 'LAST SHOW\'S COW IS BACK' : 'FROM LAST SHOW: ' + this.heldNames().toUpperCase()) : '';   // (round O, u27 j2: "the held-over cow reads as a leftover": the banner says where she is from)
     this.ui.onAir(true); this.bn(this.night2 ? 'SECOND NIGHT \u00b7 THE STORM STAYS' : hb ? 'ON THE AIR \u00b7 ' + hb : this.firstShow ? 'ON THE AIR \u00b7 NOW IT COUNTS' : this.heldStars.length ? 'ON THE AIR \u00b7 \u2605 ' + this.heldStars.length + ' OF 4 STARS LIT' : 'ON THE AIR', 'good'); if (this.night2) this.ev('SECOND NIGHT \u00b7 PLAY BY EAR', this.audio.muted ? 'The storm stays all show on a wet, faster table. The sound is off, so every call lights its lamp at once (sound on: play by ear for BY EAR +' + EAR_PAY.toLocaleString('en-US') + ').' : 'The storm stays all show on a wet, faster table. The director calls each sound out loud; its lamp lights ' + EAR_REVEAL + ' s later. Hit it before the lamp: BY EAR +' + EAR_PAY.toLocaleString('en-US') + '.', 'chaos'); else this.ev('ON THE AIR', '10,000 listeners tuned in. Every cue counts now.' + (this.held.length ? ' ' + this.heldLine() : (this.firstShow ? ' Thunder, hooves and the siren come true too.' : '') + (this.heldStars.length ? ' ' + this.starsLine() : '')), 'good');
     if (this.heldStars.length) this.starsT = this.gt;
     void this.audio.play('audio/sfx/onair.mp3', 'onair', { gain: 0.7 });
@@ -2583,7 +2588,21 @@ export class Game {
     if (d <= 0.01) { this.audio.fadeOut(vp as any, fade); return; }
     try { const t = this.audio.now + d; vp.gain.gain.cancelScheduledValues(t); vp.gain.gain.setTargetAtTime(0, t, Math.max(0.02, fade / 3)); vp.src.stop(t + fade + 0.1); this.wordCuts++; } catch { this.audio.fadeOut(vp as any, fade); }
   }
-  wordCuts = 0;
+  wordCuts = 0; ducks = 0;
+  /** round O: a wrong sound under a line: duck it, let it finish its sentence (within SENT_FIN s), then end it there (its say() returns then, so the
+   *  script and the cover follow it). false: no word times or no sentence end close enough (the caller cuts as before, at a clause or a word's end) */
+  private finishSentence(fade: number): boolean {
+    const vp = this.voiceP as unknown as { src: AudioBufferSourceNode; gain: GainNode } | null; const L = this.lineAt; if (!vp || !L) { this.fadeVoiceAtWord(fade); return false; }
+    const now = this.audio.now, a = now - L.at; let i = L.w.findIndex(x => a < x[1]); if (i < 0) i = L.w.length - 1;
+    let j = -1; for (let k = i; k < L.w.length && L.w[k][1] - a <= SENT_FIN; k++) if (/[.!?]["'\u2019\u201d)]*$/.test(L.words?.[k] || '') || k === L.w.length - 1) { j = k; break; }
+    if (j < 0) { this.fadeVoiceAtWord(fade); return false; }
+    const d = Math.max(0, L.w[j][1] - a + 0.04), last = j === L.w.length - 1; this.ducks++; if (!last) { this.cutsSent++; this.voiceCuts++; }
+    this.voiceEnd = Math.min(this.voiceEnd, now + d + fade);
+    try { const g = vp.gain.gain, g0 = g.value || 1; g.cancelScheduledValues(now); g.setTargetAtTime(g0 * VOICE_DUCK, now, 0.04); g.setTargetAtTime(g0, now + Math.min(DUCK_SECS, d), 0.12);
+      if (!last) { const t = now + d; g.setTargetAtTime(0, t, Math.max(0.02, fade / 3)); vp.src.stop(t + fade + 0.1); } } catch { /* (a stub or a stopped source: the slot above still ends the line) */ }
+    const c = this.cutLine; if (c) void this.untilAudio(now + Math.max(0.05, d + fade)).then(() => c());
+    return true;
+  }
   cutLine: (() => void) | null = null; skipReh = false;
   /** S during the rehearsal: straight to the air (for players who know the table) */
   skipRehearsal() {
@@ -2770,7 +2789,7 @@ export class Game {
     clearShow();
     this.lastResult = { key, tier }; this.airSecs = this.airT0 >= 0 ? this.gt - this.airT0 : 0;
     const tl = this.twistLog[0] || (this.twist ? { id: this.twist.id, pts: this.twist.pts } : null);
-    const res: Result = { dare: this.dare ? { text: this.dare.text, short: this.dare.short, made: this.dare.made } : undefined, twist: tl ? { name: TWISTS.find(x => x.id === tl.id)!.name, pts: tl.pts } : undefined, listeners: this.listeners, ending: key, head: txt?.head, sub: (tier === 'flop' && txt ? txt.sub + ' ' + flopLine(tin) : txt && !key && this.story > 0 ? txt.sub + ' Only the fire brigade got loose.' : txt?.sub) + (key ? this.fireLine() : ''), came: this.cameTrue(), tease: tier === 'good' ? lockedTease(tin) : undefined, weak: weak ? (noAim && !flail ? 'no ball caught and aimed: next time hold a flipper up to catch it, then flip it at the lit target' : weakTip(tin)) : undefined, name: (tier === 'flop' ? ENDINGS.rough : ENDINGS[key])?.name, date: SHOW.date, tier, flags: [...this.flags], clean: this.clean, wrong: this.wrongs, missed: this.missed, story: this.story, cleanReds: this.cleanReds, bestCombo: this.bestCombo, endedEarly: this.endedEarly, endingsFound: found, adlibs: this.adlibs, combos: Object.entries(this.comboCount).filter(([k]) => k !== 'SKILL SHOT').reduce((s, [, n]) => s + n, 0), skill: this.skillShots, drains: this.drains, standby: this.standby, why: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier ? 'catch the ball and aim it at a lit target' : lockedWhy(tin)) : undefined, how: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier ? undefined : lockedHow(tin)) : undefined, both: this.both, finale: this.finale ? { hits: this.finale.hits - (this.finalLog?.hit ? 1 : 0), steps: this.finale.n, secs: +(this.gt - this.finale.t0).toFixed(1), toys: this.finale.toys, final: this.finalLog ? this.finalLog.hit : undefined } : undefined, direct: this.directHits, flail, verdict, night2: this.night2 || undefined, byEar: this.night2 ? [this.earHits, this.earCalls] : undefined, first: this.firstShow || undefined, reh: this.firstShow && this.rehCow ? [this.rehWhat()] : undefined, own: this.earned && this.airT0 >= 0 ? [...this.ownPay] : undefined, lucky: this.luckyPay.length ? [...this.luckyPay] : undefined, encores: this.encores || undefined, dirFire: this.dirFire || undefined };   // (round C: a show flipped at random, no ball ever caught and aimed: the paper says it is weak)
+    const res: Result = { dare: this.dare ? { text: this.dare.text, short: this.dare.short, made: this.dare.made } : undefined, twist: tl ? { name: TWISTS.find(x => x.id === tl.id)!.name, pts: tl.pts } : undefined, listeners: this.listeners, ending: key, head: txt?.head, sub: (tier === 'flop' && txt ? txt.sub + ' ' + flopLine(tin) : txt && !key && this.story > 0 ? txt.sub + ' Only the fire brigade got loose.' : txt?.sub) + (key ? this.fireLine() : ''), came: this.cameTrue(), tease: tier === 'good' ? lockedTease(tin) : undefined, weak: weak ? (noAim && !flail ? 'no ball caught and aimed: next time hold a flipper up to catch it, then flip it at the lit target' : weakTip(tin)) : undefined, name: (tier === 'flop' ? ENDINGS.rough : ENDINGS[key])?.name, date: SHOW.date, tier, flags: [...this.flags], clean: this.clean, wrong: this.wrongs, missed: this.missed, story: this.story, cleanReds: this.cleanReds, aimedFlips: this.aimedFlips, catchFlips: this.catchFlips, directHits: this.directHits, bestCombo: this.bestCombo, endedEarly: this.endedEarly, endingsFound: found, adlibs: this.adlibs, combos: Object.entries(this.comboCount).filter(([k]) => k !== 'SKILL SHOT').reduce((s, [, n]) => s + n, 0), skill: this.skillShots, drains: this.drains, standby: this.standby, why: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier ? 'catch the ball and aim it at a lit target' : lockedWhy(tin)) : undefined, how: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier ? undefined : lockedHow(tin)) : undefined, both: this.both, finale: this.finale ? { hits: this.finale.hits - (this.finalLog?.hit ? 1 : 0), steps: this.finale.n, secs: +(this.gt - this.finale.t0).toFixed(1), toys: this.finale.toys, final: this.finalLog ? this.finalLog.hit : undefined } : undefined, direct: this.directHits, flail, verdict, night2: this.night2 || undefined, byEar: this.night2 ? [this.earHits, this.earCalls] : undefined, first: this.firstShow || undefined, reh: this.firstShow && this.rehCow ? [this.rehWhat()] : undefined, own: this.earned && this.airT0 >= 0 ? [...this.ownPay] : undefined, lucky: this.luckyPay.length ? [...this.luckyPay] : undefined, encores: this.encores || undefined, dirFire: this.dirFire || undefined };   // (round C: a show flipped at random, no ball ever caught and aimed: the paper says it is weak)
     // round C (u14: a 0.6-2.9 s hitch as the paper landed): the paper is built and painted (unseen) during the last second, then shown
     this.ui.prePaper?.(res);
     await this.wait(this.finale ? 1.0 : 2.2);
@@ -2857,7 +2876,7 @@ export class Game {
   }
 
   /** smart autoplay: cradle the ball, then aim at the called target with the cradle-aim table (chaos > 0 sometimes aims at a lit temptation whose story is not on yet) */
-  botAims: [number, string, number][] = []; botDare = 0.6; botJitter = 0; humLate = 0; humMiss = 0;
+  botAims: [number, string, number][] = []; botDare = 0.6; botJitter = 0; humLate = 0; humMiss = 0; botBlind = false;   // (round O tools: botBlind = u27 j1's blind catch-and-flip bot: catches and cradles like 'aim', then flips after a random 0-0.6 s, never reading the table)
   botChaos = 0.25; botSkill: 'aim' | 'dumb' | 'track' | 'flail' | 'curious' | 'human' | 'judge' | 'lamp' = 'aim'; private humSeen = 0; private humDouble = false; private humDbl = [-1, -1]; private curCue = -1; private curYes = false; private botPend = [-1, -1]; private bs: { mode: 'free' | 'catch' | 'cradle' | 'aim'; side: number; t: number; still: number; d: number } = { mode: 'free', side: 0, t: 0, still: 0, d: 0 };
   private botAimTarget(): string | null {
     const AIM = this.aimT;
@@ -2971,6 +2990,7 @@ export class Game {
           }
           bs.d = pick.length ? pick[Math.floor(this.sim.rng() * pick.length)][1] / 1000 : 0.33;
           if (this.botJitter) bs.d = Math.max(0, bs.d + (this.sim.rng() * 2 - 1) * this.botJitter);   // tools: a human's re-flip timing (show-sim variant)
+          if (this.botBlind) bs.d = this.sim.rng() * 0.6;
           bs.mode = 'aim'; bs.t = 0; this.humDouble = human && this.sim.rng() < 0.15;
           // tools: every cradle-and-flip the bot makes, and whether it aims at a lit red (show-sim: aimed-shot success per attempt)
           { const tp = tgt ? this.propOf(tgt)?.prop : undefined; const c = this.active; this.botAims.push([+this.gt.toFixed(2), tp || '', tp && c && !c.done && c.armed.includes(tp) && opts && opts.length ? 1 : 0]); }

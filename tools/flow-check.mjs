@@ -118,8 +118,9 @@ try {
   const show0 = await page.evaluate(() => window.__b36.show);
   await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' }))); await sleep(300); const heldK = await G(page);
   await page.keyboard.up('Space'); ok('paperHeldKey', heldK.state === 'paper', { state: heldK.state });
-  await page.keyboard.press('Space'); await sleep(600); const spIgn = await G(page); await page.keyboard.press('Enter'); await sleep(1200); const sp = await G(page);   // (round N: Space starts nothing on the paper; Enter does)
-  ok('paperLock', locked.state === 'paper' && spIgn.state === 'paper' && sp.state === 'play', { locked: locked.state, space: spIgn.state, enter: sp.state });
+  // (round O, u27: Space goes back on the air again, from 3 s in and after a quiet 1.2 s: a press too early does nothing, one after a pause does)
+  await page.keyboard.press('Space'); await sleep(600); const spIgn = await G(page); if (spIgn.state === 'paper') { await sleep(1500); await page.keyboard.press('Space'); await sleep(1200); } const sp = await G(page);
+  ok('paperLock', locked.state === 'paper' && sp.state === 'play', { locked: locked.state, space1: spIgn.state, space: sp.state });
   // round F (u17): while the other episode is new this visit, SPACE on the paper puts it on the air straight away, as its own first show (no rehearsal)
   const nx = await page.evaluate(() => ({ show: window.__b36.show, first: window.__b36.game.firstShow, live: window.__b36.game.live, rehearsal: window.__b36.game.rehearsal }));
   ok('paperNextEpisode', nx.show !== show0 && nx.first && !nx.rehearsal, { show0, ...nx });

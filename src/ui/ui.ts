@@ -1,6 +1,6 @@
 // The backglass and the screens around the table: title, pause, the morning paper, credits.
 import type { UIHooks, CueView, Result } from '../game/game.ts';
-import { ENDINGS, loadEndings, SKILL_BANDS } from '../game/game.ts';
+import { ENDINGS, loadEndings, SKILL_BANDS, AIM_ACC } from '../game/game.ts';
 import ALIGN from '../data/align.json';
 // written by tools/make-numbers.mjs before it builds the site (the same numbers as numbers.json "voice")
 import NUM from '../data/proof.json';
@@ -425,9 +425,12 @@ ${(() => { const own = (r.own || []).filter((x, i, a) => a.indexOf(x) === i);
   if (r.first) { const all = [...(r.reh || []).map(x => x + ' (REHEARSAL)'), ...own.map(lk)]; return '<div class="own">' + (all.length ? 'YOU PUT ON THE AIR: <b>' + esc(all.join(' \u00b7 ')) + '</b>' : 'YOUR FIRST NIGHT ON THE AIR: <b>' + fmt(r.listeners) + ' LISTENERS</b>') + ho + '</div>'; }
   return own.length ? '<div class="own">YOUR SHOT: <b>' + esc(own.map(lk).join(' \u00b7 ')) + '</b>' + ho + '</div>' : ''; })()}
 ${(() => { // round K (u22: "a flailing bot got A GOOD SHOW, two stories and ending 5 without aiming once: show the skill ladder"): the sound man's grade, which only aim climbs
-  const on = r.clean - (r.both || 0), aim = r.cleanReds || 0; const G = [['STAND-IN', ''], ['ON CUE', '4 cues on the mark'], ['SHARPSHOOTER', 'a red on the air from your own caught-and-aimed shot, and 2 cues on the mark'], ['STAR SOUND MAN', '7 cues on the mark and 2 aimed reds']];
-  const lv = aim >= 2 && on >= 7 ? 4 : aim >= 1 && on >= 2 ? 3 : on >= 4 ? 2 : 1; const nx = G[lv];   // (round N, u26 j1: a random flailer's one lucky clean red made SHARPSHOOTER: it needs 2 cues on the mark as well; 4 cut the lamp follower's 15 of 32 to 0, 2 keeps 8)
-  return '<div class="grade">YOUR GRADE <span class="st">' + '\u2605'.repeat(lv) + '\u2606'.repeat(4 - lv) + '</span> <b>' + G[lv - 1][0] + '</b>' + (nx ? ' \u00b7 NEXT: <b>' + nx[0] + '</b>, ' + esc(nx[1]) : ' \u00b7 THE TOP GRADE') + '</div>'; })()}
+  // round O (u27 j1: a blind catch-and-flip bot, never reading the table, reached SHARPSHOOTER): the top two grades also need aim, shown as a count: of your
+  // caught-and-flipped shots, the ones that hit what you aimed at (an aimed red, or a called target straight off the flipper), at least 1 in AIM_ACC
+  // (show-sim, 16 first shows a bot and episode: the blind bot SHARPSHOOTER 8 and 9 -> 1 and 0; its hit rate 6-11 % of its caught shots)
+  const on = r.clean - (r.both || 0), aim = r.cleanReds || 0, cf = r.catchFlips || 0, hit = (r.cleanReds || 0) + (r.directHits || 0), accOk = hit >= cf * AIM_ACC; const G = [['STAND-IN', ''], ['ON CUE', '4 cues on the mark'], ['SHARPSHOOTER', 'a red on the air from your own caught-and-aimed shot, 2 cues on the mark, and 1 in ' + Math.round(1 / AIM_ACC) + ' of your caught shots on target'], ['STAR SOUND MAN', '7 cues on the mark and 2 aimed reds, 1 in ' + Math.round(1 / AIM_ACC) + ' caught shots on target']];
+  const lv = aim >= 2 && on >= 7 && accOk ? 4 : aim >= 1 && on >= 2 && accOk ? 3 : on >= 4 ? 2 : 1; const nx = G[lv];   // (round N, u26 j1: a random flailer's one lucky clean red made SHARPSHOOTER: it needs 2 cues on the mark as well; 4 cut the lamp follower's 15 of 32 to 0, 2 keeps 8)
+  return '<div class="grade">YOUR GRADE <span class="st">' + '\u2605'.repeat(lv) + '\u2606'.repeat(4 - lv) + '</span> <b>' + G[lv - 1][0] + '</b>' + (cf ? ' \u00b7 AIM <b>' + hit + '</b> OF ' + cf + ' CAUGHT SHOTS ON TARGET' : '') + (nx ? ' \u00b7 NEXT: <b>' + nx[0] + '</b>, ' + esc(nx[1]) : ' \u00b7 THE TOP GRADE') + '</div>'; })()}
 ${r.night2 ? '<div class="own">SECOND NIGHT: <b>' + (r.tier === 'great' || r.tier === 'wild' ? 'WON' : 'NOT WON YET') + '</b> \u00b7 ' + (r.tier === 'great' || r.tier === 'wild' ? 'an ending on the wet table' : 'an ending on the wet table wins it') + (r.byEar && r.byEar[1] ? ' \u00b7 BY EAR <b>' + r.byEar[0] + '</b> of ' + r.byEar[1] + ' calls' : '') + '</div>' : ''}
 <div class="cols">
   <div class="big"><div class="k">LISTENERS</div><div class="v">${fmt(r.listeners)}</div><div class="k2">tuned in at sign-off</div></div>
@@ -444,7 +447,7 @@ ${(() => { const nx = r.tier === 'good' || r.tier === 'flop' ? null : nextEnding
 <div class="galh">ENDINGS FOUND <b>${r.endingsFound.filter(k => ENDING_ORDER.includes(k)).length} OF ${ENDING_ORDER.length}</b>${(() => { const nx = nextEnding(r.endingsFound); if (r.season) return ' \u00b7 NEXT FOR THE SEASON: ' + esc(r.season); return nx ? ' \u00b7 NEXT: ENDING ' + nx.n + (r.tier === 'good' || r.tier === 'flop' || r.flail ? ' \u00b7 ' + esc(nx.text) : '') : ' \u00b7 ALL FOUND'; })()}</div>
 <div class="gal small">${galleryHtml(r.endingsFound, r.tier === 'flop' ? 'rough' : r.ending)}</div>
 <div class="board" id="board">Leaderboard: checking&hellip;</div>
-<div class="pbtn"><button id="again" class="go">BACK ON THE AIR (ENTER)</button><button id="pCred">CREDITS</button></div>`;
+<div class="pbtn"><button id="again" class="go">BACK ON THE AIR (SPACE)</button><button id="pCred">CREDITS</button></div>`;
     this.paperBoard(board);
   }
 }
