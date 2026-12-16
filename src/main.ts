@@ -153,6 +153,9 @@ function startShow(resume?: SavedShow, night = false) {
 let cflash: { el: HTMLElement; cv: HTMLCanvasElement; anim: Animation | null } | null = null;
 ui.callFlash = (prop: string) => {
   if (state !== 'play' || !view || !game || game.attractMode) return;
+  // round M (u25: "a 240 px MOTOR icon covers the middle of the playfield while the ball is live"): with a ball in play the call lamp beside its
+  // target and the backglass icon carry the call; the big centre flash only while no ball is up
+  if (game.sim.balls.some(b => b.live && !b.inLane)) return;
   if (!cflash) { const el = document.createElement('div'); el.id = 'cflash'; el.setAttribute('aria-hidden', 'true'); const cv = document.createElement('canvas'); cv.width = cv.height = 256; cv.style.width = cv.style.height = '100%'; cv.style.display = 'block'; el.append(cv); document.body.append(el); cflash = { el, cv, anim: null }; }
   const { el, cv } = cflash, g = cv.getContext('2d')!, S0 = cv.width, r = S0 / 2;
   g.clearRect(0, 0, S0, S0); const rg = g.createRadialGradient(r * 0.8, r * 0.7, r * 0.1, r, r, r); rg.addColorStop(0, '#fffaf0'); rg.addColorStop(0.7, '#f6ead0'); rg.addColorStop(1, '#c99a4a');
@@ -667,7 +670,8 @@ function placeHold() {
   holdEl ||= document.getElementById('holdlamp'); if (!holdEl || !view) return;
   const L = state === 'play' && game && !paused ? game.holdLamp() : null;
   placeSkip();
-  if (!L) { if (hlKey !== 'off') { hlKey = 'off'; holdEl.style.display = 'none'; } return; }
+  if (!L) { if (hlKey !== 'off') { hlKey = 'off'; holdEl.style.display = 'none'; document.documentElement.classList.remove('holdon'); } return; }
+  document.documentElement.classList.add('holdon');   // (round M, u25: the apron's call bar steps aside while the HOLD lamp speaks: it covered the lamp's instruction line)
   const reh = game.rehearsal && !game.live, a = view.screenOf(L.side ? 0.13 : -0.13, -0.035, 0.02), e0 = view.screenOf(-0.1, 0.2, 0.02), e1 = view.screenOf(0.1, 0.2, 0.02);
   const big = Math.max(26, Math.min(54, (e1.x - e0.x) / 4.3)), fs = reh ? big : Math.max(22, big * 0.8);   // (round I, u20: a size larger at 1366 on software GL; was 22-46 and 0.66 of it on the air)
   // round K3 (u23 j2: "cut the HOLD / LET GO / FLIP text burden"): on the air the lamp is full size for a visit's first two catches, then a small tag (word and key)
@@ -691,7 +695,8 @@ function placeSkip() {
     const go = (e: Event) => { e.preventDefault(); e.stopPropagation(); if (game?.skipRehearsal()) ui.banner('STRAIGHT TO AIR', 'info'); };
     skip2.addEventListener('click', go); skip2.addEventListener('touchstart', go, { passive: false }); document.body.appendChild(skip2); }
   if (!on) { skip2.style.display = 'none'; return; }
-  const fs = Math.max(20, Math.min(40, innerHeight / 20));
+  // (round M, u25: "the S · SKIP card shouldn't sit on the table's left edge": sized to the left panel when there is one)
+  const fs = Math.max(16, Math.min(40, innerHeight / 20, view?.sideL ? (view.sideL - 28) / 7.6 : 99));
   skip2.innerHTML = (coarse ? 'TAP · SKIP' : 'S \u00b7 SKIP') + '<div style="font-family:\'Courier Prime\',monospace;font-weight:700;font-size:.42em;letter-spacing:.06em;color:#fff3d0;margin-top:.3em">STRAIGHT TO THE SHOW</div>';
   Object.assign(skip2.style, { display: 'block', top: Math.round(innerHeight * 0.42) + 'px', fontSize: fs.toFixed(0) + 'px', pointerEvents: 'auto' });
   skip2.style.setProperty('visibility', 'visible', 'important');

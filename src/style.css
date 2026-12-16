@@ -974,3 +974,6 @@ html #castcap.big .who { font-size: calc(var(--bfs, 40px) * .52) !important; }
 /* round L (u24 j2: "too much to read for a pinball table"): while a ball is in play the band's status keeps BALL and STORY; the CLEAN streak and the
    three story flags (the table's own star inserts say the same) wait for the ball to be down */
 html.ballup #stat .cln, html.ballup #stat .flag { display: none; }
+
+/* round M (u25): the apron's call bar steps aside while the HOLD lamp speaks (it covered the lamp's instruction line) */
+html.holdon #apcue { visibility: hidden !important; }

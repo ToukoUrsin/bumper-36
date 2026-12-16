@@ -1382,6 +1382,7 @@ export class TableView {
       x0 = Math.max(x0, cross(-0.262) - 6); x1 = Math.min(x1, cross(0.3) + 6);
     }
     // (round 23: through the story moment the cast keep their places: the push-in would squeeze their columns to nothing)
+    this.sideL = !v.attract && this.band ? x0 : 0;   // (round M: the story plate stands in the left panel when it is wide enough)
     if (v.attract || this.momEnv() <= 0) c.layout(this.w, this.h, f.ay, x0, wr - x1, x1, !!v.attract); c.update((v as unknown as { board?: unknown }).board, now); c.toys(v); c.drift(this.view.oy, dt); if (TEST) (window as any).__acts = c.acts;
   }
   private castEl: HTMLElement | null = null; private castKey = ''; private castOp = 0; private castBox = { t: 0, x: 0, y: 0, w: 0 };
@@ -1404,14 +1405,17 @@ export class TableView {
     }
     return best;
   }
-  private plW = 0; private plH = 0;
+  private plW = 0; private plH = 0; sideL = 0;
   private placeCast(v: ViewState) {
     if (!this.castEl) this.castEl = document.getElementById('castcap'); const el = this.castEl; if (!el || !this.fit) return;
     const c = v.cast; const on = !!c && (!v.attract || !!v.demo) && c.age < c.len;
     // under the band the plate stands in for the script line: the line's own speaker and words are hidden, never peeking out round it
     // (round K, u22: "the cast's cover line big in the centre": 2.8 s on the table, was 1.4 (u7: 2.2 s hid the play; the plate stands where it
     // covers least, plateSpot), and it shows while the ball is live, through html.quiet and calm (style.css))
-    const big = on && this.mom.t < 2.8 && !portraitNow();
+    // round M (u25, both judges: "a big caption box covers the centre of the table while the ball is live"): in play the plate stands in the left
+    // panel above the cast when that panel is wide enough (sideL), else on the table only while no ball is in play
+    const side = !v.attract && this.band && this.sideL >= 200, ballIn = v.balls.some(b => !!b && b.y > 0.02);
+    const big = on && this.mom.t < 2.8 && !portraitNow() && (side || v.attract || !ballIn);
     const lineEl = this.castLine ||= document.getElementById('line'); const hide = on && this.band && !big; if (lineEl && lineEl.classList.contains('castover') !== hide) lineEl.classList.toggle('castover', hide);
     if (!on) { if (this.castKey) { this.castKey = ''; el.className = ''; } return; }
     const key = c!.who + '|' + c!.text; const now = performance.now(); const fresh = key !== this.castKey;
@@ -1422,6 +1426,10 @@ export class TableView {
         const f = this.fit!, H = this.h; if (this.momKey !== 'big') { this.momKey = 'big'; el.className = 'show big'; this.castOp = 1; }
         // beside the toy and inside the playfield's own edges at its height: never wider than the table (the 1280 title's
         // table is 380 px), the type scaled to the plate
+        if (side) { const sw0 = Math.round(Math.min(460, this.sideL - 24)), sw = Math.abs(sw0 - this.plW) < 6 && !fresh ? this.plW : sw0;
+          if (sw !== this.plW || fresh || !this.plH) { this.plW = sw; el.style.width = sw + 'px'; el.style.setProperty('--bfs', Math.max(15, Math.min(34, sw / 11)).toFixed(1) + 'px'); this.plH = el.offsetHeight || 120; }
+          const sx = Math.max(8, Math.round((this.sideL - sw) / 2)), sy = Math.round(f.ay + Math.max(12, (this.h - f.ay) * 0.04));
+          el.style.transform = 'translate(' + sx + 'px,' + sy + 'px)'; el.style.opacity = '1'; return; }
         const p = this.screenOf(this.mom.x, this.mom.y, 0.05), yy = Math.max(0.2, Math.min(1.0, this.mom.y));
         const xl = Math.max(f.ax + 4, this.screenOf(-0.225, yy, 0).x), xr = Math.min(f.ax + f.aw - 4, this.screenOf(0.225, yy, 0).x);
         const tT = Math.max(f.ay + 4, this.screenOf(0, 1.1, 0).y), tB = Math.min(H - 6, this.screenOf(0, 0.14, 0).y);
