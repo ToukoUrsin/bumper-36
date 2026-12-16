@@ -1090,7 +1090,7 @@ export class Game {
       // a call the director's own line just said (within 6 s of its end) is not said twice)
       const norm = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(), LN = this.lineNow;
       this.callFor = c.st; const ear = this.earHidden(), p0 = callWords(c.st.prop || '', c.st.label); const dup = !!p0 && !!LN && LN.who === 'DIRECTOR' && !LN.ends && norm(LN.text).includes(norm(p0.text)) && this.gt - (LN.t0 + LN.len) < 6;
-      const said = !!p0 && !dup && this.dirOk(p0.text), p = said ? p0 : null; if (ear && p0 && !p && !dup) this.earShow();   // (a call he said under 12 s ago is not said again: a by-ear cue then lights at once) if (dup) { this.lastCallT = this.gt; this.dupCalls++; if (ear) this.earShow(); } else if (p) { this.cueCalls++; this.quietT = 0; this.lastCallT = this.gt; this.sayCall(p, 0.85, ear); this.ui.line('DIRECTOR', p.text, '', 'director'); }
+      const said = !!p0 && !dup && this.dirOk(p0.text), p = said ? p0 : null; if (ear && p0 && !p && !dup) { this.earWhy.blocked = (this.earWhy.blocked || 0) + 1; this.earShow(); }   // (a call he said under 12 s ago is not said again: a by-ear cue then lights at once) if (dup) { this.lastCallT = this.gt; this.dupCalls++; if (ear) this.earShow(); } else if (p) { this.cueCalls++; this.quietT = 0; this.lastCallT = this.gt; this.sayCall(p, 0.85, ear); this.ui.line('DIRECTOR', p.text, '', 'director'); }
       // round 18 (u9 judge 2: the director voices every call): a sound he never recorded by name gets his talkback "Stand by." (his own rehearsal words)
       else if (!p0 && !dup && this.dirOk('Stand by.') && this.standByCall()) { this.callsVoiced++; this.quietT = 0; this.lastCallT = this.gt; this.ui.line('DIRECTOR', 'Stand by.', '', 'director'); }
     }
@@ -2325,15 +2325,16 @@ export class Game {
     });
   }
   /** round N: by ear (EAR_REVEAL): the cue whose lamps wait for the director's voice (cueN), when his voice started (game s), ball-in-play s with no call yet */
-  earCue = -1; earSaidT = -1; private earWaitT = 0; earHits = 0; earCalls = 0; earLog: [string, number, number][] = []; private earHitNow = false;
+  earWhy: Record<string, number> = {}; earCue = -1; earSaidT = -1; private earWaitT = 0; earHits = 0; earCalls = 0; earLog: [string, number, number][] = []; private earHitNow = false;
   /** round N: -1 when no call of the director's is being said; else 1 inside one of its words, 0 between them (sayCall's word times) */
   callVoice(): number { const L = this.lineNow; if (!L || L.who !== 'DIRECTOR' || !L.ends) return -1; const a = this.gt - L.t0; if (a < 0 || a > L.len) return -1; for (let i = 0; i < L.words.length; i++) if (a >= L.words[i] && a < L.ends[i]) return 1; return 0; }
   earHidden() { return this.earCue >= 0 && this.earCue === this.cueN && !!this.active && !this.active.done; }
   private earOn(st: Step) { return this.night2 && this.live && !this.closing && !st.pre && !st.demo && !this.audio.muted && !!callWords(st.prop || '', st.label); }
   private earTick(dt: number) {
     if (this.earCue < 0) return; if (!this.earHidden()) { this.earCue = -1; return; }
-    if (this.earSaidT < 0 && this.ballInPlay() && this.playT > 0.6 && !this.audio.speaking && this.gt >= this.musicT) this.earWaitT += dt;
-    if (this.audio.muted || this.closing || this.dareGoal() || (this.earSaidT >= 0 ? this.gt >= this.earSaidT + EAR_REVEAL : this.earWaitT > EAR_WAIT)) this.earShow();
+    if (this.earSaidT < 0 && this.ballInPlay() && this.playT > 0.6 && !this.audio.speaking && this.voiceLeft() < 0.05 && this.gt >= this.musicT) this.earWaitT += dt;
+    const why = this.audio.muted ? 'mute' : this.closing ? 'closing' : this.dareGoal() ? 'dare' : this.earSaidT >= 0 ? (this.gt >= this.earSaidT + EAR_REVEAL ? 'said' : '') : this.earWaitT > EAR_WAIT ? 'wait' : '';
+    if (why) { this.earWhy[why] = (this.earWhy[why] || 0) + 1; this.earShow(); }
   }
   private earShow() { if (this.earCue < 0) return; const was = this.earHidden(); this.earCue = -1; if (was && this.goldCard && !this.dareGoal()) this.ui.cue(this.goldCard); }
   /** round N (lead, u26 j2: "make the first aimed red a taught beat"): in a first show, while the director's dare waits and nothing is on the air, he talks
