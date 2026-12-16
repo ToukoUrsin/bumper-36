@@ -1800,7 +1800,7 @@ export class TableView {
     // the finale's swell, the picture is drawn directly, and the cache waits for things to stand still)
     if (why) { const B = this.scBuildsAt; while (B.length && F - B[0] > SC_THRASH) B.shift();
       if (TEST) this.scStats.whys[why] = (this.scStats.whys[why] || 0) + 1;
-      if (why !== 'size' && B.length >= 2) { if (this.sc) this.sc.quad.visible = false; r.render(this.scene, this.camera); this.scStats.pics++; this.scStats.direct++; return; }
+      if (why !== 'size' && B.length >= 2) { if (TEST && TKNOB.has('scmarks')) tmark('scdirect:' + why); if (this.sc) this.sc.quad.visible = false; r.render(this.scene, this.camera); this.scStats.pics++; this.scStats.direct++; return; }
       B.push(F); this.scBuild(cw, ch, key, glob, stat, why); }
     const sc = this.sc!;
     // the picture: the cached layer as one quad (colour and depth), then everything live
@@ -1858,7 +1858,7 @@ export class TableView {
     cam.projectionMatrix.copy(pm); cam.projectionMatrixInverse.copy(pm).invert(); if (gu && gr) gu.copy(gr);
     for (const o of hid) o.visible = true;
     sc.win = win; sc.w0 = ww; sc.h0 = wh; sc.members = members; sc.frame = this.scFrame; sc.glob = glob; sc.key = key;
-    this.scStats.builds++; this.scStats.why = why; if (TEST) { const w = (window as any).__scWhy ||= {}; w[why] = (w[why] || 0) + 1; }
+    this.scStats.builds++; this.scStats.why = why; if (TEST) { const w = (window as any).__scWhy ||= {}; w[why] = (w[why] || 0) + 1; if (TKNOB.has('scmarks')) tmark('sc:' + why); }
   }
   /** round K (u21 judges, every round: "stair-stepped rails, blurry inserts" on software GL): the cached layer is smoothed once, when it is built
    *  (FXAA, the 9-tap form with its early out on low contrast), never per frame: the rails, the posts and the inserts' rims are all in it, and
