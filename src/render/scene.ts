@@ -105,8 +105,8 @@ const NOGLP = TEST && new URLSearchParams(location.search).has('noglp');
 // round E (u16: labels and rails smeared at pr 0.43): on software GL the plates, discs and card prints the GL atlas drew into the low-res
 // table are drawn instead into one 2D canvas over it at the screen's resolution, redrawn only when they move or change (?nolbl: the old way)
 const NOLBL = TEST && new URLSearchParams(location.search).has('nolbl');
-const NOSCL = TEST && new URLSearchParams(location.search).has('noscl');
-const NOMOVERS = TEST && new URLSearchParams(location.search).has('nomovers');   // (round P, test build: the flippers, balls' shadows and glints, toy shadows and the truck's lamp may join the cached layer again, the v2-38 way)   // (test build: animated parts may join the cached layer again, the v2-19 way)
+const NOSCL = TEST && new URLSearchParams(location.search).has('noscl');   // (test build: animated parts may join the cached layer again, the v2-19 way)
+const NOMOVERS = TEST && new URLSearchParams(location.search).has('nomovers');   // (round P, test build: the flippers, balls' shadows and glints, toy shadows and the truck's lamp may join the cached layer again, the v2-38 way)
 /** test build: ?nomomcut leaves the canvas's edges unfeathered in the story moment (tools/herocap.mjs A/B) */
 const NOMOMCUT = TEST && new URLSearchParams(location.search).has('nomomcut');
 /** round G: a target's name cut to one word for the live ball (the called target keeps it on the air): the second word of the two-word names */
