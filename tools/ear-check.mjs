@@ -46,13 +46,15 @@ const SAMPLE = () => { const ec = document.getElementById('cue'); const B = wind
   await page.goto(base + '?show=ep1'); await page.waitForFunction(() => window.__ready, null, { timeout: 40000 }); await page.evaluate(() => localStorage.clear()); await page.reload(); await page.waitForFunction(() => window.__ready, null, { timeout: 40000 }); await sleep(1200);
   await page.keyboard.press('Space'); await sleep(800); await page.evaluate(() => { const g = window.__b36.game; g.bot = true; });
   // (the rehearsal's director lines light the meter too; on the air his calls, sayCall)
-  let on = 0, mouth = 0, shot = false, n = 0, calls = 0, dirTalk = 0, shot2 = false; const t0 = Date.now();
-  while (Date.now() - t0 < 150000 && !(calls > 8 && shot)) { const s = await page.evaluate('({ ...(' + SAMPLE.toString() + ')(), cv: window.__b36.game.callVoice ? window.__b36.game.callVoice() : -1 })').catch(() => null); n++;
+  let on = 0, mouth = 0, shot = false, n = 0, calls = 0, dirTalk = 0, shot2 = false, inC = false, cN = 0, cTalk = 0, cur = false; const t0 = Date.now();
+  while (Date.now() - t0 < 150000 && !(cN > 4 && shot)) { const s = await page.evaluate('({ ...(' + SAMPLE.toString() + ')(), cv: window.__b36.game.callVoice ? window.__b36.game.callVoice() : -1 })').catch(() => null); n++;
     if (s && s.talk) { dirTalk++; if (!shot2) { shot2 = true; await page.screenshot({ path: OUT + '/ear-talk-reh.png' }); } }
-    if (s && s.cv >= 0) { calls++; if (s.talk) on++; if (s.mouth) mouth++; if (s.talk && !shot) { shot = true; await page.screenshot({ path: OUT + '/ear-talk.png' }); } }
+    if (s && s.cv >= 0 && !inC) { inC = true; cN++; cur = false; } else if (s && s.cv < 0 && inC) { inC = false; if (cur) cTalk++; }
+    if (s && s.cv >= 0) { calls++; if (s.talk) { on++; cur = true; } if (s.mouth) mouth++; if (s.talk && !shot) { shot = true; await page.screenshot({ path: OUT + '/ear-talk.png' }); } }
     await sleep(40); }
-  R.talk = { samples: n, inCall: calls, talkOn: on, mouthOpen: mouth, dirTalk };
-  ok('first show: a call lights the talkback and moves his mouth', calls > 3 && on > calls * 0.3 && mouth > 0, R.talk);
+  if (inC && cur) cTalk++;
+  R.talk = { samples: n, inCall: calls, talkOn: on, mouthOpen: mouth, dirTalk, callsSeen: cN, callsWithTalk: cTalk };
+  ok('first show: a call lights the talkback and moves his mouth', cN >= 2 && cTalk >= cN * 0.5 && mouth > 0, R.talk);
   ok('rehearsal: his lines light the talkback', dirTalk > 3, R.talk);
   await ctx.close(); }
 ok('no page errors', !R.errors.length, R.errors);

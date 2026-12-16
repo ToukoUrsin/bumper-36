@@ -907,9 +907,9 @@ export class Game {
   /** the cast's own recorded first two words ("All right!" L039, "Nice work" K059) when nobody is speaking, at most every 8 s; round 18: multiball too */
   private cheer(file: string): boolean {
     const al = (ALIGN as any)[file];
-    if (this.audio.speaking || !al?.w || this.gt - this.comboVoice <= 8) return false;
+    if (this.audio.speaking || this.voiceLeft() > 0.05 || !al?.w || this.gt - this.comboVoice <= 8) return false;
     this.comboVoice = this.gt; const w0 = al.w[0], w1 = al.w[1]; this.cheers++;
-    void this.audio.play('audio/lines/' + file + '.mp3', 'voice', { gain: 0.85, deadline: 0.4, segs: [[Math.max(0, (al.t0 || 0) + w0[0] - 0.04), w1[1] - w0[0] + 0.14]] });
+    this.voiceClip(file, [[Math.max(0, (al.t0 || 0) + w0[0] - 0.04), w1[1] - w0[0] + 0.14]], 0.85, 0.4);
     return true;
   }
   cheers = 0;
@@ -1061,7 +1061,7 @@ export class Game {
     const rehWait = this.rehearsal && !this.live && !this.skipReh && !this.rehCow && !this.bot && !this.over && this.started && !this.attractMode;
     // round F (u17: "Thirty seconds to air." and HOLD SPACE came back after every relaunch, even after the cow): the director calls for the ball by voice once a rehearsal;
     // a later wait only pulses the prompt, and once the cow has come true there is no wait at all (rehCow: the show goes on the air at once)
-    if (rehWait && this.laneIdle > REH_NAG && !this.plungeNag) { this.plungeNag = true; this.plungeNags++; if (this.plungeNags === 1) { const p = this.dirWords(/Thirty seconds to air/i, /^Thirty$/, 4); if (p && !this.audio.speaking) void this.audio.play('audio/lines/' + p.f + '.mp3', 'voice', { gain: 0.8, segs: [p.seg] }); this.ui.line('DIRECTOR', (p ? p.text : 'Thirty seconds to air.') + ' Launch the ball, kid.', '', 'director'); this.nagShown = true; } this.bn(COARSE_HINT ? 'HOLD THE BOTTOM RIGHT CORNER · LET GO TO LAUNCH' : 'HOLD SPACE · LET GO TO LAUNCH', 'info'); }
+    if (rehWait && this.laneIdle > REH_NAG && !this.plungeNag) { this.plungeNag = true; this.plungeNags++; if (this.plungeNags === 1) { const p = this.dirWords(/Thirty seconds to air/i, /^Thirty$/, 4); if (p && !this.audio.speaking && this.voiceLeft() < 0.05) this.voiceClip(p.f, [p.seg], 0.8); this.ui.line('DIRECTOR', (p ? p.text : 'Thirty seconds to air.') + ' Launch the ball, kid.', '', 'director'); this.nagShown = true; } this.bn(COARSE_HINT ? 'HOLD THE BOTTOM RIGHT CORNER · LET GO TO LAUNCH' : 'HOLD SPACE · LET GO TO LAUNCH', 'info'); }
     if (rehWait && this.laneIdle > REH_AUTO && this.autoLaunchAt < 0) { this.laneIdle = 0; this.release2(); }
     if (this.plungeNag && (!this.sim.ballOnPlunger() || this.plungerHeld || !rehWait)) this.plungeNag = false;
     // cue clock
@@ -1090,7 +1090,9 @@ export class Game {
       // a call the director's own line just said (within 6 s of its end) is not said twice)
       const norm = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(), LN = this.lineNow;
       this.callFor = c.st; const ear = this.earHidden(), p0 = callWords(c.st.prop || '', c.st.label); const dup = !!p0 && !!LN && LN.who === 'DIRECTOR' && !LN.ends && norm(LN.text).includes(norm(p0.text)) && this.gt - (LN.t0 + LN.len) < 6;
-      const said = !!p0 && !dup && this.dirOk(p0.text), p = said ? p0 : null; if (ear && p0 && !p && !dup) { this.earWhy.blocked = (this.earWhy.blocked || 0) + 1; this.earShow(); }   // (a call he said under 12 s ago is not said again: a by-ear cue then lights at once) if (dup) { this.lastCallT = this.gt; this.dupCalls++; if (ear) this.earShow(); } else if (p) { this.cueCalls++; this.quietT = 0; this.lastCallT = this.gt; this.sayCall(p, 0.85, ear); this.ui.line('DIRECTOR', p.text, '', 'director'); }
+      const said = !!p0 && !dup && this.dirOk(p0.text), p = said ? p0 : null; // (a call he said under 12 s ago is not said again: a by-ear cue then lights at once)
+      if (ear && p0 && !p && !dup) { this.earWhy.blocked = (this.earWhy.blocked || 0) + 1; this.earShow(); }
+      if (dup) { this.lastCallT = this.gt; this.dupCalls++; if (ear) this.earShow(); } else if (p) { this.cueCalls++; this.quietT = 0; this.lastCallT = this.gt; this.sayCall(p, 0.85, ear); this.ui.line('DIRECTOR', p.text, '', 'director'); }
       // round 18 (u9 judge 2: the director voices every call): a sound he never recorded by name gets his talkback "Stand by." (his own rehearsal words)
       else if (!p0 && !dup && this.dirOk('Stand by.') && this.standByCall()) { this.callsVoiced++; this.quietT = 0; this.lastCallT = this.gt; this.ui.line('DIRECTOR', 'Stand by.', '', 'director'); }
     }
@@ -1621,7 +1623,7 @@ export class Game {
     this.audio.cueCall(); this.flash.set('arrow:' + o.id, 2);
     // his own recorded words where he has them ("Now the horses."), else his talkback "Stand by."
     const cw = callWords(p, o.label);
-    if (cw && !this.audio.speaking && this.voiceLeft() < 0.05 && this.dirOk(cw.text)) { this.quietT = 0; this.callLog.push([+this.gt.toFixed(2), cw.text]); void this.audio.play('audio/lines/' + cw.f + '.mp3', 'voice', { gain: 0.85, segs: cw.segs }); this.ui.line('DIRECTOR', cw.text, '', 'director'); }
+    if (cw && !this.audio.speaking && this.voiceLeft() < 0.05 && this.dirOk(cw.text)) { this.quietT = 0; this.sayCall(cw, 0.85); this.ui.line('DIRECTOR', cw.text, '', 'director'); }
     else if (!cw && !this.audio.speaking && this.dirOk('Stand by.') && this.standByCall()) { this.quietT = 0; this.ui.line('DIRECTOR', 'Stand by.', '', 'director'); }
   }
   /** round 22 (u12 judge 1: "the best cow is half done by the table's aim help"): on a first show's first ball the dared red is a big target, not a bent
@@ -2555,6 +2557,11 @@ export class Game {
   private voiceEnd = 0; voiceCuts = 0; callLog: [number, string][] = [];
   voiceLeft() { return Math.max(0, this.voiceEnd - this.audio.now); }
   /** (waits for the speech, not the file: a recording's trailing silence never holds the next line) */
+  /** a short clip of a recording (a cheer, the final shot's words): plays now and holds the voice slot for its length */
+  private voiceClip(file: string, segs: [number, number][], gain: number, deadline?: number) {
+    this.voiceEnd = Math.max(this.voiceEnd, this.audio.now + 0.05 + segs.reduce((s, x) => s + x[1] + 0.06, 0));
+    void this.audio.play('audio/lines/' + file + '.mp3', 'voice', { gain, segs, deadline });
+  }
   private async voiceQueue() { const t0 = this.gt; while (this.voiceLeft() > 0.03 && this.gt - t0 < VOICE_Q && !this.over) await this.wait(0.05); }
   private fadeVoiceAtWord(fade: number) {
     const vp = this.voiceP as unknown as { src: AudioBufferSourceNode; gain: GainNode } | null; if (!vp) return; const L = this.lineAt; let d = 0; if (this.voiceLeft() > 0.15) this.voiceCuts++;
@@ -2686,13 +2693,13 @@ export class Game {
     this.wizard = true; this.wizardEnd = this.gt + FINAL_WAIT + 4; this.saveUntil = this.gt + FINAL_WAIT + 6; f.phase = 'run'; f.lit = null; this.finalOn = true;   // (wizardEnd: the closing's own end has passed; without it the shot would not count)
     const t0 = this.gt; this.finalLog = { id: info.id, hit: false, at: +(this.showClock()).toFixed(1), balls: this.sim.balls.length, inPlay: 0 };
     const sb = this.dirWords(/Stand by/i, /^Stand$/, 2);
-    if (sb) void this.audio.play('audio/lines/' + sb.f + '.mp3', 'voice', { gain: 0.9, segs: [sb.seg] });
+    if (sb) this.voiceClip(sb.f, [sb.seg], 0.9);
     this.ui.line('DIRECTOR', 'Stand by.', '', 'director');
     f.lit = info.id; f.litProp = info.prop; f.litT = this.gt; f.litLen = FINAL_WAIT + 1.4; this.flash.set('arrow:' + info.id, 2);
     this.ui.cue({ prop: info.prop, label: 'THE FINAL SHOT', objLabel: info.label, pencil: false, rehearsal: false, hurry: false, toyHint: [] }); this.audio.cueCall();
     await this.wait(1.3); if (tok !== this.runToken || this.over) return;
     const nw = this.finalSeg('KRL2', 'Now the horses.', /^Now$/, 1);
-    if (nw && f.lit) void this.audio.play('audio/lines/KRL2.mp3', 'voice', { gain: 1, segs: [nw] });
+    if (nw && f.lit) this.voiceClip('KRL2', [nw], 1);
     if (f.lit) this.ui.line('DIRECTOR', 'Now.', '', 'director');
     while (tok === this.runToken && !this.over && f.lit === info.id && this.gt - t0 < FINAL_WAIT + 1.3) { if (this.ballInPlay() && this.finalLog) this.finalLog.inPlay! += 0.05; this.ui.cueTick(1 - (this.gt - t0) / (FINAL_WAIT + 1.3), Math.max(0, t0 + FINAL_WAIT + 1.3 - this.gt), null); await this.wait(0.05); }
     this.finalOn = false; const hit = !!this.finalLog?.hit; f.lit = null; this.ui.cue(null);
