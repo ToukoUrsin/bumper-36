@@ -105,7 +105,8 @@ const NOGLP = TEST && new URLSearchParams(location.search).has('noglp');
 // round E (u16: labels and rails smeared at pr 0.43): on software GL the plates, discs and card prints the GL atlas drew into the low-res
 // table are drawn instead into one 2D canvas over it at the screen's resolution, redrawn only when they move or change (?nolbl: the old way)
 const NOLBL = TEST && new URLSearchParams(location.search).has('nolbl');
-const NOSCL = TEST && new URLSearchParams(location.search).has('noscl');   // (test build: animated parts may join the cached layer again, the v2-19 way)
+const NOSCL = TEST && new URLSearchParams(location.search).has('noscl');
+const NOMOVERS = TEST && new URLSearchParams(location.search).has('nomovers');   // (round P, test build: the flippers, balls' shadows and glints, toy shadows and the truck's lamp may join the cached layer again, the v2-38 way)   // (test build: animated parts may join the cached layer again, the v2-19 way)
 /** test build: ?nomomcut leaves the canvas's edges unfeathered in the story moment (tools/herocap.mjs A/B) */
 const NOMOMCUT = TEST && new URLSearchParams(location.search).has('nomomcut');
 /** round G: a target's name cut to one word for the live ball (the called target keeps it on the air): the second word of the two-word names */
@@ -1819,7 +1820,7 @@ export class TableView {
       if (!o.visible) return;
       if ((o as any).isMesh || (o as any).isSprite || (o as any).isPoints || (o as any).isLine) {
         if (sc0 && o === sc0.quad) { /* the cache's own quad */ }
-        else if (o.renderOrder >= 5 || (o.userData.scLive && !this.still && !NOSCL)) live.push(o);   // (round E: parts that light up on every hit or cue stay live, scLive: each change of a cached part cost two rebuilds)
+        else if (o.renderOrder >= 5 || (o.userData.scLive && !this.still && !NOSCL) || (!this.still && !NOMOVERS && (o === this.spot || o === this.spotObj?.m || this.movers().has(o)))) live.push(o);   // (round E: parts that light up on every hit or cue stay live, scLive: each change of a cached part cost two rebuilds)
         else {
           let rec = this.scRec.get(o); const s = this.scTmp; this.scSig(o, s);
           if (!rec) { rec = { s: s.slice(), at: F }; this.scRec.set(o, rec); }
@@ -1864,6 +1865,13 @@ export class TableView {
     this.scStats.pics++; this.scStats.live = live.length; this.scStats.cached = sc.members.size; if (TEST) { this.scStats.liveN += live.length; if (F % 30 === 0) this.scStats.liveNames = live.map(o => (o.name || o.parent?.name || (o as any).type) + (o.renderOrder >= 5 ? '*' : '')).slice(0, 30); }
   }
   private scWinHist: number[] = []; private glideUntil = 0;
+  /** round P (u28: the cow, siren and sign-off on software GL ran p95 33-50 ms, frames to 100 ms; tools/event-probe.mjs: nothing left to link or upload
+   *  there, the long frames were cache rebuilds and the direct draws of its thrash guard, set off by parts that stand still a moment and move again:
+   *  the flippers, the balls' shadows and glints, the toys' contact shadows, the fire truck's blinking lamp): those parts are never cached */
+  private scMovers: Set<THREE.Object3D> | null = null;
+  private movers() { if (this.scMovers) return this.scMovers; const s = new Set<THREE.Object3D>(); const add = (o?: THREE.Object3D | null) => o?.traverse(x => { s.add(x); });
+    this.flippers.forEach(add); this.ballMeshes.forEach(add); this.shadows.forEach(add); this.reflects.forEach(add); this.toyShadows.forEach(add); for (const t of [this.cow, this.horse, this.truck, this.car]) for (const e of (t as { extra?: THREE.Object3D[] }).extra || []) add(e);
+    return this.scMovers = s; }
   // ---------------- round O: the toys supersampled on software GL ----------------
   private tss: { rt: THREE.WebGLRenderTarget; q: THREE.Mesh; s: THREE.Scene; c: THREE.OrthographicCamera; lit: boolean } | null = null; private tssBox = new THREE.Box3(); private tssV = new THREE.Vector3();
   toySSStats = { pics: 0, px: 0 };
