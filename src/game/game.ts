@@ -352,6 +352,8 @@ const CUE_LEAD = 2.5;
  *  stay dark until EAR_REVEAL s after his voice starts, and a hit before them pays EAR_PAY (BY EAR). With the sound off, on a sound he has no words for,
  *  or with no call EAR_WAIT s into a ball that could have heard one, the lamps light at once as on any night */
 export const EAR_REVEAL = 1.5, EAR_WAIT = 2.5, EAR_PAY = 2000;
+/** round N: voices queue (Game.voiceQueue): a line waits at most VOICE_Q s for the one playing; a line with under LINE_FINISH s left is never cut */
+const VOICE_Q = 3, LINE_FINISH = 2.2;
 /** seconds of ball save once a new ball reaches the playfield (and for the first ball on the air) */
 /** while the cast covers a wrong sound on the air: every bumper and target pays ADLIB_PAY for ADLIB_SECS */
 const ADLIB_SECS = 12; const ADLIB_PAY = 250;
@@ -670,7 +672,7 @@ export class Game {
     const g = this.gt - this.startGt, rate = this.wallOn && g > 20 ? Math.max(1, Math.min(1.6, this.wallT / g)) : 1;
     if (this.showClock() < this.showSecs() - this.closeSecs() * rate) return;
     this.timeCut = true; this.timeCutAt = this.showClock(); this.signOffStep = this.stepId; this.skipLines = 0;
-    this.fadeVoiceAtWord(0.4); this.cutLine?.();
+    if (this.voiceLeft() > LINE_FINISH + 0.8) this.fadeVoiceAtWord(0.4); this.cutLine?.();
     if (this.active) this.endCue('abort');
     this.ev("THAT'S OUR TIME", 'Three minutes on the station clock: straight to the closing line', 'info');
   }
@@ -1078,7 +1080,7 @@ export class Game {
     }
     if (this.dareOn && this.live && !this.closing && !this.wizard && !this.endedEarly && !this.over && this.airT0 >= 0) this.storyDare();
     this.setPieceTick();
-    this.dareCardTick(); this.earTick(dt);
+    this.dareCardTick(); this.earTick(dt); this.teachTick();
     // round 16: a cue the director has words for (phone, knock) is called by voice as it lights, once the line leading into it is done (within its first 4 s)
     // round C: the call waits for a ball the player controls (in play, past the launch), and after a drain mid-cue the director says it once more for the new ball
     if (c && !c.done && !c.st.pre && this.live && !this.closing && (this.callFor !== c.st || this.recall) && !this.dareGoal() && (c.t < Math.min(8, c.T * 0.6) || this.recall) && this.ballInPlay() && this.playT > 0.6 && !this.audio.speaking && this.gt >= this.musicT) {
@@ -1619,7 +1621,7 @@ export class Game {
     this.audio.cueCall(); this.flash.set('arrow:' + o.id, 2);
     // his own recorded words where he has them ("Now the horses."), else his talkback "Stand by."
     const cw = callWords(p, o.label);
-    if (cw && !this.audio.speaking && this.dirOk(cw.text)) { this.quietT = 0; void this.audio.play('audio/lines/' + cw.f + '.mp3', 'voice', { gain: 0.85, segs: cw.segs }); this.ui.line('DIRECTOR', cw.text, '', 'director'); }
+    if (cw && !this.audio.speaking && this.dirOk(cw.text)) { this.quietT = 0; this.callLog.push([+this.gt.toFixed(2), cw.text]); void this.audio.play('audio/lines/' + cw.f + '.mp3', 'voice', { gain: 0.85, segs: cw.segs }); this.ui.line('DIRECTOR', cw.text, '', 'director'); }
     else if (!cw && !this.audio.speaking && this.dirOk('Stand by.') && this.standByCall()) { this.quietT = 0; this.ui.line('DIRECTOR', 'Stand by.', '', 'director'); }
   }
   /** round 22 (u12 judge 1: "the best cow is half done by the table's aim help"): on a first show's first ball the dared red is a big target, not a bent
@@ -2171,7 +2173,8 @@ export class Game {
     // a line that has not downloaded within 0.7 s is not waited for: its caption plays alone, timed like the recording; a mute line is a caption only
     // a whole line plays from its speech start (t0), the origin of its word times, so the highlighted word is the one being said
     const al = (ALIGN as any)[cap]; const from = !tr && al?.w ? al.t0 || 0 : 0;
-    const p = o.mute ? null : await this.audio.play('audio/lines/' + file + '.mp3', 'voice', { deadline: 0.7, segs: tr?.segs, offset: from, when: o.when }); this.voiceP = p; this.lineAt = p && !tr && al?.w ? { w: al.w, at: p.at ?? this.audio.now } : null;
+    if (!o.mute) await this.voiceQueue();
+    const p = o.mute ? null : await this.audio.play('audio/lines/' + file + '.mp3', 'voice', { deadline: 0.7, segs: tr?.segs, offset: from, when: o.when }); this.voiceP = p; if (p) this.voiceEnd = (p.at ?? this.audio.now) + (al && !tr ? Math.min(p.dur, al.t1 - from + 0.05) : p.dur); this.lineAt = p && !tr && al?.w ? { w: al.w, at: p.at ?? this.audio.now } : null;
     // round 23: a cover scheduled on the audio clock (Game.wrongBeat): its caption and word times start with its sound
     if (p && o.when != null && (p.at ?? 0) > this.audio.now + 0.005) await this.untilAudio(p.at!);
     if (kind === 'adlib' && this.coverHitAt >= 0) { if (p?.first != null) this.coverLog.push(p.first - this.coverHitAt); this.coverHitAt = -1; }
@@ -2238,7 +2241,7 @@ export class Game {
     const p = this.runCue(st, CUE_LEAD).then(async r => {
       // a hit pays and sounds at once, over the tail of the line; a wrong sound interrupts the line (the cast stops and covers, live)
       if (r.outcome === 'hit' && tok === this.runToken) { await this.resolveCue(st, r); return { r, done: true }; }
-      if (r.outcome === 'wrong' && tok === this.runToken) { this.fadeVoiceAtWord(0.12); this.cutLine?.(); await this.resolveCue(st, r); return { r, done: true }; }
+      if (r.outcome === 'wrong' && tok === this.runToken) { if (this.voiceLeft() > LINE_FINISH) this.fadeVoiceAtWord(0.12); this.cutLine?.(); await this.resolveCue(st, r); return { r, done: true }; }
       return { r, done: false };
     });
     this.earlyCue = { id: st.id, tok, p };
@@ -2308,10 +2311,10 @@ export class Game {
   /** round N: a call of the director's, cut from his recordings: played, and on the backglass his mouth and the booth's talkback meter follow its words
    *  (the ElevenLabs word times of the take, laid onto the cut); a by-ear call starts the EAR_REVEAL clock on its first sample */
   private sayCall(p: { f: string; segs: [number, number][]; text: string }, gain: number, ear = false) {
-    const n = this.cueN; void this.audio.play('audio/lines/' + p.f + '.mp3', 'voice', { gain, segs: p.segs }).then(pl => {
+    const n = this.cueN; this.callLog.push([+this.gt.toFixed(2), p.text]); void this.audio.play('audio/lines/' + p.f + '.mp3', 'voice', { gain, segs: p.segs }).then(pl => {
       const lag = pl ? Math.max(0, (pl.at ?? this.audio.now) - this.audio.now) : 0;
       if (ear && this.earCue === n) { if (!pl) this.earShow(); else { this.earSaidT = this.gt + Math.max(lag, (pl.first ?? 0) - this.audio.now); this.earCalls++; this.ui.earCue?.(true); } }
-      if (!pl) return; const al = (ALIGN as any)[p.f]; const w = al?.w as number[][] | undefined; const t0 = al?.t0 || 0, said = p.text.split(/\s+/).filter(Boolean);
+      if (!pl) return; this.voiceEnd = Math.max(this.voiceEnd, (pl.at ?? this.audio.now) + pl.dur); const al = (ALIGN as any)[p.f]; const w = al?.w as number[][] | undefined; const t0 = al?.t0 || 0, said = p.text.split(/\s+/).filter(Boolean);
       const words: number[] = [], ends: number[] = []; let cum = 0;
       for (const [off, len] of p.segs) { if (w) for (const x of w) { const fs = t0 + x[0]; if (fs >= off - 0.001 && fs < off + len - 0.02) { words.push(cum + fs - off); ends.push(Math.min(cum + len, cum + t0 + x[1] - off)); } } cum += len + 0.06; }
       const ok = words.length === said.length; if (this.lineNow) this.linePrev = { who: this.lineNow.who, text: this.lineNow.text };
@@ -2330,6 +2333,16 @@ export class Game {
     if (this.audio.muted || this.closing || this.dareGoal() || (this.earSaidT >= 0 ? this.gt >= this.earSaidT + EAR_REVEAL : this.earWaitT > EAR_WAIT)) this.earShow();
   }
   private earShow() { if (this.earCue < 0) return; const was = this.earHidden(); this.earCue = -1; if (was && this.goldCard && !this.dareGoal()) this.ui.cue(this.goldCard); }
+  /** round N (lead, u26 j2: "make the first aimed red a taught beat"): in a first show, while the director's dare waits and nothing is on the air, he talks
+   *  the player through the first aimed shot once, in his own recorded words: "Stand by." as the HOLD lamp asks for the catch, and "Now." as the FLIP
+   *  lamp lights for the shot at the red (sayCall: his mouth and the talkback meter move with it); teachLog: [phase, game s] */
+  private teachHold = false; private teachNow = false; teachLog: [string, number][] = [];
+  private teachTick() {
+    if (!this.firstShow || !this.live || this.closing || this.over || this.airStories > 0 || !this.dareProp || (this.teachHold && this.teachNow)) return;
+    const L = this.holdLamp(); if (!L || this.audio.speaking) return; const o = this.objOfProp(this.dareProp); if (!o) return;
+    if (!this.teachHold && L.phase === 'hold') { const p = this.dirWords(/Stand by/i, /^Stand$/, 2); if (p) { this.teachHold = true; this.teachLog.push(['hold', +this.gt.toFixed(1)]); this.sayCall({ f: p.f, segs: [p.seg], text: p.text }, 0.85); this.ui.line('DIRECTOR', p.text + ' Catch it on the flipper.', '', 'director'); } }
+    else if (this.teachHold && !this.teachNow && (L.phase === 'flip' || L.phase === 'roll')) { const s = this.finalSeg('KRL2', 'Now the horses.', /^Now$/, 1); if (s) { this.teachNow = true; this.teachLog.push(['now', +this.gt.toFixed(1)]); this.sayCall({ f: 'KRL2', segs: [s], text: 'Now.' }, 0.9); this.ui.line('DIRECTOR', 'Now. Shoot the red ' + o.label + '.', '', 'director'); } }
+  }
   private standByCall(): boolean {
     const s = this.ep.steps.find(x => x.pre && x.who === 'DIRECTOR' && /stand by/i.test(x.text || '')); if (!s) return false;
     const f = s.file || s.id; const w = (ALIGN as any)[f]?.w as number[][] | undefined; const words = (s.text || '').split(/\s+/); const i = words.findIndex(x => /^stand$/i.test(x));
@@ -2433,6 +2446,7 @@ export class Game {
   }
   /** the cast's cover for a wrong sound: its words go up on the playfield (view().reaction) and the table ducks under it */
   private async cover(file: string, who: string, text: string, when?: number) {
+    await this.voiceQueue();   // (round N: the cover's caption waits with its voice for a line finishing whole)
     const al = (ALIGN as any)[file]; const len = al ? al.t1 - al.t0 + 0.8 : 1 + text.split(/\s+/).length * 0.33;
     this.reaction = { who, text, t0: this.gt, len }; this.audio.coverDuck(true);
     try { await this.say(file, who, text, 'adlib', { when }); } finally { this.audio.coverDuck(false); if (this.reaction?.text === text) this.reaction = null; }
@@ -2531,9 +2545,17 @@ export class Game {
   /** round N (u26 j2's Scribe transcript: "All right, Gi-": a wrong sound or the station clock cut a cast line mid-word): the line playing, its word times
    *  (ElevenLabs alignment, from its first sample); a cut lets the word being said finish (at most 0.5 s), then fades */
   private lineAt: { w: number[][]; at: number } | null = null;
+  /** round N (lead, u26 j2's Scribe transcript: overlaps and lines cut mid-word): voices queue. The audio-clock end of the line playing (voiceEnd);
+   *  a new line or cover waits for it (at most VOICE_Q s), and a wrong sound or the station clock lets a line with under LINE_FINISH s left finish whole
+   *  (the cover follows it); voiceCuts counts the lines still cut (more left than that), callLog every call the director says */
+  private voiceEnd = 0; voiceCuts = 0; callLog: [number, string][] = [];
+  voiceLeft() { return Math.max(0, this.voiceEnd - this.audio.now); }
+  /** (waits for the speech, not the file: a recording's trailing silence never holds the next line) */
+  private async voiceQueue() { const t0 = this.gt; while (this.voiceLeft() > 0.03 && this.gt - t0 < VOICE_Q && !this.over) await this.wait(0.05); }
   private fadeVoiceAtWord(fade: number) {
-    const vp = this.voiceP as unknown as { src: AudioBufferSourceNode; gain: GainNode } | null; if (!vp) return; const L = this.lineAt; let d = 0;
+    const vp = this.voiceP as unknown as { src: AudioBufferSourceNode; gain: GainNode } | null; if (!vp) return; const L = this.lineAt; let d = 0; if (this.voiceLeft() > 0.15) this.voiceCuts++;
     if (L) { const a = this.audio.now - L.at; for (const x of L.w) { if (a < x[0] - 0.02) break; if (a < x[1]) { d = Math.min(0.5, x[1] - a + 0.04); break; } } }
+    this.voiceEnd = Math.min(this.voiceEnd, this.audio.now + Math.max(0, d) + fade);
     if (d <= 0.01) { this.audio.fadeOut(vp as any, fade); return; }
     try { const t = this.audio.now + d; vp.gain.gain.cancelScheduledValues(t); vp.gain.gain.setTargetAtTime(0, t, Math.max(0.02, fade / 3)); vp.src.stop(t + fade + 0.1); this.wordCuts++; } catch { this.audio.fadeOut(vp as any, fade); }
   }
@@ -2543,7 +2565,7 @@ export class Game {
   skipRehearsal() {
     if (!this.rehearsal || this.live || this.skipReh || this.over || !this.started || this.attractMode) return false;
     this.skipReh = true; this.skipLines = 0; this.rehHold = null;
-    if (this.voiceP) this.audio.fadeOut(this.voiceP as any, 0.15);
+    if (this.voiceP) this.audio.fadeOut(this.voiceP as any, 0.15); this.voiceEnd = Math.min(this.voiceEnd, this.audio.now + 0.15);
     this.cutLine?.();
     if (this.active) this.endCue('abort');
     return true;

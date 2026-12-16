@@ -13,6 +13,8 @@ for (const b of BOTS.split(',')) for (const e of [1, 2]) {
     bothIn60: R.filter(x => { const a = firstAt(x, 'thunder'), c = firstAt(x, 'coconuts'), w = firstAt(x, 'cowbell'); return [a, c, w].filter(v => v != null && v < 60).length >= 2; }).length,
     noStory: R.filter(x => !(x.storyToys || []).length).length, medFirstStory: med(R.map(x => x.storyFirstAt)), dares: med(R.map(x => (x.dareStarts || []).length)),
     grade: (() => { const g = (x, nw) => { const on = (x.clean || 0) - (x.both || 0), aim = x.cleanReds || 0; return aim >= 2 && on >= 7 ? 4 : aim >= 1 && (!nw || on >= 2) ? 3 : on >= 4 ? 2 : 1; }; const h = nw => [1, 2, 3, 4].map(l => R.filter(x => g(x, nw) === l).length).join('/'); return { now: h(true), roundM: h(false) }; })(),
+    voice: ['lines', 'overlaps', 'cutsStub', 'cutsGame', 'calls', 'doubled', 'dupSkipped'].reduce((m, k) => (m[k] = R.reduce((s, x) => s + (x.voice?.[k] || 0), 0), m), {}),
+    teach: { hold: R.filter(x => (x.teach || []).some(t => t[0] === 'hold')).length, now: R.filter(x => (x.teach || []).some(t => t[0] === 'now')).length },
     earCalls: R.reduce((s, x) => s + (x.earCalls || 0), 0), earHits: R.reduce((s, x) => s + (x.earHits || 0), 0), clean: med(R.map(x => x.clean)), listeners: med(R.map(x => x.listeners)), tiers: R.reduce((m, x) => (m[x.tier] = (m[x.tier] || 0) + 1, m), {}) };
   out[b + '-ep' + e] = o;
 }
