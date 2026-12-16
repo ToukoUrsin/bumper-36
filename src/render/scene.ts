@@ -166,7 +166,7 @@ export class TableView {
   private armed = new Set<string>(); private armedHalos: THREE.Sprite[] = [];
   // the camera leans in on a comes-true arrival
   private nudge = { t: 9, x: 0, y: 0 }; private nudgeAmp = 0.08;
-  private glass!: THREE.Mesh; private rain!: THREE.Mesh; private rainS!: THREE.Mesh; private wetQ!: THREE.Mesh; private rainSoft = false; private rainTex!: THREE.CanvasTexture; private rainU!: { [k: string]: { value: any } };
+  private glass!: THREE.Mesh; private rain!: THREE.Mesh; private rainS!: THREE.Mesh; private wetQ!: THREE.Mesh; private rainSoft = false; private finWideWas = false; private rainTex!: THREE.CanvasTexture; private rainU!: { [k: string]: { value: any } };
   private cow: Toy; private horse: Toy; private truck: Toy; private car: Toy; private alarm = 0; private hitFlash = 0;
   private camBase = new THREE.Vector3(); private lookBase = new THREE.Vector3(); private look = new THREE.Vector3();
   private shakeV = new THREE.Vector3(); private follow = new THREE.Vector2();
@@ -904,7 +904,8 @@ export class TableView {
     const k = this.viewSnap ? 1 : 1 - Math.exp(-dt * (finWide ? 1.9 : zT < this.view.z ? 7 : 1.6));
     // (round M: a glide crossed the static cache's zoom band (SC_ZOOM) every few pictures, so the curtain call drew the whole table directly for
     // seconds on software GL: there the finale's lens cuts, one cache build a move)
-    if (fin && !v.attract && this.softGL() && !FINSMOOTH) { if (Math.abs(zT - this.view.z) > 0.04) this.view.z = zT; } else this.view.z += (zT - this.view.z) * k;
+    // (only the finale's two framings cut: the ball's own follow glides as before, or every small move would rebuild the cache)
+    if (fin && !v.attract && this.softGL() && !FINSMOOTH && finWide !== this.finWideWas) this.view.z = zT; else this.view.z += (zT - this.view.z) * k; this.finWideWas = finWide;
     if (!v.attract) this.view.z = Math.min(this.view.z, Math.max(1, zNeed)); const Z = this.view.z;
     // (round D: on software GL the title's camera holds still: following the attract ball moved every plaque and the cached table each frame)
     const py = this.fitPx(0.02, v.attract && this.softGL() ? 0.45 : Math.max(0.16, low), 0, this.tmpP).y;   // never chase a ball below the flippers (drain, plunger lane)
@@ -1668,7 +1669,7 @@ export class TableView {
     // lightning: a short, cold flash (squared, so it falls off fast) that tints rather than whitens, so labels stay legible
     const Lf = Math.max(v.lightning * v.lightning, this.bolt());
     const shv = this.sheet(v.storm), dz = (v as ViewState & { drizzle?: number }).drizzle || 0; this.rainU.op.value = Math.min(1, Math.max(v.storm * 0.85, shv, dz)); /* (round M: dz, the held-over rain: a drizzle on the glass, no lightning, no dimming) */ this.rainU.sh.value = shv; this.rainU.fl.value = Lf * 0.6; const rOn = (v.storm > 0.01 || shv > 0.01 || dz > 0.01) && !OFF.has('rain');
-    if (this.rainSoft) { this.rain.visible = false; this.rainS.visible = rOn; const wk = rOn ? Math.round(this.rainU.op.value * 0.925 * 50) / 50 : 0; this.wetQ.visible = wk > 0; if (wk > 0 && Math.abs(this.wetQ.userData.k - wk) > 1e-6 || this.wetQ.userData.k == null) { this.wetQ.userData.k = wk; (this.wetQ.material as THREE.MeshBasicMaterial).color.setScalar(wk); } }
+    if (this.rainSoft) { this.rain.visible = false; this.rainS.visible = rOn; const wk = !rOn ? 0 : v.storm > 0.01 || shv > 0.01 ? 0.8 : Math.round(dz * 0.925 * 20) / 20;   // (one level while the storm is on: a ramp kept the layer out of the cache for its first seconds) this.wetQ.visible = wk > 0; if (wk > 0 && Math.abs(this.wetQ.userData.k - wk) > 1e-6 || this.wetQ.userData.k == null) { this.wetQ.userData.k = wk; (this.wetQ.material as THREE.MeshBasicMaterial).color.setScalar(wk); } }
     else { this.rain.visible = rOn; this.rainS.visible = this.wetQ.visible = false; }
     if (v.storm > 0 || shv > 0 || dz > 0) this.rainU.t.value = (this.rainU.t.value + dt) % 1000;
     // (round E: with the static-layer cache on, the storm, the lightning and lights-out tint the cached picture too (scTintK) and leave the lights
