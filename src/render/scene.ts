@@ -1427,9 +1427,11 @@ export class TableView {
         // beside the toy and inside the playfield's own edges at its height: never wider than the table (the 1280 title's
         // table is 380 px), the type scaled to the plate
         if (side) { const sw0 = Math.round(Math.min(460, this.sideL - 24)), sw = Math.abs(sw0 - this.plW) < 6 && !fresh ? this.plW : sw0;
+          if (!el.classList.contains('side')) el.classList.add('side');
           if (sw !== this.plW || fresh || !this.plH) { this.plW = sw; el.style.width = sw + 'px'; el.style.setProperty('--bfs', Math.max(15, Math.min(34, sw / 11)).toFixed(1) + 'px'); this.plH = el.offsetHeight || 120; }
           const sx = Math.max(8, Math.round((this.sideL - sw) / 2)), sy = Math.round(f.ay + Math.max(12, (this.h - f.ay) * 0.04));
           el.style.transform = 'translate(' + sx + 'px,' + sy + 'px)'; el.style.opacity = '1'; return; }
+        if (el.classList.contains('side')) { el.classList.remove('side'); this.plH = 0; }
         const p = this.screenOf(this.mom.x, this.mom.y, 0.05), yy = Math.max(0.2, Math.min(1.0, this.mom.y));
         const xl = Math.max(f.ax + 4, this.screenOf(-0.225, yy, 0).x), xr = Math.min(f.ax + f.aw - 4, this.screenOf(0.225, yy, 0).x);
         const tT = Math.max(f.ay + 4, this.screenOf(0, 1.1, 0).y), tB = Math.min(H - 6, this.screenOf(0, 0.14, 0).y);

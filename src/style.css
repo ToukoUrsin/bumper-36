@@ -981,3 +981,5 @@ html.holdon #apcue { visibility: hidden !important; }
 #tShowRow { flex-wrap: wrap; row-gap: 6px; }
 #tShowRow button { white-space: nowrap; flex: 0 1 auto; }
 html.band:not(.portrait) #tShowRow button { font-size: 12px; letter-spacing: .05em; padding: .3em .6em; }
+/* round M: the story plate in the left panel is opaque (the APPLAUSE sign behind it showed through) */
+html #castcap.big.side { background: linear-gradient(180deg, #2e1e0b, #120b05); }
