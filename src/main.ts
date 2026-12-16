@@ -729,9 +729,7 @@ function placeClock(now: number) {
 // the title plays the twist on a loop (src/ui/attract.ts): its lit sound, the cast's reaction and caption ride on the view state
 let demo: AttractDirector | null = null;
 /** round F: the held title (frame): seconds of live pictures first, the burst after a change, the slow refresh; titleSince: when the title last came up */
-const HOLD_AFTER = 6, HOLD_BURST = 1.8, HOLD_TICK = 2;
-/** round O (test knob ?holdnow[=FROM,TO]): the title held still from FROM s to TO s, before the pixel-ratio probe runs on live pictures */
-const HOLD_EARLY = TEST && q.has('holdnow'), HOLD_EARLY_FROM = Number((q.get('holdnow') || '').split(',')[0]) || 0.6, HOLD_EARLY_TO = Number((q.get('holdnow') || '').split(',')[1]) || 5.5; let holdKey = '', holdBurst = 0, holdPic = 0, titleSince = 0;
+const HOLD_AFTER = 6, HOLD_BURST = 1.8, HOLD_TICK = 2; let holdKey = '', holdBurst = 0, holdPic = 0, titleSince = 0;
 function attractDemo(dt: number) {
   const onTitle = state === 'title' && !!view && !!game?.attractMode;
   if (!onTitle && !demo) return;
@@ -792,7 +790,7 @@ function frame(now: number) {
   // round F (u17: the 1920x1080 title drew 5.9-11.8 fps on software GL): software GL holds the title as a still picture: after its first HOLD_AFTER s
   // and the pixel-ratio probe run on those pictures) the table is drawn only when the attract loop puts a toy on it or takes one off (a toy landing,
   // the storm: HOLD_BURST s of pictures) and once every HOLD_TICK s (a lit red shows on the next one); the inserts' light show runs as DOM lamps over it (TableView.titleLamps)
-  const hold = soft && onTitle && !ovOpen && game.attractMode && !q.has('livetitle') && ((now - titleSince > HOLD_AFTER * 1000 && probeDone()) || (HOLD_EARLY && !probeDone() && now - titleSince > HOLD_EARLY_FROM * 1000 && now - titleSince < HOLD_EARLY_TO * 1000));
+  const hold = soft && onTitle && !ovOpen && game.attractMode && !q.has('livetitle') && now - titleSince > HOLD_AFTER * 1000 && probeDone();
   if (hold) { const vv = v as unknown as { cow?: { on?: boolean }; horse?: { on?: boolean } }; const hk = [vv.cow?.on, vv.horse?.on, v.storm > 0.01, view.placeKey, innerWidth, innerHeight].join('|');   /* (a lens move too: the lamps follow the picture's placement) */ if (hk !== holdKey) { holdKey = hk; holdBurst = now + HOLD_BURST * 1000; if (TEST) ((window as unknown as { __hold: string[] }).__hold ||= []).push(Math.round(now) + ' ' + hk); } }
   if (TEST && hold !== view.titleHold) ((window as any).__marks ||= []).push([Math.round(performance.now()), hold ? 'hold' : 'unhold']);
   // round K (u22, both judges: "the table crisp at least on the title"): a machine that passed the probe draws the held title at the window's own
@@ -801,6 +799,8 @@ function frame(now: number) {
   view.titleHold = hold; view.titleLamps(hold);
   const held = hold && now > holdBurst && now - holdPic < HOLD_TICK * 1000; if (hold && !held) holdPic = now;
   view.setRenderEvery(held ? 1e9 : ovOpen || state === 'paper' || (state === 'play' && game.over) ? 30 : soft ? (onTitle && SOFT_HZ >= 59 ? 2 : halfRate ? 2 : 1) : halfRate ? 2 : 1);   // (round D: the title's table at the paced rate, was every 4th frame: the cached table costs a quad)   // (round 15: every 4th, was 3rd: the title's worst seconds on software GL)
+  if (TEST && q.has('nodraw') && state === 'title' && now - titleSince < 8000) view.setRenderEvery(1e9);   // (round O test knob: no table pictures on the title's first 8 s)
+  if (TEST && q.has('tease') && soft && state === 'title' && now - titleSince < (Number(q.get('teasefor')) || 6500)) view.setRenderEvery(Number(q.get('tease')) || 4);   // (round O test knob)
   view.render(v, paused ? 0 : dt);
   placeBanner(); placeLaunch(); placeRedKey(); placeHold(); placeBandExtras(); placeClock(now);
   const c = performance.now(); jsT.upd += b - a; jsT.ren += c - b; jsT.n++;

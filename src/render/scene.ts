@@ -137,6 +137,9 @@ const SC_THRASH = 12, SC_STABLE = 12, SC_ZOOM = 0.06, SC_MX = 0.05, SC_MY = 0.22
  *  a direct draw): the title-to-play lens glide crossed the cache's zoom band (SC_ZOOM) every few pictures and the thrash guard drew the table directly.
  *  For GLIDE_HOLD ms after the show starts the cached picture is resampled through the glide (no 'zoom' rebuild while the window stays inside the
  *  cache); one 'sharpen' build follows once the lens settles. ?glidedraw = the old way */
+/** round O (dip-probe: 17-25 'part' rebuilds a show at 1920, the multiball's lamps thrashing the cache into direct draws): a cached part that changed
+ *  recently must stand still SC_STABLE x 2^n pictures (n its recent changes, up to 4; reset after SC_CALM quiet pictures) before it rejoins. ?nobackoff */
+const SC_CALM = 600, NOBACKOFF = TEST && new URLSearchParams(location.search).has('nobackoff');
 const GLIDE_HOLD = 2600, GLIDEDRAW = TEST && new URLSearchParams(location.search).has('glidedraw');
 /** round O (lead: "the toys look blocky, pixelated on software GL next to the crisp HUD"): on software GL the moving toys are drawn apart from the
  *  picture, each at TOY_SS x the canvas's pixels into a small target over its own screen box, then laid over the picture box-filtered down: the
@@ -1768,7 +1771,7 @@ export class TableView {
   // slides and scales its frustum window (applyView), a 2D move of the picture, so pans and the follow need no redraw: the cache
   // holds a margin round the window and is redrawn when the window leaves it, the zoom moves more than SC_ZOOM, or a cached part changes.)
   private sc: { rt: THREE.WebGLRenderTarget; rtF: THREE.WebGLRenderTarget | null; quad: THREE.Mesh; win: number[]; w0: number; h0: number; members: Set<THREE.Object3D>; frame: number; glob: number[]; key: string } | null = null;
-  private scRec = new WeakMap<THREE.Object3D, { s: number[]; at: number }>(); private scFrame = 0; private scLive: THREE.Object3D[] = []; private scStat: THREE.Object3D[] = [];
+  private scRec = new WeakMap<THREE.Object3D, { s: number[]; at: number; n?: number }>(); private scFrame = 0; private scLive: THREE.Object3D[] = []; private scStat: THREE.Object3D[] = [];
   /** test hooks: rebuilds and pictures since load */
   scStats = { builds: 0, pics: 0, live: 0, cached: 0, why: '', direct: 0, whys: {} as Record<string, number>, liveN: 0, liveNames: [] as string[] }; private scBuildsAt: number[] = [];
   win = [0, 0, 0, 0]; private scTint = [0, 0]; private scTintK = [1, 1, 1]; private litBase = false;
@@ -1805,8 +1808,9 @@ export class TableView {
         else {
           let rec = this.scRec.get(o); const s = this.scTmp; this.scSig(o, s);
           if (!rec) { rec = { s: s.slice(), at: F }; this.scRec.set(o, rec); }
-          else { let same = rec.s.length === s.length, di = -1; if (same) { for (let i = 0; i < s.length; i++) if (rec.s[i] !== s[i]) { same = false; di = i; break; } } if (!same) { rec.s = s.slice(); rec.at = F; if (TEST) { (rec as any).di = di; (rec as any).nc = ((rec as any).nc || 0) + 1; } } }
-          seen.add(o); (F - rec.at >= SC_STABLE ? stat : live).push(o);
+          else { let same = rec.s.length === s.length, di = -1; if (same) { for (let i = 0; i < s.length; i++) if (rec.s[i] !== s[i]) { same = false; di = i; break; } } if (!same) { rec.n = F - rec.at > SC_CALM ? 1 : Math.min(4, (rec.n || 0) + 1); rec.s = s.slice(); rec.at = F; if (TEST) { (rec as any).di = di; (rec as any).nc = ((rec as any).nc || 0) + 1; } } }
+          // (round O: a part that keeps changing waits longer before it joins the cache again: SC_STABLE doubled per recent change, up to 16x)
+          seen.add(o); (F - rec.at >= (NOBACKOFF ? SC_STABLE : SC_STABLE << (rec.n || 0)) ? stat : live).push(o);
         }
       }
       for (const c of o.children) walk(c);
