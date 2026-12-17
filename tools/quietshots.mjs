@@ -66,15 +66,18 @@ for (const [w, h] of PARTS.split(',').map(s => s.split('x').map(Number))) {
     // to the close: the station cuts to the closing, the gold run, then the director's final shot and the closing line
     await page.evaluate(() => window.__b36.game.signOffEarly());
     // round K: the sign-off card ("...AND ONE COW." with the announcer's figure)
-    S.signoff = await page.waitForFunction(() => { const c = document.querySelector('#signcard.on'); return c ? c.textContent : false; }, null, { timeout: 45000 }).then(h => h.jsonValue()).catch(() => null);
-    if (S.signoff) { await sleep(700); await page.screenshot({ path: OUT + '/signoff-' + tag + '.png' }); }
-    S.signDiag = await page.evaluate(() => { const g = window.__b36.game; return { closing: !!g.closing, over: !!g.over, flags: [...(g.flags || [])], multi: !!g.multiUsed, tail: g.signTail || '', finale: g.finale?.phase || '', state: window.__b36.state }; });
+    // round Q (u29 j1: the card showed under the gold run's live ball, went away and came back): the card is watched from the cut on; it must show once, at the final picture, with no ball on the table and the count frozen
+    await page.evaluate(() => { window.__signSeen = []; const g = window.__b36.game; const tick = () => { const c = document.querySelector('#signcard.on'); if (c && (!window.__signSeen.length || window.__signSeen[window.__signSeen.length - 1].off)) window.__signSeen.push({ t: performance.now(), balls: g.sim.balls.length, phase: g.finale?.phase || '', lis: g.listeners, off: false }); if (!c && window.__signSeen.length) window.__signSeen[window.__signSeen.length - 1].off = true; if (!g.over || document.querySelector('#signcard.on')) requestAnimationFrame(tick); }; tick(); });
     const fs0 = await page.waitForFunction(() => window.__b36.game.finalOn && window.__b36.game.finale?.lit, null, { timeout: 90000 }).then(() => true).catch(() => false);
     if (fs0) { await sleep(900); await page.screenshot({ path: OUT + '/final-' + tag + '.png' }); await sample(page, 'final', 2); }
     const out = await page.waitForFunction(() => window.__b36.game.finale?.phase === 'out', null, { timeout: 30000 }).then(() => true).catch(() => false);
     if (out) { await sleep(1200); await page.screenshot({ path: OUT + '/close-' + tag + '.png' }); }
+    S.signoff = await page.waitForFunction(() => { const c = document.querySelector('#signcard.on'); return c ? c.textContent : false; }, null, { timeout: 8000 }).then(h => h.jsonValue()).catch(() => null);
+    if (S.signoff) { await sleep(300); await page.screenshot({ path: OUT + '/signoff-' + tag + '.png' }); }
+    S.signDiag = await page.evaluate(() => { const g = window.__b36.game; return { closing: !!g.closing, over: !!g.over, flags: [...(g.flags || [])], multi: !!g.multiUsed, tail: g.signTail || '', finale: g.finale?.phase || '', state: window.__b36.state, cards: g.signCards, balls: g.sim.balls.length }; });
     await page.waitForFunction(() => window.__b36.state === 'paper', null, { timeout: 60000 }).catch(() => {});
     await sleep(2600); await page.screenshot({ path: OUT + '/paper-' + tag + '.png' });
+    S.signSeen = await page.evaluate(() => { const g = window.__b36.game; return (window.__signSeen || []).map(s => ({ ...s, lisEnd: g.listeners })); }); S.signOnce = S.signSeen.length === 1 && S.signSeen[0].balls === 0 && S.signSeen[0].phase === 'out' && S.signSeen[0].lis === S.signSeen[0].lisEnd ? 1 : 0;
     S.final = await page.evaluate(() => window.__b36.game.finalLog); S.state = await page.evaluate(() => window.__b36.state); S.acts = await page.evaluate(() => (window.__acts || []).map(a => a[0] + ':' + a[2]));
   }
   S.softHz = await page.evaluate(() => [window.__softHz, ...(window.__softHzLog || [])]);
