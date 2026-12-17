@@ -107,7 +107,10 @@ export const SHOT_SECS = 2;
 /** an aimed shot starts from a held ball: cradled on a raised flipper for AIM_HELD s, flipped while still held or within HELD_GAP s of letting it go */
 export const AIM_HELD = 0.5, HELD_GAP = 1.5;
 /** round O (u27): the paper's top grades need this share of the show's caught-and-flipped shots on target (an aimed red or a called target straight off the flipper) */
-export const AIM_ACC = 0.15;   // round 21: 0.5 s (was 0.3): a random masher's flipper never holds a ball that long, so its stray flips stop putting reds on the air
+export const AIM_ACC = 0.15;
+/** round Q (u29 j1: a hold-and-release flailer, never aiming, got SHARPSHOOTER on AIM 2 OF 7): SHARPSHOOTER and STAR also need this many aimed shots (clean reds +
+ *  direct hits). show-sim first shows, 16 a bot and episode (tools/grade-q.mjs, rule h3a1c0.15o2): holdflail 0+1 -> 0+0, blind 0+0, flail 1+0 -> 0+0, judge 1+0 -> 0+0, lamp 1+4 -> 1+1, aim 2+1 -> 1+1 */
+export const AIM_HITS = 3;   // round 21: 0.5 s (was 0.3): a random masher's flipper never holds a ball that long, so its stray flips stop putting reds on the air
 /** round 13 (forgiving aim): a glance off a rubber wall no longer spoils the shot, only a bumper, sling, toy or other target does; a ball rolling up to 1.5 m/s off the cradle still counts */
 const TOUCH = new Set(['bumper', 'sling', 'toy', 'target']);
 export const AIM_SPD = 1.5;
@@ -176,7 +179,7 @@ export function luckyPaper(toys: string[]) {
 export function gradeOf(r: { clean: number; both?: number; cleanReds?: number; directHits?: number; catchFlips?: number }): number {
   const on = r.clean - (r.both || 0), aim = r.cleanReds || 0, cf = r.catchFlips || 0, hit = aim + (r.directHits || 0), accOk = hit >= cf * AIM_ACC;
   if (!hit) return 1;
-  return aim >= 2 && on >= 7 && accOk ? 4 : aim >= 1 && on >= 2 && accOk ? 3 : on >= 4 ? 2 : 1;
+  return aim >= 2 && hit >= AIM_HITS && on >= 7 && accOk ? 4 : aim >= 1 && hit >= AIM_HITS && on >= 2 && accOk ? 3 : on >= 4 ? 2 : 1;
 }
 export const FLAIL_PAPER = { head: 'SOUND MAN NEVER TAKES AIM; THE SHOW GETS BY ON LUCK', sub: 'Not one ball was caught on a flipper and aimed all night.' };
 export const GOODS: Record<string, { head: string; sub: string }> = { '': { head: 'RANGER SHOW GETS THROUGH THE NIGHT', sub: 'A steady broadcast; the director wants it cleaner next week.' },
@@ -2789,10 +2792,11 @@ export class Game {
   private endWizard() { this.wizard = false; this.ev('AND WE ARE CLEAR', 'The announcer takes it home', 'info'); }
   /** what came true on the air, for the paper: the stories, and the fire brigade once per multiball it started */
   /** round 20: the subhead names every story that came true: the fire brigade too, beside a cow, horse or storm headline */
-  private fireLine() { const fire = this.story - ['cow', 'horse', 'storm'].filter(f => this.flags.has(f)).length; return fire <= 0 ? '' : fire === 1 ? ' And the fire brigade came.' : ' And the fire brigade came ' + (fire === 2 ? 'twice' : ['', '', '', 'three', 'four', 'five'][fire] ? ['', '', '', 'three', 'four', 'five'][fire] + ' times' : fire + ' times') + '.'; }
+  private fireN() { return this.story - ['cow', 'horse', 'storm'].filter(f => this.flags.has(f)).length; }   // (round Q: the one count the card, the paper list and the headline's fire line read)
+  private fireLine() { const fire = this.fireN(); return fire <= 0 ? '' : fire === 1 ? ' And the fire brigade came.' : ' And the fire brigade came ' + (fire === 2 ? 'twice' : ['', '', '', 'three', 'four', 'five'][fire] ? ['', '', '', 'three', 'four', 'five'][fire] + ' times' : fire + ' times') + '.'; }
   cameTrue(): string[] {
     const out = ['cow', 'horse', 'storm'].filter(f => this.flags.has(f)).map(f => 'the ' + f);
-    const fire = this.story - out.length; if (fire > 0) out.push('the fire brigade' + (fire > 1 ? ' \u00d7' + fire : ''));
+    const fire = this.fireN(); if (fire > 0) out.push('the fire brigade' + (fire > 1 ? ' \u00d7' + fire : ''));
     return out;
   }
   private async finish() {
