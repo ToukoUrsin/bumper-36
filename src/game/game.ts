@@ -165,7 +165,7 @@ export const WILDS: Record<string, { head: string; sub: string }> = {
 /** round 16: a good show that missed its ending's bar and set no story loose (with a story, the paper prints that story's own headline) */
 /** round C: the paper of a show flipped at random (Game.finish): its own headline, true whatever came on the air */
 /** round I (u20: "the first-show paper scolds newcomers"): an episode's first show never prints the weak or flail headline */
-export const FIRST_PAPER = { head: "NEW SOUND MAN'S FIRST NIGHT ON THE AIR", sub: 'Every sound man starts somewhere; next week the director wants the ball caught on a flipper and flipped at the lit target.' };
+export const FIRST_PAPER = { head: "NEW SOUND MAN'S FIRST NIGHT ON THE AIR", sub: 'Every sound man starts somewhere, and tonight the cast played along with every sound he put on the air.' };
 /** round P (u28 j1: a blind flipper-masher, 281 presses and not one aimed, got two stars, 78,360 listeners and a celebrated ending): a show with no aimed
  *  shot all night (no clean red, no direct hit: a caught ball flipped straight onto what it hit) gets this headline, no ending and the STAND-IN grade */
 export function luckyPaper(toys: string[]) {
@@ -1012,11 +1012,16 @@ export class Game {
     // (each reason its own score line, as before, so the paper and the tools count them; the banner says the total and why)
     for (const [why, d] of parts) { this.listeners = Math.max(0, Math.round(this.listeners + d)); this.ui.score(this.listeners, d, why); this.lastDelta = { n: Math.round(d), why, t: this.gt }; }
     const w = [...new Set(parts.map(p => p[0]))].join(' + ');
-    if (!atEnd) this.bn('\u2212' + Math.abs(Math.round(n)).toLocaleString('en-US') + ' LISTENERS \u00b7 ' + w, 'bad'); }
+    // round R (u30 j1: 12,755 -> 9,775 mid-show with no reason on screen): the loss banner shows on the frame the count drops, never queued behind others
+    if (!atEnd) { this.bnTimes.push(this.gt); this.bnShow('\u2212' + Math.abs(Math.round(n)).toLocaleString('en-US') + ' LISTENERS \u00b7 ' + w, 'bad'); } }
+  /** round R (u30 j1: in CLOSING 19,635 -> 16,635, and '-1,500 MISSED CUE' on the paper after the sign-off): from the closing on no loss lands; one still held is let go (lossForgiven, tools) */
+  lossForgiven: [string, number][] = [];
+  forgiveLoss() { if (this.lossPend) this.lossForgiven.push(...this.lossParts); this.lossPend = 0; this.lossParts = []; }
   addListeners(n: number, why: string) {
     if (!this.live || this.tilted || this.signedOff) return;
-    if (n < 0 && !this.over && (this.closing || this.ballInPlay())) { this.lossPend += n; this.lossParts.push([why, n]); return; }
-    if (n < 0 && this.lossPend) { this.lossPend += n; this.lossParts.push([why, n]); this.flushLoss(); return; }
+    if (n < 0 && (this.closing || this.over)) { this.lossForgiven.push([why, n]); return; }
+    if (n < 0 && this.ballInPlay()) { this.lossPend += n; this.lossParts.push([why, n]); return; }
+    if (n < 0) { this.lossPend += n; this.lossParts.push([why, n]); this.flushLoss(); return; }   // (round R: a loss with no ball in play lands at once, with its banner)
     // the closing pays at most a third of what the show earned before it (a quarter of the final count)
     if (this.wizard && n > 0) { n = Math.min(n, Math.max(0, this.wizCap - this.wizGain)); this.wizGain += n; if (!n) return; }
     this.listeners = Math.max(0, Math.round(this.listeners + n)); this.ui.score(this.listeners, n, why); if (n) this.lastDelta = { n: Math.round(n), why, t: this.gt };
@@ -1183,7 +1188,7 @@ export class Game {
     else {
     this.direct = this.gt - this.flipShotT < 2.2 && !this.bounced && this.flipSlow;
     // an aimed shot: off a flipper within SHOT_SECS, from a ball under control (cradled AIM_HELD s, under AIM_SPD at the flip), nothing hit on the way; only these put a red on the air
-    this.shotClean = this.flipRed() ? this.gt - this.flipShotT < this.firstShotSecs && (!this.touched || this.firstWide) : this.gt - this.flipShotT < SHOT_SECS && !this.touched && this.flipSlow; this.flipLast = this.gt - this.flipShotT < this.firstShotSecs && !this.touched; if (TOUCH.has(e.kind)) this.touched = true;
+    this.shotClean = this.flipRed() ? this.gt - this.flipShotT < this.firstShotSecs && (!this.touched || this.firstWide) : this.gt - this.flipShotT < SHOT_SECS && !this.touched && this.flipSlow; this.flipLast = this.gt - this.flipShotT < this.firstShotSecs && !this.touched; if (!this.shotClean && !this.touched && this.lampAim()) this.shotClean = true; if (TOUCH.has(e.kind)) this.touched = true;
     if (e.kind === 'bumper' || e.kind === 'sling' || e.kind === 'toy') this.bounced = true; }
     if (this.tilted) { if (e.kind === 'bumper') this.audio.post(1); return; }
     if ((e.kind === 'bumper' || e.kind === 'target') && this.live && !this.closing && this.gt < this.adlibT) this.addListeners(ADLIB_PAY, 'AD-LIB');
@@ -1396,7 +1401,7 @@ export class Game {
   // the catch, the bullet time and the sweet-run FLIP lamp stay, and the first show's free dare (wide ring, a stray hit) is the player's own shot
   airCarryOn = false;
   airCarry() { return this.airCarryOn && this.airStories === 0 && this.airAssistOn(); }
-  rollWin: [number, number] | null = null; private lampSimT = -99; flipLead = FLIP_LEAD; dareZoneLate = DARE_ZONE_LATE;
+  rollWin: [number, number] | null = null; private lampSimT = -99; /** round R: the last flip made on the FLIP lamp in a first show (lampAim) */ private lampAimSimT = -99; flipLead = FLIP_LEAD; dareZoneLate = DARE_ZONE_LATE;
   private aimWin(side: number): [number, number] | null {
     const id = this.airTarget(); const r = id ? sweetRun(this.aimT, id, side) : null; if (!r) return null;
     let a = r[0] - this.flipLead, e = r[1] - this.flipLead; if (e - a < FLIP_WIN_MIN) { const c = (a + e) / 2; a = c - FLIP_WIN_MIN / 2; e = c + FLIP_WIN_MIN / 2; } return [Math.max(0.02, a), Math.max(0.02 + FLIP_WIN_MIN, e)];
@@ -1605,6 +1610,8 @@ export class Game {
       if (win) this.slowT = Math.min(this.slowT, 0.25);   // (round H: the roll's bullet time ends with the flip: the shot flies at speed)
       if (win) this.rehFlipLog.push([+this.gt.toFixed(2), +(this.gt - this.rehRollT).toFixed(3), this.rehShot() ? 1 : 0]);
       if (win && !this.rehShot() && this.airAssistOn() && !this.airCarry() && this.rollWin) this.lampSimT = this.sim.t;   // (round I: a flip the FLIP lamp timed: the player's shot, not a clean one)
+      // round R (u30 j1: a player who followed HOLD, LET GO, FLIP exactly got 'AIM 0 OF 5' and NOBODY AIMED in 3 of 3 first shows): in a first show a flip on the FLIP lamp is aimed (the lamp is the teaching)
+      if (this.earned && this.firstShow && this.live && !this.closing && !this.rehShot() && ((this.lampCur?.phase === 'flip' && this.lampCur.side === i) || (win && this.airAssistOn() && !this.airCarry()))) this.lampAimSimT = this.sim.t;
       if (win && !this.rehShot() && this.airCarry()) { const id = this.airTarget(); const pl = this.rollPlan;
         if (pl && pl.id === id && !slowPark) { b.x = pl.s[0]; b.y = pl.s[1]; b.vx = pl.s[2]; b.vy = pl.s[3]; this.rollRewinds++; }   // (the flip is made from the roll's sweet point)
         if (id) this.airPend = { b, id, until: this.sim.t + 0.12 }; continue; }
@@ -1745,6 +1752,10 @@ export class Game {
     const own = this.ownFlip(o.id); this.dareAimSimT = this.flipSimT; this.flipLast = true; this.shotClean = true; this.onObject(o.id, own ? 'aim' : 'zone');
   }
   /** round F: the last touch was the player's flip of a held ball (no bumper, sling or toy since, no guide or catch), inside SHOT_SECS, and the ball is on line for the red */
+  /** round R: the shot in flight is a first show's flip on the FLIP lamp, not carried by the table, inside SHOT_SECS */
+  /** round R: the red just shot was a lamp flip (redLamp), and how many of the show's clean reds were (lampReds): the grade (from the second show on; SHARPSHOOTER's AIM_HITS) does not count them */
+  redLamp = false; lampReds = 0;
+  private lampAim() { return this.firstShow && this.live && !this.closing && this.lampAimSimT === this.flipSimT && this.helpSimT !== this.flipSimT && this.gt - this.flipShotT < SHOT_SECS; }
   private ownFlip(id: string) { return this.flipSlow && !this.touched && this.gt - this.flipShotT < SHOT_SECS && this.helpSimT !== this.flipSimT && this.onLine(id); }
   /** a zone (the forgiving minute's, the set pieces') reached by the ball: the player's own aimed shot when it is one (ownFlip), else a forgiven hit */
   private zoneHit(id: string) { if (this.ownFlip(id)) { this.shotClean = true; this.onObject(id, 'aim'); } else this.onObject(id, 'zone'); }
@@ -1792,7 +1803,7 @@ export class Game {
       else if (c.armed.includes(info.prop) && !this.shotClean && this.setForgiveOn(info.prop)) this.setForgiven++;   // (round F: the dared set piece keeps the forgiving rule)
       else if (c.armed.includes(info.prop) && !this.shotClean && this.freeHit(info.prop)) { /* round K2: the first show's free dare, from a stray hit */ }
       else if (c.armed.includes(info.prop) && !this.shotClean && !(this.earned ? this.firstShow && (info.prop === this.dareProp || (!!this.dare2 && info.prop === this.dare2)) && this.flipLast && this.gt - this.flipShotT < SHOT_SECS && (this.airSendSimT === this.flipSimT || (this.flipSpd < AIM_SPD && this.flipHeld >= 0.2 && this.helpSimT !== this.flipSimT)) : this.firstHelp && info.prop === this.dareProp && ((this.flipLast && this.dareAimSimT === this.flipSimT) || (this.catchOn() && this.gt - this.demoSendT < DEMO_SEND)))) { this.rattle(info); return; }   // (round G: a dared red also takes a direct clean hit: the player's flip the last touch, nothing hit on the way)
-      if (c.armed.includes(info.prop)) { this.redClean = this.cleanShot(info.prop, via); this.shotId = id; this.shotN++; this.flash.set('arrow:' + id, 2); this.flash.set(id, 1); this.announceShot(info); const fresh = !this.flags.has(info.toy || ''); this.redLog.push([this.gt - this.flipShotT < 2.2 && !this.bounced ? 1 : 0, +this.flipSpd.toFixed(2), fresh ? 1 : 0, this.shotClean ? 1 : 0, +(this.gt - (this.rung.get(info.prop) ?? -99)).toFixed(2)]); this.coverHitAt = this.audio.now; this.endCue('wrong', info.prop, this.direct ? 'direct' : this.bounced ? 'bounce' : 'flip'); return; }
+      if (c.armed.includes(info.prop)) { this.redClean = this.cleanShot(info.prop, via); this.redLamp = this.redClean && this.lampAim(); this.shotId = id; this.shotN++; this.flash.set('arrow:' + id, 2); this.flash.set(id, 1); this.announceShot(info); const fresh = !this.flags.has(info.toy || ''); this.redLog.push([this.gt - this.flipShotT < 2.2 && !this.bounced ? 1 : 0, +this.flipSpd.toFixed(2), fresh ? 1 : 0, this.shotClean ? 1 : 0, +(this.gt - (this.rung.get(info.prop) ?? -99)).toFixed(2)]); this.coverHitAt = this.audio.now; this.endCue('wrong', info.prop, this.direct ? 'direct' : this.bounced ? 'bounce' : 'flip'); return; }
       // any other prop: a stray noise the cast ignores
       this.flash.set('arrow:' + id, 1);
       if (info.toy !== 'fire' || !(this.mbLit || this.multiball)) return;
@@ -1851,6 +1862,7 @@ export class Game {
    *  aimHeld s) flipped straight into the red with nothing but rubber on the way, and no help on: not through the dare's ring, not off the mark,
    *  not turned by a guide or the catch, and not at a red the dare's ring is round */
   private cleanShot(prop: string, via: string) {
+    if (this.lampAim() && this.shotClean && this.gt - this.demoSendT >= DEMO_SEND) return true;   // (round R: a first show's flip on the FLIP lamp that reaches the red is a clean shot)
     // round F: a red with the dare's ring round it is a clean shot too when the held ball was flipped onto it with no help (the ring's own catch is via 'zone')
     return this.shotClean && this.flipSlow && this.helpSimT !== this.flipSimT && this.lampSimT !== this.flipSimT && via !== 'zone' && this.gt - this.demoSendT >= DEMO_SEND;
   }
@@ -2571,7 +2583,7 @@ export class Game {
       // the wild ending credits the stories taken on purpose: straight off a flipper, no bumper or sling on the way
       // round 21: only a clean shot (aimed, no help from the table) counts toward the wild endings, with a bigger listener jump and the studio's applause
       const fresh = toy === 'fire' || (!!flag && !this.flags.has(flag));
-      if (fresh && this.redClean && !st.pre && this.live && !this.closing) { this.cleanReds++; if (toy !== 'fire') this.aimedStories++; this.addListeners(CLEAN_RED, 'CLEAN SHOT'); this.applaud(0.55);
+      if (fresh && this.redClean && !st.pre && this.live && !this.closing) { this.cleanReds++; if (this.redLamp) this.lampReds++; if (toy !== 'fire') this.aimedStories++; this.addListeners(CLEAN_RED, 'CLEAN SHOT'); this.applaud(0.55);
         // round C: a clean aimed shot is a bigger moment than a helped one: its own bell run, a longer slow beat and the applause (a helped story gets none of these)
         this.audio.directHit(); this.slowFor(1.6, 0.25); this.ui.skill?.('clean', 5); }
       else if (fresh && toy !== 'fire' && !st.pre && this.live && !this.closing) this.assisted++;
@@ -2665,7 +2677,7 @@ export class Game {
   private finaleSeq: string[] = [];
   private lineSecs(s: Step) { const ak = this.altKey(s); const al = (ALIGN as any)[(s.file || s.id) + (ak ? '_' + ak : '')] || (ALIGN as any)[s.file || s.id]; return al ? al.t1 - al.t0 + 0.3 : 0.6 + (s.text || '').split(/\s+/).length * 0.33; }
   private async closingLine(st: Step, at: number, tok: number) {
-    this.closing = true; this.stopRide(); if (this.active) this.endCue('abort'); this.signTail = '';
+    this.closing = true; this.forgiveLoss(); this.stopRide(); if (this.active) this.endCue('abort'); this.signTail = '';
     if (this.musicSrc) this.audio.fadeOut(this.musicSrc, 1.0);
     this.musicSrc = await this.audio.play('audio/music/' + (st.track || 'theme_close') + '.mp3', 'music', { loop: true });
     this.audio.swell(1.8, 1.0);
@@ -2786,9 +2798,9 @@ export class Game {
   }
   /** round Q (u29 j1: the sign-off card showed at 155 s, went away and came back at 167 s while the gold run's ball was still live and scoring): the card
    *  shows once, at the real end (the final picture: flippers dead), and from that moment no ball is on the table and nothing scores (signedOff) */
-  signedOff = false; signCards = 0;
+  signedOff = false; signCards = 0; /** tools (round R): the ending this show unlocked (null: none) */ unlockKey: string | null = null;
   private signCard() {
-    if (this.signedOff) return; this.flushLoss(true); this.signedOff = true; this.saveUntil = 0; this.wizard = false;
+    if (this.signedOff) return; this.forgiveLoss(); this.signedOff = true; this.saveUntil = 0; this.wizard = false;
     this.sim.flippers.forEach(fl => { fl.dead = true; fl.pressed = false; }); this.sim.balls.length = 0;
     if (this.signTail && !this.attractMode) { this.signCards++; this.ui.signoff?.('\u2026' + this.signTail, this.cameTrue()); }
   }
@@ -2804,7 +2816,7 @@ export class Game {
   }
   private async finish() {
     if (this.over) return;
-    if (!this.closing) { this.closing = true; }
+    if (!this.closing) { this.closing = true; } this.forgiveLoss();
     // round C: the director's final shot, then the closing line over the final picture
     if (this.finale && !this.finalDone && !this.attractMode) { this.finalDone = true; await this.finalShot(); }
     if (!this.attractMode) this.signCard();
@@ -2827,7 +2839,7 @@ export class Game {
     const markN = this.clean - this.both, payN = this.earned ? this.ownPay.length : this.cleanReds;
     // round P (u28 j1): a show with no aimed shot at all (no clean red, no direct hit) is a LUCKY BOUNCE show: whatever came true, no celebrated ending
     const tier0 = endingTier(tin), lucky = !flail && this.airT0 >= 0 && this.cleanReds + this.directHits === 0 && tier0 !== 'flop', tier = (flail || lucky) && tier0 !== 'flop' ? 'good' : tier0;   // (a rough night stays a rough night)
-    const found = loadEndings(); const unlock = tier === 'flop' ? 'rough' : tier === 'good' ? (key && !flail && !lucky && markN + payN > 0 ? key : null) : key; /* round D (u15: the paper printed a story's headline and its slot stayed ? ? ?): a good show keeps the ending its paper prints, unless it was flipped at random */ if (unlock !== null && !found.includes(unlock)) { found.push(unlock); try { localStorage.setItem(SHOW.lsKey, JSON.stringify(found)); } catch { /* private mode */ } }
+    const found = loadEndings(); const unlock = tier === 'flop' ? 'rough' : tier === 'good' ? (key && !flail && !lucky && markN + payN > 0 ? key : null) : key; this.unlockKey = unlock; /* round D (u15: the paper printed a story's headline and its slot stayed ? ? ?): a good show keeps the ending its paper prints, unless it was flipped at random */ if (unlock !== null && !found.includes(unlock)) { found.push(unlock); try { localStorage.setItem(SHOW.lsKey, JSON.stringify(found)); } catch { /* private mode */ } }
     // round K2 (u22: "flail must not get A GOOD SHOW like aim"): a show with no ball caught and aimed (under two aimed flips, no direct hit, no clean red) is
     // at best a shaky one, whatever its luck put on the air
     const noAim = this.aimedFlips < 2 && this.directHits === 0 && this.cleanReds === 0;
@@ -2837,7 +2849,7 @@ export class Game {
     clearShow();
     this.lastResult = { key, tier }; this.airSecs = this.airT0 >= 0 ? this.gt - this.airT0 : 0;
     const tl = this.twistLog[0] || (this.twist ? { id: this.twist.id, pts: this.twist.pts } : null);
-    const res: Result = { dare: this.dare ? { text: this.dare.text, short: this.dare.short, made: this.dare.made } : undefined, twist: tl ? { name: TWISTS.find(x => x.id === tl.id)!.name, pts: tl.pts } : undefined, listeners: this.listeners, ending: key, head: txt?.head, sub: (tier === 'flop' && txt ? txt.sub + ' ' + flopLine(tin) : txt && !key && this.story > 0 ? txt.sub + ' Only the fire brigade got loose.' : txt?.sub) + (key ? this.fireLine() : ''), came: this.cameTrue(), tease: tier === 'good' ? lockedTease(tin) : undefined, weak: weak ? (verdict === 'lucky' ? 'not one aimed shot: hold a flipper up to catch the ball, then flip it at the lit target' : noAim && !flail ? 'no ball caught and aimed: next time hold a flipper up to catch it, then flip it at the lit target' : weakTip(tin)) : undefined, name: (tier === 'flop' ? ENDINGS.rough : ENDINGS[key])?.name, date: SHOW.date, tier, flags: [...this.flags], clean: this.clean, wrong: this.wrongs, missed: this.missed, story: this.story, cleanReds: this.cleanReds, aimedFlips: this.aimedFlips, catchFlips: this.catchFlips, directHits: this.directHits, bestCombo: this.bestCombo, endedEarly: this.endedEarly, endingsFound: found, adlibs: this.adlibs, combos: Object.entries(this.comboCount).filter(([k]) => k !== 'SKILL SHOT').reduce((s, [, n]) => s + n, 0), skill: this.skillShots, drains: this.drains, standby: this.standby, why: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier ? 'catch the ball and aim it at a lit target' : lucky ? 'aim one shot: catch the ball on a flipper, then flip it at a lit target' : lockedWhy(tin)) : undefined, how: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier || lucky ? undefined : lockedHow(tin)) : undefined, both: this.both, finale: this.finale ? { hits: this.finale.hits - (this.finalLog?.hit ? 1 : 0), steps: this.finale.n, secs: +(this.gt - this.finale.t0).toFixed(1), toys: this.finale.toys, final: this.finalLog ? this.finalLog.hit : undefined } : undefined, direct: this.directHits, flail, verdict, grade: gradeOf({ clean: this.clean, both: this.both, cleanReds: this.cleanReds, directHits: this.directHits, catchFlips: this.catchFlips }), night2: this.night2 || undefined, byEar: this.night2 ? [this.earHits, this.earCalls] : undefined, first: this.firstShow || undefined, reh: this.firstShow && this.rehCow ? [this.rehWhat()] : undefined, own: this.earned && this.airT0 >= 0 ? [...this.ownPay] : undefined, lucky: this.luckyPay.length ? [...this.luckyPay] : undefined, encores: this.encores || undefined, dirFire: this.dirFire || undefined, endLoss: this.endLoss.length ? this.endLoss.map(x => [x[0], x[1]] as [string, number]) : undefined };   // (round C: a show flipped at random, no ball ever caught and aimed: the paper says it is weak)
+    const res: Result = { dare: this.dare ? { text: this.dare.text, short: this.dare.short, made: this.dare.made } : undefined, twist: tl ? { name: TWISTS.find(x => x.id === tl.id)!.name, pts: tl.pts } : undefined, listeners: this.listeners, ending: key, head: txt?.head, sub: (tier === 'flop' && txt ? txt.sub + ' ' + flopLine(tin) : txt && !key && this.story > 0 ? txt.sub + ' Only the fire brigade got loose.' : txt?.sub) + (key ? this.fireLine() : ''), came: this.cameTrue(), tease: tier === 'good' ? lockedTease(tin) : undefined, weak: weak ? (verdict === 'lucky' ? 'not one aimed shot: hold a flipper up to catch the ball, then flip it at the lit target' : noAim && !flail ? 'no ball caught and aimed: next time hold a flipper up to catch it, then flip it at the lit target' : weakTip(tin)) : undefined, name: (tier === 'flop' ? ENDINGS.rough : ENDINGS[key])?.name, date: SHOW.date, tier, flags: [...this.flags], clean: this.clean, wrong: this.wrongs, missed: this.missed, story: this.story, cleanReds: this.cleanReds, aimedFlips: this.aimedFlips, catchFlips: this.catchFlips, directHits: this.directHits, bestCombo: this.bestCombo, endedEarly: this.endedEarly, endingsFound: found, adlibs: this.adlibs, combos: Object.entries(this.comboCount).filter(([k]) => k !== 'SKILL SHOT').reduce((s, [, n]) => s + n, 0), skill: this.skillShots, drains: this.drains, standby: this.standby, why: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier ? 'catch the ball and aim it at a lit target' : lucky ? 'aim one shot: catch the ball on a flipper, then flip it at a lit target' : lockedWhy(tin)) : undefined, how: tier === 'flop' || tier === 'good' ? (flail && tier0 !== tier || lucky ? undefined : lockedHow(tin)) : undefined, both: this.both, finale: this.finale ? { hits: this.finale.hits - (this.finalLog?.hit ? 1 : 0), steps: this.finale.n, secs: +(this.gt - this.finale.t0).toFixed(1), toys: this.finale.toys, final: this.finalLog ? this.finalLog.hit : undefined } : undefined, direct: this.directHits, flail, verdict, grade: gradeOf({ clean: this.clean, both: this.both, cleanReds: this.cleanReds - this.lampReds, directHits: this.directHits, catchFlips: this.catchFlips }), night2: this.night2 || undefined, byEar: this.night2 ? [this.earHits, this.earCalls] : undefined, first: this.firstShow || undefined, reh: this.firstShow && this.rehCow ? [this.rehWhat()] : undefined, own: this.earned && this.airT0 >= 0 ? [...this.ownPay] : undefined, lucky: this.luckyPay.length ? [...this.luckyPay] : undefined, encores: this.encores || undefined, dirFire: this.dirFire || undefined, endLoss: this.endLoss.length ? this.endLoss.map(x => [x[0], x[1]] as [string, number]) : undefined };   // (round C: a show flipped at random, no ball ever caught and aimed: the paper says it is weak)
     // round C (u14: a 0.6-2.9 s hitch as the paper landed): the paper is built and painted (unseen) during the last second, then shown
     this.ui.prePaper?.(res);
     await this.wait(this.finale ? 1.0 : 2.2);
