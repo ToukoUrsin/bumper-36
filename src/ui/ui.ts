@@ -314,7 +314,9 @@ export class UI implements UIHooks {
   signoff(text: string, came?: string[]) {
     let c = document.getElementById('signcard');
     if (!c) { c = document.createElement('div'); c.id = 'signcard'; c.setAttribute('aria-hidden', 'true'); c.innerHTML = '<canvas width="150" height="225"></canvas><div><em>THE ANNOUNCER SIGNS OFF</em><b></b></div>'; document.body.append(c); }
-    c.querySelector('b')!.textContent = text.toUpperCase();
+    // (round P2, u28 j2: the card read '...RAIN OR SHINE.' while the paper listed the cow, the storm and the fire brigade): every story that came true is named on the card
+    { let t = text.toUpperCase(); const need: [RegExp, string][] = [[/COW/, 'AND ONE COW.'], [/HORSE/, 'AND ONE HORSE.'], [/RAIN|WEATHER|WET|STORM/, 'AND THE WEATHER.'], [/FIRE/, 'AND ONE FIRE TRUCK.']]; const has = (came || []).map(x => x.toUpperCase());
+      for (const [re, add] of need) if (has.some(h => re.test(h)) && !re.test(t)) t += ' ' + add; c.querySelector('b')!.textContent = t; }
     { const em = c.querySelector('em')!; const n = (came || []).map(x => x.toUpperCase()); em.textContent = 'THE ANNOUNCER SIGNS OFF' + (n.length ? ' \u00b7 ON THE AIR TONIGHT: ' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' AND ' + n[n.length - 1] : n[0]) : ''); }
     const cv = c.querySelector('canvas')!, g = cv.getContext('2d'); const fig = document.querySelector('#cast .fig[data-id="announcer"]');
     if (g) { g.clearRect(0, 0, cv.width, cv.height);
