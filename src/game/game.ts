@@ -1009,7 +1009,7 @@ export class Game {
     const w = [...new Set(parts.map(p => p[0]))].join(' + ');
     this.bn('\u2212' + Math.abs(Math.round(n)).toLocaleString('en-US') + ' LISTENERS \u00b7 ' + w, 'bad'); }
   addListeners(n: number, why: string) {
-    if (!this.live || this.tilted) return;
+    if (!this.live || this.tilted || this.signedOff) return;
     if (n < 0 && !this.closing && !this.over && this.ballInPlay()) { this.lossPend += n; this.lossParts.push([why, n]); return; }
     if (n < 0 && this.lossPend) { this.lossPend += n; this.lossParts.push([why, n]); this.flushLoss(); return; }
     // the closing pays at most a third of what the show earned before it (a quarter of the final count)
@@ -2659,7 +2659,7 @@ export class Game {
   private finaleSeq: string[] = [];
   private lineSecs(s: Step) { const ak = this.altKey(s); const al = (ALIGN as any)[(s.file || s.id) + (ak ? '_' + ak : '')] || (ALIGN as any)[s.file || s.id]; return al ? al.t1 - al.t0 + 0.3 : 0.6 + (s.text || '').split(/\s+/).length * 0.33; }
   private async closingLine(st: Step, at: number, tok: number) {
-    this.closing = true; this.stopRide(); if (this.active) this.endCue('abort');
+    this.closing = true; this.stopRide(); if (this.active) this.endCue('abort'); this.signTail = '';
     if (this.musicSrc) this.audio.fadeOut(this.musicSrc, 1.0);
     this.musicSrc = await this.audio.play('audio/music/' + (st.track || 'theme_close') + '.mp3', 'music', { loop: true });
     this.audio.swell(1.8, 1.0);
@@ -2693,8 +2693,8 @@ export class Game {
     if (!toys.length) this.later(0.4, () => { this.audio.jackpot(); this.shake = 0.5; });
     // the announcer signs off over the run
     let signDone = !lines.length;
-    this.later(SIGN_AT, () => { void (async () => { for (const s of lines) { if (tok !== this.runToken || this.over) break; this.stepId = s.id; const ak = this.altKey(s); const fid = s.file || s.id; { const tx = ak ? s.alt![ak] : ''; const base = (s.text || '').replace(/[.,]$/, ''); if (tx && base && tx.startsWith(base)) { const tl = tx.slice(base.length).replace(/^[.,]\s*/, '').trim(); this.signTail = tl.charAt(0).toUpperCase() + tl.slice(1); this.ui.signoff?.('\u2026' + this.signTail, this.cameTrue()); } }   // (round L: a tail after a comma counts too: "..., one wet cow, one wet horse, and the weather." was dropped, the card said only the fire truck)
-      await this.say(ak ? fid + '_' + ak : fid, s.who!, ak ? s.alt![ak] : s.text!, 'line'); await this.wait(0.15); } if (this.multiUsed && tok === this.runToken && !this.over) { this.carryLog.push(['#fire-signoff', +this.gt.toFixed(1)]); this.ui.line('ANNOUNCER', 'And one fire truck.', '', 'line'); this.signTail = (this.signTail ? this.signTail + ' ' : '') + 'And one fire truck.'; this.ui.signoff?.('\u2026' + this.signTail, this.cameTrue()); await this.wait(1.6); } if (names.length >= 2 && tok === this.runToken && !this.over) { this.ui.line('ANNOUNCER', 'Back on the table for the bow tonight: ' + list + '. Good night, everybody.', '', 'line'); await this.wait(2.2); } signDone = true; })(); });
+    this.later(SIGN_AT, () => { void (async () => { for (const s of lines) { if (tok !== this.runToken || this.over) break; this.stepId = s.id; const ak = this.altKey(s); const fid = s.file || s.id; { const tx = ak ? s.alt![ak] : ''; const base = (s.text || '').replace(/[.,]$/, ''); if (tx && base && tx.startsWith(base)) { const tl = tx.slice(base.length).replace(/^[.,]\s*/, '').trim(); this.signTail = tl.charAt(0).toUpperCase() + tl.slice(1); } }   // (round Q, u29 j1: the card no longer shows here, under the gold run's live ball; signCard shows it once, at the end)   // (round L: a tail after a comma counts too: "..., one wet cow, one wet horse, and the weather." was dropped, the card said only the fire truck)
+      await this.say(ak ? fid + '_' + ak : fid, s.who!, ak ? s.alt![ak] : s.text!, 'line'); await this.wait(0.15); } if (this.multiUsed && tok === this.runToken && !this.over) { this.carryLog.push(['#fire-signoff', +this.gt.toFixed(1)]); this.ui.line('ANNOUNCER', 'And one fire truck.', '', 'line'); this.signTail = (this.signTail ? this.signTail + ' ' : '') + 'And one fire truck.'; await this.wait(1.6); } if (names.length >= 2 && tok === this.runToken && !this.over) { this.ui.line('ANNOUNCER', 'Back on the table for the bow tonight: ' + list + '. Good night, everybody.', '', 'line'); await this.wait(2.2); } signDone = true; })(); });
     await this.wait(2.6);
     // the run: gold targets one after another, each a little quicker
     const f = this.finale; f.phase = 'run';
@@ -2764,6 +2764,7 @@ export class Game {
     if (hit) await this.wait(1.2);
     // the final picture: the flippers go dead, the lens pulls back to the whole table, the cast bows, the closing line plays
     this.sim.flippers.forEach(fl => { fl.dead = true; fl.pressed = false; }); f.phase = 'out'; this.wizard = false; this.saveUntil = this.gt + 30;
+    this.signCard();
     this.audio.swell(2.1, 0.4); if (this.musicSrc) this.audio.fadeOut(this.musicSrc, 2.2);
     const gr = this.goldRun; this.ev('AND WE ARE CLEAR', (hit ? 'The final shot on the mark. ' : 'The final shot missed. ') + (gr && gr.n ? 'The gold run: ' + gr.hits + ' of ' + gr.n + '. ' : '') + 'The morning paper is on its way.', 'info');
     await this.wait(1.4); this.audio.swell(1, 0.5);
@@ -2776,6 +2777,14 @@ export class Game {
     this.addListeners(5000, 'THE FINAL SHOT'); this.bn('THE FINAL SHOT \u00b7 +5,000', 'good'); this.ev('THE FINAL SHOT', 'On the director\u2019s word: +5,000 listeners', 'good'); this.ui.skill?.('direct', 5);
     this.applaud(0.6); this.slowFor(1.4, 0.25);
     const p = this.objPos(id); try { this.onFinalShot?.({ id, x: p ? p[0] : 0, y: p ? p[1] : 0.5, hit: true }); } catch { /* a view's error never stops the show */ }
+  }
+  /** round Q (u29 j1: the sign-off card showed at 155 s, went away and came back at 167 s while the gold run's ball was still live and scoring): the card
+   *  shows once, at the real end (the final picture: flippers dead), and from that moment no ball is on the table and nothing scores (signedOff) */
+  signedOff = false; signCards = 0;
+  private signCard() {
+    if (this.signedOff) return; this.signedOff = true; this.saveUntil = 0; this.wizard = false;
+    this.sim.flippers.forEach(fl => { fl.dead = true; fl.pressed = false; }); this.sim.balls.length = 0;
+    if (this.signTail && !this.attractMode) { this.signCards++; this.ui.signoff?.('\u2026' + this.signTail, this.cameTrue()); }
   }
   private endWizard() { this.wizard = false; this.ev('AND WE ARE CLEAR', 'The announcer takes it home', 'info'); }
   /** what came true on the air, for the paper: the stories, and the fire brigade once per multiball it started */
@@ -2792,6 +2801,7 @@ export class Game {
     this.flushLoss();
     // round C: the director's final shot, then the closing line over the final picture
     if (this.finale && !this.finalDone && !this.attractMode) { this.finalDone = true; await this.finalShot(); }
+    if (!this.attractMode) this.signCard();
     // the closing line (the ending) if we have not played it yet
     if (this.stepId !== this.closeId) {
       const k78 = this.ep.steps.find(s => s.id === this.closeId);
@@ -2908,7 +2918,7 @@ export class Game {
   }
 
   /** smart autoplay: cradle the ball, then aim at the called target with the cradle-aim table (chaos > 0 sometimes aims at a lit temptation whose story is not on yet) */
-  botAims: [number, string, number][] = []; botDare = 0.6; botJitter = 0; humLate = 0; humMiss = 0; botBlind = false;   // (round O tools: botBlind = u27 j1's blind catch-and-flip bot: catches and cradles like 'aim', then flips after a random 0-0.6 s, never reading the table)
+  botAims: [number, string, number][] = []; botDare = 0.6; botJitter = 0; humLate = 0; humMiss = 0; botBlind = false; botHoldFlail = false; private hfPend = [-1, -1]; private hfArm = [false, false];   // (round O tools: botBlind = u27 j1's blind catch-and-flip bot: catches and cradles like 'aim', then flips after a random 0-0.6 s, never reading the table)
   botChaos = 0.25; botSkill: 'aim' | 'dumb' | 'track' | 'flail' | 'curious' | 'human' | 'judge' | 'lamp' = 'aim'; private humSeen = 0; private humDouble = false; private humDbl = [-1, -1]; private curCue = -1; private curYes = false; private botPend = [-1, -1]; private bs: { mode: 'free' | 'catch' | 'cradle' | 'aim'; side: number; t: number; still: number; d: number } = { mode: 'free', side: 0, t: 0, still: 0, d: 0 };
   private botAimTarget(): string | null {
     const AIM = this.aimT;
@@ -3063,7 +3073,11 @@ export class Game {
       } else if (this.botSkill === 'flail') {
         // random flailing: presses at random moments, more often while a ball is low on the table, never timed to where it is
         const low = this.sim.balls.some(b => b.y < 0.3); const k = Math.max(0.05, this.curSimK), dw = dt / k; this.botHold[i] -= dw - dt; this.botCool[i] -= dw - dt;   // (round H: a flailing person presses on the wall clock, not the table's slowed one)
-        if (!fl[i].pressed && this.botCool[i] <= 0 && this.sim.rng() < dw * (low ? 3.5 : 0.8)) { this.flipper(i, true); this.botHold[i] = 0.08 + this.sim.rng() * 0.3; this.botCool[i] = 0.12; }
+        // round Q (u29 j1's bot, show-sim 'holdflail'): holds a flipper 0.9-1.5 s, lets go, flips 0.05-0.35 s later; never looks at a target
+        if (this.botHoldFlail) { if (this.hfPend[i] >= 0) { this.hfPend[i] -= dw; if (this.hfPend[i] < 0) { this.flipper(i, true); this.botHold[i] = 0.1 + this.sim.rng() * 0.1; this.botCool[i] = 0.3 + this.sim.rng() * 0.6; } }
+          else if (this.hfArm[i] && this.botHold[i] <= 0 && fl[i].pressed) { this.flipper(i, false); this.hfArm[i] = false; this.hfPend[i] = 0.05 + this.sim.rng() * 0.3; }
+          else if (!fl[i].pressed && this.botCool[i] <= 0 && this.sim.rng() < dw * (low ? 1.5 : 0.4)) { this.flipper(i, true); this.botHold[i] = 0.9 + this.sim.rng() * 0.6; this.hfArm[i] = true; } }
+        else if (!fl[i].pressed && this.botCool[i] <= 0 && this.sim.rng() < dw * (low ? 3.5 : 0.8)) { this.flipper(i, true); this.botHold[i] = 0.08 + this.sim.rng() * 0.3; this.botCool[i] = 0.12; }
       } else if (near && this.botCool[i] <= 0) { this.flipper(i, true); this.botHold[i] = 0.12 + this.sim.rng() * 0.08; this.botCool[i] = 0.3; }
       if (this.botHold[i] <= 0 && fl[i].pressed) this.flipper(i, false);
     }

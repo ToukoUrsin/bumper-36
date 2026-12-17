@@ -434,7 +434,10 @@ ${(() => { const own = (r.own || []).filter((x, i, a) => a.indexOf(x) === i);
   const N: Record<string, string> = { cow: 'THE COW', storm: 'THE RAIN', horse: 'THE HORSE', fire: 'THE FIRE TRUCK' }, hn = (r.nextHeld || []).map(f => N[f] || f.toUpperCase());
   const ho = !hn.length ? '' : ' \u00b7 NEXT SHOW: <b>' + (r.nextBack ? 'THE COW COMES BACK' : esc(hn.length > 1 ? hn.slice(0, -1).join(', ') + ' AND ' + hn[hn.length - 1] : hn[0]) + (hn.length > 1 ? ' STAY' : ' STAYS') + ' ON THE TABLE') + '</b>';
   const lk = (x: string) => r.verdict === 'lucky' || (r.lucky || []).includes(x) ? x + ' (A LUCKY BOUNCE)' : x;   // (round P: in a show with no aimed shot every story was a lucky bounce)
-  if (r.first) { const all = [...(r.reh || []).map(x => x + ' (REHEARSAL)'), ...own.map(lk)]; return '<div class="own">' + (all.length ? 'YOU PUT ON THE AIR: <b>' + esc(all.join(' \u00b7 ')) + '</b>' : 'YOUR FIRST NIGHT ON THE AIR: <b>' + fmt(r.listeners) + ' LISTENERS</b>') + ho + '</div>'; }
+  // round Q (u29 j1: the list left out the fire truck the announcer and the headline named; it read the player's own payoffs): what came true is r.came (Game.cameTrue),
+  // the same list the sign-off card and the headline's fire line read
+  const lkc = (x: string) => { const u = x.toUpperCase(); return lk(u.replace(/FIRE BRIGADE.*$/, 'FIRE TRUCK')) === u.replace(/FIRE BRIGADE.*$/, 'FIRE TRUCK') ? u : u + ' (A LUCKY BOUNCE)'; };
+  if (r.first) { const all = [...(r.reh || []).map(x => x + ' (REHEARSAL)'), ...(r.came || []).map(lkc)]; return '<div class="own">' + (all.length ? 'ON THE AIR TONIGHT: <b>' + esc(all.join(' \u00b7 ')) + '</b>' : 'YOUR FIRST NIGHT ON THE AIR: <b>' + fmt(r.listeners) + ' LISTENERS</b>') + ho + '</div>'; }
   return own.length ? '<div class="own">YOUR SHOT: <b>' + esc(own.map(lk).join(' \u00b7 ')) + '</b>' + ho + '</div>' : ''; })()}
 ${(() => { // round K (u22: "a flailing bot got A GOOD SHOW, two stories and ending 5 without aiming once: show the skill ladder"): the sound man's grade, which only aim climbs
   // round O (u27 j1: a blind catch-and-flip bot, never reading the table, reached SHARPSHOOTER): the top two grades also need aim, shown as a count: of your
