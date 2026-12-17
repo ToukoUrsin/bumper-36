@@ -1005,3 +1005,6 @@ html #castcap.big.side { background: linear-gradient(180deg, #2e1e0b, #120b05); 
 #scenecard span { display: block; font-family: 'Courier Prime', monospace; font-size: 15px; line-height: 1.3; color: #f6ead0; }
 html.noside #scenecard, html.portrait #scenecard, html:not(.band) #scenecard, html:has(#castcap.big.side) #scenecard, html:has(#title:not(.hidden)) #scenecard, html:has(#paper:not(.hidden)) #scenecard { display: none !important; }
 #scenecard span { white-space: pre-line; }
+/* round P (u28: the 390 px rehearsal pill covered the playfield): on a narrow window the table keeps only the callout's pointer, so the call's
+   words go in the top panel's cue row: the prop, then its instruction on a line of its own under it (THE WRONG ONE · SHOOT IT) */
+html.portrait .cue-prop { flex-wrap: wrap; } html.portrait #cueSub { display: block; flex-basis: 100%; font-family: 'Poiret One', sans-serif; font-weight: 700; font-size: .46em; letter-spacing: .1em; color: #f0d79a; margin-top: .1em; white-space: nowrap; overflow: hidden; text-overflow: clip; }

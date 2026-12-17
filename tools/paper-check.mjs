@@ -96,7 +96,8 @@ export const CLAIMS = [
   [/station cut to the closing early/i, 'the station ran out of balls and cut to the closing', (L) => L.outOfBalls],
 ];
 const WHY = [
-  [/catch the ball and aim it/, (L, r) => !!r.flail],   // (round G: a show flipped at random that would have been celebrated: what holds it back is the aim)
+  [/catch the ball and aim it/, (L, r) => !!r.flail],
+  [/aim one shot/, (L, r, g) => r.verdict === 'lucky' && (g.cleanReds || 0) + (g.directHits || 0) === 0],   // (round P: a show with no aimed shot: no celebrated ending)   // (round G: a show flipped at random that would have been celebrated: what holds it back is the aim)
   [/answer half the cues/, (L, r, g) => { const n = L.clean + L.wrong + L.missed - L.both; return !n || (L.clean + L.wrong - L.both) / n < 0.5 || n < 0.6 * g.showCues(); }],
   [/keep the dead air to (\d+)/, (L, r, g, m) => L.drains > +m[1]],
   [/at most one stand-by ball/, (L) => L.standby > 1],
@@ -152,6 +153,9 @@ export function checkPaper(r, log, cueLog, g) {
   // round G (u18: "A WEAK SHOW" under a celebrating headline; "A GOOD SHOW" with 0 cues on the mark): the verdict follows the cues on the mark and the player's own payoffs
   if (r.tier === 'good' && r.verdict === 'good' && L.clean - L.both === 0) bad.push('A GOOD SHOW with no cue on the mark');
   if ((r.flail || r.verdict === 'weak') && r.ending) bad.push('a weak show under a story headline (' + r.ending + ')');
+  // round P (u28 j1): a celebrated ending or any grade above STAND-IN needs an aimed shot (a clean red or a direct hit)
+  if ((r.tier === 'great' || r.tier === 'wild') && (g.cleanReds || 0) + (g.directHits || 0) === 0) bad.push('a celebrated ending (' + r.tier + ') with no aimed shot');
+  if ((r.grade || 1) > 1 && (g.cleanReds || 0) + (g.directHits || 0) === 0) bad.push('grade ' + r.grade + ' with no aimed shot');
   if (r.flail && L.story > 0) bad.push('never takes aim, yet ' + L.story + ' came true');
   if (r.own) { const nm = { 'THE COW': 'cow', 'THE STORM': 'storm', 'THE HORSE': 'horse' }; for (const o of r.own) if (o === 'THE FIRE TRUCK' ? !L.fire : !L.toys.has(nm[o])) bad.push('YOUR SHOT: ' + o + ' never came true on the air'); }
   if (r.why) { const w = WHY.find(([re]) => re.test(r.why || '')); if (!w) bad.push('why: no rule for "' + r.why + '"'); else if (!w[1](L, r, g, w[0].exec(r.why))) bad.push('why "' + r.why + '" is not what held it back'); }

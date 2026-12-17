@@ -57,7 +57,8 @@ export class AttractDirector {
       const u = t - at; if (u < 0 || u > 7) continue;
       // (round C, u14: Episode 202's title showed Episode 201's Bess: The Lost Mine's demo is Jim's, who is in both)
       const who = game.props.some(q => q.label === 'FIGHT') ? b.who : 'JIM';
-      const k = 'G_' + b.key + '_' + who, al = AL[k], text = GL[b.key]?.[who] || ''; const len = al ? al.t1 - al.t0 + 0.2 : 2;
+      // round P (u28: "the title's demo spends the joke before the first input"): until the visitor has played a show the demo captions who covers it, not the line
+      const k = 'G_' + b.key + '_' + who, al0 = AL[k], fresh = this.fresh(), line = GL[b.key]?.[who] || '', text = fresh && line ? (who === 'BESS' ? 'Bess' : 'Jim') + ' covers it live on the air. Shoot it yourself to hear the line.' : line, al = fresh ? undefined : al0; const len = al0 ? al0.t1 - al0.t0 + 0.2 : 2;
       const la = u - SAY;
       board = { event: { kind: 'chaos', title: 'DEMO \u00b7 ' + p.label + ' ON AIR', sub: b.head, age: u }, result: null,   // round 18: the title's self-playing table says it is a demo (judge u9 read its cover line as a real show)
         line: la >= 0 && text ? { who: 'DEMO \u00b7 ' + who, text, kind: 'adlib', words: al ? al.w.map(w => w[0]) : [], ends: al ? al.w.map(w => w[1]) : [], said: 0, age: la, len, mute: true } : null };
@@ -69,6 +70,9 @@ export class AttractDirector {
     this.show(bn, tableX, top, sub);
     return { board, cast, hi };
   }
+  private freshAt = -1; private freshV = true;
+  /** no show played on this browser yet (main.ts records each episode's first show in bumper36.firsts); read once a second */
+  private fresh() { const now = performance.now() / 1000; if (now - this.freshAt < 1 && this.freshAt >= 0) return this.freshV; this.freshAt = now; try { const f = JSON.parse(localStorage.getItem('bumper36.firsts') || '[]'); this.freshV = !Array.isArray(f) || f.length === 0; } catch { this.freshV = true; } return this.freshV; }
   private go(p: Phase) { this.phase = p; this.pt = 0; }
   private ball(game: DemoGame): Ball | null { return game.sim.balls.find(b => b.live) ?? null; }
   private target(game: DemoGame) { const p = game.props.find(q => q.toy === this.B[this.beat].toy); return p ? p.id : ''; }

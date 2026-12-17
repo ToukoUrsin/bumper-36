@@ -106,6 +106,7 @@ const NOGLP = TEST && new URLSearchParams(location.search).has('noglp');
 // table are drawn instead into one 2D canvas over it at the screen's resolution, redrawn only when they move or change (?nolbl: the old way)
 const NOLBL = TEST && new URLSearchParams(location.search).has('nolbl');
 const NOSCL = TEST && new URLSearchParams(location.search).has('noscl');   // (test build: animated parts may join the cached layer again, the v2-19 way)
+const NOMOVERS = TEST && new URLSearchParams(location.search).has('nomovers');   // (round P, test build: the flippers, balls' shadows and glints, toy shadows and the truck's lamp may join the cached layer again, the v2-38 way)
 /** test build: ?nomomcut leaves the canvas's edges unfeathered in the story moment (tools/herocap.mjs A/B) */
 const NOMOMCUT = TEST && new URLSearchParams(location.search).has('nomomcut');
 /** round G: a target's name cut to one word for the live ball (the called target keeps it on the air): the second word of the two-word names */
@@ -1511,7 +1512,13 @@ export class TableView {
     // with the apron card up the called target still carries its name (u9 judge: "most cues went by" with only an arrow there):
     // a compact lit tag, icon and name, its pointer on the target, placed by the same side solver as the full pill
     const tag = document.documentElement.classList.contains('apcue');
-    if (tag !== el.classList.contains('tag') || el.classList.contains('mini')) { el.classList.toggle('tag', tag); el.classList.remove('mini'); this.coMid = ''; this.coKey = ''; this.coSide = ''; this.coPick = ''; }
+    // round P (u28: on a 390 px phone the rehearsal's 'COWBELL \u00b7 THE WRONG ONE \u00b7 SHOOT IT' pill covered the middle of the playfield): on a narrow window
+    // the call's words stay in the top panel (portrait's cue row prints them) and the table keeps only the pointer on the target (mini); the live
+    // ball's call lamp (html.quiet) is unchanged
+    const mini = !tag && (portraitNow() || innerWidth < 600) && !document.documentElement.classList.contains('quiet');
+    if (tag !== el.classList.contains('tag') || mini !== el.classList.contains('mini')) { el.classList.toggle('tag', tag); el.classList.toggle('mini', mini); this.coMid = ''; this.coKey = ''; this.coSide = ''; this.coPick = ''; }
+    if (mini) { const q0 = this.objXY(this.coId, 0.01); if (!q0) return; const tp0 = this.screenOf(q0.x, q0.y, 0.02); const f0 = this.fit!; const mx = Math.max(f0.ax + 12, Math.min(f0.ax + f0.aw - 12, tp0.x)), my = Math.max(f0.ay + 16, tp0.y - 16);
+      const key = 'm' + mx.toFixed(0) + ',' + my.toFixed(0); if (key === this.coKey) return; this.coKey = key; this.coSide = 'm'; this.coUpX = NaN; el.classList.remove('sl', 'sr', 'up'); el.style.setProperty('--po', '0px'); el.style.transform = 'translate(' + mx.toFixed(0) + 'px,' + my.toFixed(0) + 'px)'; return; }
     // round H (judges: the call readable while watching the ball): with the ball live (html.quiet) the callout is the call lamp, a big lit roundel with the
     // prop's icon and its one word beside it (style.css); gold for a cue, red for a red temptation (a toy's target, or the rehearsal's wrong one)
     const quiet = document.documentElement.classList.contains('quiet'), red = !!this.props.find(p => p.id === this.coId)?.toy;
@@ -1813,7 +1820,7 @@ export class TableView {
       if (!o.visible) return;
       if ((o as any).isMesh || (o as any).isSprite || (o as any).isPoints || (o as any).isLine) {
         if (sc0 && o === sc0.quad) { /* the cache's own quad */ }
-        else if (o.renderOrder >= 5 || (o.userData.scLive && !this.still && !NOSCL)) live.push(o);   // (round E: parts that light up on every hit or cue stay live, scLive: each change of a cached part cost two rebuilds)
+        else if (o.renderOrder >= 5 || (o.userData.scLive && !this.still && !NOSCL) || (!this.still && !NOMOVERS && (o === this.spot || o === this.spotObj?.m || this.movers().has(o)))) live.push(o);   // (round E: parts that light up on every hit or cue stay live, scLive: each change of a cached part cost two rebuilds)
         else {
           let rec = this.scRec.get(o); const s = this.scTmp; this.scSig(o, s);
           if (!rec) { rec = { s: s.slice(), at: F }; this.scRec.set(o, rec); }
@@ -1834,7 +1841,7 @@ export class TableView {
       if (l < c[0] || rr > c[1] || t > c[2] || b < c[3]) why = 'pan';
       else if (Math.abs(wz - 1) > SC_ZOOM && performance.now() >= this.glideUntil) why = 'zoom';
       else if (glob.length !== sc0.glob.length || glob.some((x, i) => x !== sc0.glob[i])) why = 'light';
-      else { for (const m of sc0.members) if (!seen.has(m) || live.includes(m)) { why = 'part'; break; } }
+      else { for (const m of sc0.members) if (!seen.has(m) || live.includes(m)) { why = 'part'; if (TEST) { const toyOf = (o: THREE.Object3D | null) => { for (; o; o = o.parent) for (const [k, t] of [['cow', this.cow], ['horse', this.horse], ['truck', this.truck], ['car', this.car]] as const) if (o === t.root) return k; return ''; }; const nm = (o: THREE.Object3D | null) => { const ty = (o as THREE.Mesh)?.geometry?.type || ''; const mt = ((o as THREE.Mesh)?.material as any)?.type || ''; const p: string[] = []; for (let k = 0; o && k < 4; k++, o = o.parent) p.push(o.name || (o as any).type); return (toyOf(m) ? '[' + toyOf(m) + '] ' : '') + p.join('<') + ' ' + ty + '/' + mt; }; ((window as any).__partWho ||= []).push([Math.round(performance.now()), nm(m), seen.has(m) ? 'chg' + ((this.scRec.get(m) as any)?.di ?? '') : 'gone']); } break; } }   // (round P: tools/event-probe.mjs lists which part made each 'part' rebuild)
       // parts that have stood still since the last build join the cache now and then (a rebuild costs about two pictures)
       if (!why && (F - sc0.frame > SC_PROMOTE || (sc0.members.size === 0 && stat.length > 0))) { let n = 0; for (const o of stat) if (!sc0.members.has(o)) n++; if (n) why = 'promote'; }
       // a picture that is a little zoomed against the cache is resampled: once the camera settles there, it is drawn sharp again
@@ -1858,6 +1865,13 @@ export class TableView {
     this.scStats.pics++; this.scStats.live = live.length; this.scStats.cached = sc.members.size; if (TEST) { this.scStats.liveN += live.length; if (F % 30 === 0) this.scStats.liveNames = live.map(o => (o.name || o.parent?.name || (o as any).type) + (o.renderOrder >= 5 ? '*' : '')).slice(0, 30); }
   }
   private scWinHist: number[] = []; private glideUntil = 0;
+  /** round P (u28: the cow, siren and sign-off on software GL ran p95 33-50 ms, frames to 100 ms; tools/event-probe.mjs: nothing left to link or upload
+   *  there, the long frames were cache rebuilds and the direct draws of its thrash guard, set off by parts that stand still a moment and move again:
+   *  the flippers, the balls' shadows and glints, the toys' contact shadows, the fire truck's blinking lamp): those parts are never cached */
+  private scMovers: Set<THREE.Object3D> | null = null;
+  private movers() { if (this.scMovers) return this.scMovers; const s = new Set<THREE.Object3D>(); const add = (o?: THREE.Object3D | null) => o?.traverse(x => { s.add(x); });
+    this.flippers.forEach(add); this.ballMeshes.forEach(add); this.shadows.forEach(add); this.reflects.forEach(add); this.toyShadows.forEach(add); for (const t of [this.cow, this.horse, this.truck, this.car]) for (const e of (t as { extra?: THREE.Object3D[] }).extra || []) add(e);
+    return this.scMovers = s; }
   // ---------------- round O: the toys supersampled on software GL ----------------
   private tss: { rt: THREE.WebGLRenderTarget; q: THREE.Mesh; s: THREE.Scene; c: THREE.OrthographicCamera; lit: boolean } | null = null; private tssBox = new THREE.Box3(); private tssV = new THREE.Vector3();
   toySSStats = { pics: 0, px: 0 };
