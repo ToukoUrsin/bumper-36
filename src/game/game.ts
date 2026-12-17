@@ -2786,7 +2786,7 @@ export class Game {
   }
   /** round Q (u29 j1: the sign-off card showed at 155 s, went away and came back at 167 s while the gold run's ball was still live and scoring): the card
    *  shows once, at the real end (the final picture: flippers dead), and from that moment no ball is on the table and nothing scores (signedOff) */
-  signedOff = false; signCards = 0;
+  signedOff = false; signCards = 0; /** tools (round R): the ending this show unlocked (null: none) */ unlockKey: string | null = null;
   private signCard() {
     if (this.signedOff) return; this.flushLoss(true); this.signedOff = true; this.saveUntil = 0; this.wizard = false;
     this.sim.flippers.forEach(fl => { fl.dead = true; fl.pressed = false; }); this.sim.balls.length = 0;
@@ -2827,7 +2827,7 @@ export class Game {
     const markN = this.clean - this.both, payN = this.earned ? this.ownPay.length : this.cleanReds;
     // round P (u28 j1): a show with no aimed shot at all (no clean red, no direct hit) is a LUCKY BOUNCE show: whatever came true, no celebrated ending
     const tier0 = endingTier(tin), lucky = !flail && this.airT0 >= 0 && this.cleanReds + this.directHits === 0 && tier0 !== 'flop', tier = (flail || lucky) && tier0 !== 'flop' ? 'good' : tier0;   // (a rough night stays a rough night)
-    const found = loadEndings(); const unlock = tier === 'flop' ? 'rough' : tier === 'good' ? (key && !flail && !lucky && markN + payN > 0 ? key : null) : key; /* round D (u15: the paper printed a story's headline and its slot stayed ? ? ?): a good show keeps the ending its paper prints, unless it was flipped at random */ if (unlock !== null && !found.includes(unlock)) { found.push(unlock); try { localStorage.setItem(SHOW.lsKey, JSON.stringify(found)); } catch { /* private mode */ } }
+    const found = loadEndings(); const unlock = tier === 'flop' ? 'rough' : tier === 'good' ? (key && !flail && !lucky && markN + payN > 0 ? key : null) : key; this.unlockKey = unlock; /* round D (u15: the paper printed a story's headline and its slot stayed ? ? ?): a good show keeps the ending its paper prints, unless it was flipped at random */ if (unlock !== null && !found.includes(unlock)) { found.push(unlock); try { localStorage.setItem(SHOW.lsKey, JSON.stringify(found)); } catch { /* private mode */ } }
     // round K2 (u22: "flail must not get A GOOD SHOW like aim"): a show with no ball caught and aimed (under two aimed flips, no direct hit, no clean red) is
     // at best a shaky one, whatever its luck put on the air
     const noAim = this.aimedFlips < 2 && this.directHits === 0 && this.cleanReds === 0;
