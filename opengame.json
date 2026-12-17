@@ -17,7 +17,7 @@
    "format": "integer"
   },
   {
-   "key": "listeners-ep1",
+   "key": "listeners_ep1",
    "label": "Listeners at sign-off: Episode 201, At the Pine Cone Station",
    "order": "desc",
    "min": 0,
@@ -25,7 +25,7 @@
    "format": "integer"
   },
   {
-   "key": "listeners-ep2",
+   "key": "listeners_ep2",
    "label": "Listeners at sign-off: Episode 202, The Lost Mine",
    "order": "desc",
    "min": 0,
@@ -33,7 +33,7 @@
    "format": "integer"
   },
   {
-   "key": "listeners-ep1-n2",
+   "key": "listeners_ep1_n2",
    "label": "Listeners at sign-off: Episode 201, second night",
    "order": "desc",
    "min": 0,
@@ -41,7 +41,7 @@
    "format": "integer"
   },
   {
-   "key": "listeners-ep2-n2",
+   "key": "listeners_ep2_n2",
    "label": "Listeners at sign-off: Episode 202, second night",
    "order": "desc",
    "min": 0,

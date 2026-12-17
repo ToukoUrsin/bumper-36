@@ -88,7 +88,7 @@ function resumeShow() {
 let showsPlayed = 0; const epPlayed = new Set<string>();
 /** round I (u20: "a reason to play past two 3-minute shows"): an episode's SECOND NIGHT (Game.night2) opens once its first show has reached the paper
  *  (any visit: bumper36.firsts); the title's N (or its button) picks it, the paper offers it once both first shows are played. Its own record
- *  (bumper36.n2.<show>: best listeners, won = an ending reached on the wet table) and its own leaderboard (listeners-<show>-n2) */
+ *  (bumper36.n2.<show>: best listeners, won = an ending reached on the wet table) and its own leaderboard (listeners_<show>_n2) */
 const lsJ = <T,>(k: string, d: T): T => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch { return d; } };
 const lsSet = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 const n2Open = (id = showId) => lsJ<string[]>('bumper36.firsts', []).includes(id);

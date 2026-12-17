@@ -110,7 +110,7 @@ Once an episode's first show has reached the paper, its **second night** opens (
 - **Played by ear (round N):** a sound the director has words for (the phone, the bell, the knock, the door, the car door, the horn, the hooves) is called by his voice alone: its card, its callout on the table and its gold lamp stay dark until 1.5 s after his voice starts, and the cue's clock waits for his call. Hit it before the lamp lights: **BY EAR +2,000** (the paper counts them: BY EAR n of m calls). With the sound off (M), or for a sound he only says "Stand by." for, the lamp lights at once as on any night.
 - **A faster table:** gravity ×1.1, slingshots ×1.12, and kickers ×1.3 on the wet table.
 - **The storm stays all show:** from ON THE AIR the rain is on the glass (the wet, skidding table and its lightning); THUNDER still puts the storm story on the air.
-- **Its own record and board:** the title shows the night's best listeners and WON once a second night ended on one of the episode's endings on the wet table (the paper says SECOND NIGHT: WON or NOT WON YET); its scores go to their own leaderboard, listeners-ep1-n2 / listeners-ep2-n2 (declared in opengame.json). After a second night, Enter on the paper plays it again.
+- **Its own record and board:** the title shows the night's best listeners and WON once a second night ended on one of the episode's endings on the wet table (the paper says SECOND NIGHT: WON or NOT WON YET); its scores go to their own leaderboard, listeners_ep1_n2 / listeners_ep2_n2 (declared in opengame.json). After a second night, Enter on the paper plays it again.
 
 ## The season (round K)
 

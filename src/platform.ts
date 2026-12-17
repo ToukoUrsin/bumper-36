@@ -18,14 +18,14 @@ async function post(key: string, listeners: number, meta: Record<string, unknown
     return top.ok ? top.value.entries.map((e: { name: string | null; score: number; isMe?: boolean }) => ({ name: e.name ?? 'Guest', score: e.score, me: !!e.isMe })) : null;
   } catch { return null; }
 }
-/** round F (u17): every show goes to the episode's own board (listeners-ep1 / listeners-ep2) and to the all-shows board (listeners); the paper shows
+/** round F (u17): every show goes to the episode's own board (listeners_ep1 / listeners_ep2) and to the all-shows board (listeners); the paper shows
  *  the episode's top five, or the all-shows board when the episode's is not there. Never required: no host, no capability or any error is null */
 export async function submitListeners(listeners: number, meta: { ending: string; clean: number; level?: string }) {
   try {
     await started;
     if (!og.capabilities?.includes?.('leaderboards')) return null;
     const level = meta.level || 'ep2', m = { level, ending: meta.ending || 'clean', clean: meta.clean };
-    const [ep, all] = await Promise.all([post('listeners-' + level, listeners, m), post('listeners', listeners, m)]);
+    const [ep, all] = await Promise.all([post(('listeners_' + level).replace(/-/g, '_'), listeners, m), post('listeners', listeners, m)]);
     return ep && ep.length ? ep : all;
   } catch { return null; }
 }
