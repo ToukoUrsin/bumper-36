@@ -12,7 +12,7 @@
 - **Two real NBC broadcasts** of 1936, voiced line by line, each with nine endings; a show is about three minutes, and each scene opens with a card beside the table saying what happens in it.
 - **The next show keeps what you set loose:** the cow walks her lane from the first ball, the rain stays on the glass, the horse waits in its stall (a visit's second show gets the cow back even if nothing came true).
 - **The director's voice is the cue.** His talkback meter and the called lamp move on his words (ElevenLabs word timestamps); on an episode's **second night** his voice is the only cue for 1.5 s, and a hit before the lamp lights pays BY EAR.
-- **Only aimed shots count** (a ball caught on a flipper and flipped straight onto what it hits): every star of the grade (STAND-IN, ON CUE, SHARPSHOOTER, STAR SOUND MAN) and every celebrated ending takes one. A show with none is A LUCKY BOUNCE on the paper, STAND-IN and no ending, whatever bounced onto the air; a random catch-and-flip stays below SHARPSHOOTER.
+- **Only aimed shots count** (a ball caught on a flipper and flipped straight onto what it hits): every star of the grade (STAND-IN, ON CUE, SHARPSHOOTER, STAR SOUND MAN) and every celebrated ending takes one. A show with none is A LUCKY BOUNCE on the paper, STAND-IN and no ending, whatever bounced onto the air; SHARPSHOOTER and STAR SOUND MAN take three aimed shots and 1 in 7 caught shots on target: in 32 first shows each (`numbers.json` bots.grade), a bot that holds a flipper, lets go and flips without aiming and a bot that catches the ball and flips it at random reached SHARPSHOOTER 0 times.
 - **The full rules** are in [docs/rules.md](docs/rules.md), every measured number in [docs/numbers.md](docs/numbers.md).
 
 
