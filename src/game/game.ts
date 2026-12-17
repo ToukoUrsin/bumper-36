@@ -165,7 +165,7 @@ export const WILDS: Record<string, { head: string; sub: string }> = {
 /** round 16: a good show that missed its ending's bar and set no story loose (with a story, the paper prints that story's own headline) */
 /** round C: the paper of a show flipped at random (Game.finish): its own headline, true whatever came on the air */
 /** round I (u20: "the first-show paper scolds newcomers"): an episode's first show never prints the weak or flail headline */
-export const FIRST_PAPER = { head: "NEW SOUND MAN'S FIRST NIGHT ON THE AIR", sub: 'Every sound man starts somewhere; next week the director wants the ball caught on a flipper and flipped at the lit target.' };
+export const FIRST_PAPER = { head: "NEW SOUND MAN'S FIRST NIGHT ON THE AIR", sub: 'Every sound man starts somewhere, and tonight the cast played along with every sound he put on the air.' };
 /** round P (u28 j1: a blind flipper-masher, 281 presses and not one aimed, got two stars, 78,360 listeners and a celebrated ending): a show with no aimed
  *  shot all night (no clean red, no direct hit: a caught ball flipped straight onto what it hit) gets this headline, no ending and the STAND-IN grade */
 export function luckyPaper(toys: string[]) {
@@ -1012,11 +1012,16 @@ export class Game {
     // (each reason its own score line, as before, so the paper and the tools count them; the banner says the total and why)
     for (const [why, d] of parts) { this.listeners = Math.max(0, Math.round(this.listeners + d)); this.ui.score(this.listeners, d, why); this.lastDelta = { n: Math.round(d), why, t: this.gt }; }
     const w = [...new Set(parts.map(p => p[0]))].join(' + ');
-    if (!atEnd) this.bn('\u2212' + Math.abs(Math.round(n)).toLocaleString('en-US') + ' LISTENERS \u00b7 ' + w, 'bad'); }
+    // round R (u30 j1: 12,755 -> 9,775 mid-show with no reason on screen): the loss banner shows on the frame the count drops, never queued behind others
+    if (!atEnd) { this.bnTimes.push(this.gt); this.bnShow('\u2212' + Math.abs(Math.round(n)).toLocaleString('en-US') + ' LISTENERS \u00b7 ' + w, 'bad'); } }
+  /** round R (u30 j1: in CLOSING 19,635 -> 16,635, and '-1,500 MISSED CUE' on the paper after the sign-off): from the closing on no loss lands; one still held is let go (lossForgiven, tools) */
+  lossForgiven: [string, number][] = [];
+  forgiveLoss() { if (this.lossPend) this.lossForgiven.push(...this.lossParts); this.lossPend = 0; this.lossParts = []; }
   addListeners(n: number, why: string) {
     if (!this.live || this.tilted || this.signedOff) return;
-    if (n < 0 && !this.over && (this.closing || this.ballInPlay())) { this.lossPend += n; this.lossParts.push([why, n]); return; }
-    if (n < 0 && this.lossPend) { this.lossPend += n; this.lossParts.push([why, n]); this.flushLoss(); return; }
+    if (n < 0 && (this.closing || this.over)) { this.lossForgiven.push([why, n]); return; }
+    if (n < 0 && this.ballInPlay()) { this.lossPend += n; this.lossParts.push([why, n]); return; }
+    if (n < 0) { this.lossPend += n; this.lossParts.push([why, n]); this.flushLoss(); return; }   // (round R: a loss with no ball in play lands at once, with its banner)
     // the closing pays at most a third of what the show earned before it (a quarter of the final count)
     if (this.wizard && n > 0) { n = Math.min(n, Math.max(0, this.wizCap - this.wizGain)); this.wizGain += n; if (!n) return; }
     this.listeners = Math.max(0, Math.round(this.listeners + n)); this.ui.score(this.listeners, n, why); if (n) this.lastDelta = { n: Math.round(n), why, t: this.gt };
@@ -1183,7 +1188,7 @@ export class Game {
     else {
     this.direct = this.gt - this.flipShotT < 2.2 && !this.bounced && this.flipSlow;
     // an aimed shot: off a flipper within SHOT_SECS, from a ball under control (cradled AIM_HELD s, under AIM_SPD at the flip), nothing hit on the way; only these put a red on the air
-    this.shotClean = this.flipRed() ? this.gt - this.flipShotT < this.firstShotSecs && (!this.touched || this.firstWide) : this.gt - this.flipShotT < SHOT_SECS && !this.touched && this.flipSlow; this.flipLast = this.gt - this.flipShotT < this.firstShotSecs && !this.touched; if (TOUCH.has(e.kind)) this.touched = true;
+    this.shotClean = this.flipRed() ? this.gt - this.flipShotT < this.firstShotSecs && (!this.touched || this.firstWide) : this.gt - this.flipShotT < SHOT_SECS && !this.touched && this.flipSlow; this.flipLast = this.gt - this.flipShotT < this.firstShotSecs && !this.touched; if (!this.shotClean && !this.touched && this.lampAim()) this.shotClean = true; if (TOUCH.has(e.kind)) this.touched = true;
     if (e.kind === 'bumper' || e.kind === 'sling' || e.kind === 'toy') this.bounced = true; }
     if (this.tilted) { if (e.kind === 'bumper') this.audio.post(1); return; }
     if ((e.kind === 'bumper' || e.kind === 'target') && this.live && !this.closing && this.gt < this.adlibT) this.addListeners(ADLIB_PAY, 'AD-LIB');
@@ -1396,7 +1401,7 @@ export class Game {
   // the catch, the bullet time and the sweet-run FLIP lamp stay, and the first show's free dare (wide ring, a stray hit) is the player's own shot
   airCarryOn = false;
   airCarry() { return this.airCarryOn && this.airStories === 0 && this.airAssistOn(); }
-  rollWin: [number, number] | null = null; private lampSimT = -99; flipLead = FLIP_LEAD; dareZoneLate = DARE_ZONE_LATE;
+  rollWin: [number, number] | null = null; private lampSimT = -99; /** round R: the last flip made on the FLIP lamp in a first show (lampAim) */ private lampAimSimT = -99; flipLead = FLIP_LEAD; dareZoneLate = DARE_ZONE_LATE;
   private aimWin(side: number): [number, number] | null {
     const id = this.airTarget(); const r = id ? sweetRun(this.aimT, id, side) : null; if (!r) return null;
     let a = r[0] - this.flipLead, e = r[1] - this.flipLead; if (e - a < FLIP_WIN_MIN) { const c = (a + e) / 2; a = c - FLIP_WIN_MIN / 2; e = c + FLIP_WIN_MIN / 2; } return [Math.max(0.02, a), Math.max(0.02 + FLIP_WIN_MIN, e)];
@@ -1605,6 +1610,8 @@ export class Game {
       if (win) this.slowT = Math.min(this.slowT, 0.25);   // (round H: the roll's bullet time ends with the flip: the shot flies at speed)
       if (win) this.rehFlipLog.push([+this.gt.toFixed(2), +(this.gt - this.rehRollT).toFixed(3), this.rehShot() ? 1 : 0]);
       if (win && !this.rehShot() && this.airAssistOn() && !this.airCarry() && this.rollWin) this.lampSimT = this.sim.t;   // (round I: a flip the FLIP lamp timed: the player's shot, not a clean one)
+      // round R (u30 j1: a player who followed HOLD, LET GO, FLIP exactly got 'AIM 0 OF 5' and NOBODY AIMED in 3 of 3 first shows): in a first show a flip on the FLIP lamp is aimed (the lamp is the teaching)
+      if (this.earned && this.firstShow && this.live && !this.closing && !this.rehShot() && ((this.lampCur?.phase === 'flip' && this.lampCur.side === i) || (win && this.airAssistOn() && !this.airCarry()))) this.lampAimSimT = this.sim.t;
       if (win && !this.rehShot() && this.airCarry()) { const id = this.airTarget(); const pl = this.rollPlan;
         if (pl && pl.id === id && !slowPark) { b.x = pl.s[0]; b.y = pl.s[1]; b.vx = pl.s[2]; b.vy = pl.s[3]; this.rollRewinds++; }   // (the flip is made from the roll's sweet point)
         if (id) this.airPend = { b, id, until: this.sim.t + 0.12 }; continue; }
@@ -1745,6 +1752,8 @@ export class Game {
     const own = this.ownFlip(o.id); this.dareAimSimT = this.flipSimT; this.flipLast = true; this.shotClean = true; this.onObject(o.id, own ? 'aim' : 'zone');
   }
   /** round F: the last touch was the player's flip of a held ball (no bumper, sling or toy since, no guide or catch), inside SHOT_SECS, and the ball is on line for the red */
+  /** round R: the shot in flight is a first show's flip on the FLIP lamp, not carried by the table, inside SHOT_SECS */
+  private lampAim() { return this.firstShow && this.live && !this.closing && this.lampAimSimT === this.flipSimT && this.helpSimT !== this.flipSimT && this.gt - this.flipShotT < SHOT_SECS; }
   private ownFlip(id: string) { return this.flipSlow && !this.touched && this.gt - this.flipShotT < SHOT_SECS && this.helpSimT !== this.flipSimT && this.onLine(id); }
   /** a zone (the forgiving minute's, the set pieces') reached by the ball: the player's own aimed shot when it is one (ownFlip), else a forgiven hit */
   private zoneHit(id: string) { if (this.ownFlip(id)) { this.shotClean = true; this.onObject(id, 'aim'); } else this.onObject(id, 'zone'); }
@@ -1851,6 +1860,7 @@ export class Game {
    *  aimHeld s) flipped straight into the red with nothing but rubber on the way, and no help on: not through the dare's ring, not off the mark,
    *  not turned by a guide or the catch, and not at a red the dare's ring is round */
   private cleanShot(prop: string, via: string) {
+    if (this.lampAim() && this.shotClean && this.gt - this.demoSendT >= DEMO_SEND) return true;   // (round R: a first show's flip on the FLIP lamp that reaches the red is a clean shot)
     // round F: a red with the dare's ring round it is a clean shot too when the held ball was flipped onto it with no help (the ring's own catch is via 'zone')
     return this.shotClean && this.flipSlow && this.helpSimT !== this.flipSimT && this.lampSimT !== this.flipSimT && via !== 'zone' && this.gt - this.demoSendT >= DEMO_SEND;
   }
@@ -2665,7 +2675,7 @@ export class Game {
   private finaleSeq: string[] = [];
   private lineSecs(s: Step) { const ak = this.altKey(s); const al = (ALIGN as any)[(s.file || s.id) + (ak ? '_' + ak : '')] || (ALIGN as any)[s.file || s.id]; return al ? al.t1 - al.t0 + 0.3 : 0.6 + (s.text || '').split(/\s+/).length * 0.33; }
   private async closingLine(st: Step, at: number, tok: number) {
-    this.closing = true; this.stopRide(); if (this.active) this.endCue('abort'); this.signTail = '';
+    this.closing = true; this.forgiveLoss(); this.stopRide(); if (this.active) this.endCue('abort'); this.signTail = '';
     if (this.musicSrc) this.audio.fadeOut(this.musicSrc, 1.0);
     this.musicSrc = await this.audio.play('audio/music/' + (st.track || 'theme_close') + '.mp3', 'music', { loop: true });
     this.audio.swell(1.8, 1.0);
@@ -2788,7 +2798,7 @@ export class Game {
    *  shows once, at the real end (the final picture: flippers dead), and from that moment no ball is on the table and nothing scores (signedOff) */
   signedOff = false; signCards = 0; /** tools (round R): the ending this show unlocked (null: none) */ unlockKey: string | null = null;
   private signCard() {
-    if (this.signedOff) return; this.flushLoss(true); this.signedOff = true; this.saveUntil = 0; this.wizard = false;
+    if (this.signedOff) return; this.forgiveLoss(); this.signedOff = true; this.saveUntil = 0; this.wizard = false;
     this.sim.flippers.forEach(fl => { fl.dead = true; fl.pressed = false; }); this.sim.balls.length = 0;
     if (this.signTail && !this.attractMode) { this.signCards++; this.ui.signoff?.('\u2026' + this.signTail, this.cameTrue()); }
   }
@@ -2804,7 +2814,7 @@ export class Game {
   }
   private async finish() {
     if (this.over) return;
-    if (!this.closing) { this.closing = true; }
+    if (!this.closing) { this.closing = true; } this.forgiveLoss();
     // round C: the director's final shot, then the closing line over the final picture
     if (this.finale && !this.finalDone && !this.attractMode) { this.finalDone = true; await this.finalShot(); }
     if (!this.attractMode) this.signCard();
