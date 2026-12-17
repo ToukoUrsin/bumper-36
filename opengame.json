@@ -1,56 +1,60 @@
 {
- "$schema": "https://opengame.io/schema/opengame.json",
- "title": "Bumper '36",
- "tagline": "auto",
- "description": "A 3D art-deco pinball table that is a live 1936 radio western. The director calls a sound; shoot the lit target and the real effect goes out on the air. Catch the ball and flip it at a lit red target instead and that wrong sound comes true on the table: a wind-up tin cow roams the playfield, a storm makes the table slick, a tin horse opens the gallop lane, a fire truck brings multiball. The cast ad-libs around it. Listeners are your score. It opens on a real NBC broadcast of May 29, 1936.",
- "genre": "auto",
- "kind": "game",
- "controls": "auto",
- "players": "auto",
- "leaderboards": [
-  {
-   "key": "listeners",
-   "label": "Listeners at sign-off",
-   "order": "desc",
-   "min": 0,
-   "max": 2000000,
-   "format": "integer"
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "Bumper '36",
+  "description": "Shoot the wrong sound and it comes true: flip the ball at the red cowbell and a tin cow walks onto the table while the cast covers live (\"Was that a cow? In my kitchen?\"). Bumper '36 is pinball inside a live 1936 NBC radio western, and you're the sound man: hit the sound the director calls, or aim at a red and a storm, a runaway horse or a fire truck joins the show. The sign-off names what you set loose, the paper prints it, the next show keeps it, and each episode has nine endings.",
+  "tagline": "A live 1936 radio western on a pinball table: you're the sound man, and the wrong sound you shoot comes true.",
+  "genre": "puzzle-casual",
+  "kind": "game",
+  "build": {
+    "command": "npm run build",
+    "output": "site"
   },
-  {
-   "key": "listeners_ep1",
-   "label": "Listeners at sign-off: Episode 201, At the Pine Cone Station",
-   "order": "desc",
-   "min": 0,
-   "max": 2000000,
-   "format": "integer"
-  },
-  {
-   "key": "listeners_ep2",
-   "label": "Listeners at sign-off: Episode 202, The Lost Mine",
-   "order": "desc",
-   "min": 0,
-   "max": 2000000,
-   "format": "integer"
-  },
-  {
-   "key": "listeners_ep1_n2",
-   "label": "Listeners at sign-off: Episode 201, second night",
-   "order": "desc",
-   "min": 0,
-   "max": 2000000,
-   "format": "integer"
-  },
-  {
-   "key": "listeners_ep2_n2",
-   "label": "Listeners at sign-off: Episode 202, second night",
-   "order": "desc",
-   "min": 0,
-   "max": 2000000,
-   "format": "integer"
+  "controls": [
+    "keyboard"
+  ],
+  "leaderboards": [
+    {
+      "key": "listeners",
+      "order": "desc",
+      "label": "Listeners at sign-off",
+      "min": 0,
+      "max": 2000000,
+      "format": "integer"
+    },
+    {
+      "key": "listeners_ep1",
+      "order": "desc",
+      "label": "Listeners at sign-off: Episode 201, At the Pine Cone Station",
+      "min": 0,
+      "max": 2000000,
+      "format": "integer"
+    },
+    {
+      "key": "listeners_ep2",
+      "order": "desc",
+      "label": "Listeners at sign-off: Episode 202, The Lost Mine",
+      "min": 0,
+      "max": 2000000,
+      "format": "integer"
+    },
+    {
+      "key": "listeners_ep1_n2",
+      "order": "desc",
+      "label": "Listeners at sign-off: Episode 201, second night",
+      "min": 0,
+      "max": 2000000,
+      "format": "integer"
+    },
+    {
+      "key": "listeners_ep2_n2",
+      "order": "desc",
+      "label": "Listeners at sign-off: Episode 202, second night",
+      "min": 0,
+      "max": 2000000,
+      "format": "integer"
+    }
+  ],
+  "players": {
+    "mode": "single"
   }
- ],
- "build": {
-  "command": "npm run build",
-  "output": "site"
- }
 }
