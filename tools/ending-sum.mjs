@@ -4,5 +4,7 @@ import fs from 'node:fs';
 const [BOTS = 'lamp,holdflail,flail,aim', SUF = '-s3000'] = process.argv.slice(2);
 for (const b of BOTS.split(',')) for (const e of [1, 2]) { const f = 'test-out/runs-' + b + '-ep' + e + SUF + '.json'; if (!fs.existsSync(f)) continue; const R = JSON.parse(fs.readFileSync(f, 'utf8'));
   const cnt = p => R.filter(p).length;
+  // (runs before round R carry no unlock: the rule in finish(): a flop unlocks the Rough Night, great/wild their ending, a good show its story's ending unless weak or lucky)
+  for (const x of R) if (x.unlock === undefined) x.unlock = x.tier === 'flop' ? 'rough' : x.tier === 'great' || x.tier === 'wild' ? x.ending || 'clean' : x.tier === 'good' && x.ending && (x.verdict === 'good' || x.verdict === 'shaky') ? x.ending : null;
   console.log('ENDINGS ' + b + '-ep' + e + ' n ' + R.length + ' | story ending ' + cnt(x => x.unlock && x.unlock !== 'rough') + ' | rough ' + cnt(x => x.unlock === 'rough') + ' | none ' + cnt(x => !x.unlock) + ' | clean red >0 ' + cnt(x => (x.cleanReds || 0) > 0) + ' | lucky ' + cnt(x => x.verdict === 'lucky') + ' | flail ' + cnt(x => x.flail) + ' | grade>1 ' + cnt(x => (x.grade || 1) > 1) + ' | paperBad ' + cnt(x => (x.paperBad || []).length) + ' | unlocks ' + JSON.stringify(R.reduce((m, x) => (m[x.unlock || '-'] = (m[x.unlock || '-'] || 0) + 1, m), {})));
 }
